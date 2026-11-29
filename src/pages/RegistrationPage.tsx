@@ -468,9 +468,8 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
             {step === 0 && (<>
               <section className="reg-detail-section" aria-labelledby="reg-company-heading">
                 <h2 id="reg-company-heading"><Building2 size={18}/> Company details</h2>
-                <div className="reg-fields">
+                <div className="reg-fields reg-company-fields">
                   {field("companyName", "Legal company name", true, {maxLength:catalog.limits?.companyName||80,autoComplete:"organization",placeholder:"e.g. Al Madina Logistics"})}
-                  <label className="reg-field"><span>Company code</span><input readOnly value="Assigned automatically" aria-describedby="reg-code-help"/><small id="reg-code-help">Generated from your country and company initials. We include it in your registration email.</small></label>
                 </div>
               </section>
               <section className="reg-detail-section contact" aria-labelledby="reg-contact-heading">
@@ -484,49 +483,18 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
               </section>
             </>)}
 
-            {step === 1 && (
-              <>
-                <div className="reg-fields">
-                  {field("adminName", "Administrator name", true, {
-                    maxLength: 50,
-                    autoComplete: "name",
-                    placeholder: "e.g. Mohammed Al-Otaibi",
-                  })}
-                  {field("loginid", "Admin login ID", true, {
-                    minLength: 3,
-                    maxLength: 15,
-                    pattern: "[A-Za-z0-9_.\\-]{3,15}",
-                    placeholder: "e.g. bitadmin",
-                    title:
-                      "3 to 15 letters, digits, dots, underscores or hyphens; no @ or spaces",
-                    autoComplete: "username",
-                  })}
-                  {field("email", "Admin email", true, {
-                    type: "email",
-                    maxLength: 254,
-                    autoComplete: "email",
-                    placeholder: "admin@company.com",
-                  })}
-                  {field("billingEmail", "Billing contact email", false, {
-                    type: "email",
-                    maxLength: 254,
-                    placeholder: "billing@company.com",
-                  })}
-                  {field("alternateEmail", "Additional contact email", false, {
-                    type: "email",
-                    maxLength: 254,
-                    placeholder: "finance@company.com",
-                  })}
-                </div>
-                <p className="reg-help">
-                  Choose a short admin login ID, such as bitadmin. You can also sign
-                  in using your verified admin email. Only the admin email receives
-                  the verification link. The other contacts receive company and
-                  billing updates. You choose your password after email
-                  verification.
-                </p>
-              </>
-            )}
+            {step === 1 && (<>
+              <section className="reg-detail-section" aria-labelledby="reg-admin-heading"><h2 id="reg-admin-heading"><ShieldCheck size={18}/> Administrator account</h2><div className="reg-fields">
+                {field("adminName","Full name",true,{maxLength:50,autoComplete:"name",placeholder:"Enter your full name"})}
+                <div>{field("loginid","Username",true,{minLength:3,maxLength:15,pattern:"[A-Za-z0-9_.\\-]{3,15}",autoComplete:"username",placeholder:"e.g. dhladmin",title:"3 to 15 letters, digits, dots, underscores or hyphens"})}<small className="reg-field-hint">3?15 characters. You can also sign in with your verified email.</small></div>
+                <div className="reg-wide-field">{field("email","Work email",true,{type:"email",maxLength:254,autoComplete:"email",placeholder:"you@company.com"})}<small className="reg-field-hint">Your verification link and account approval are sent to this address.</small></div>
+              </div></section>
+              <section className="reg-detail-section" aria-labelledby="reg-other-contacts"><h2 id="reg-other-contacts"><Mail size={18}/> Additional contacts <span className="reg-optional-label">Optional</span></h2><div className="reg-fields">
+                {field("billingEmail","Billing contact email",false,{type:"email",maxLength:254,placeholder:"billing@company.com"})}
+                {field("alternateEmail","Additional contact email",false,{type:"email",maxLength:254,placeholder:"operations@company.com"})}
+              </div></section>
+              <p className="reg-help">After email verification, choose your password securely. An administrator will review your company before access is enabled.</p>
+            </>)}
 
             {step === 2 && (
               <>
@@ -585,7 +553,7 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
                   aria-label="Registration review"
                 >
                   <h3>
-                    {draft.companyName} <span>Company code assigned automatically</span>
+                    {draft.companyName}
                   </h3>
                   <p>
                     Administrator: {draft.adminName} ({draft.loginid})<br />
