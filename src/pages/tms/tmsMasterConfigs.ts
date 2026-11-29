@@ -220,7 +220,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
 
   vehicleType: {
     title: "Vehicle Types Master",
-    subtitle: "Maintain vehicle type categories, axle configurations, tyres, and maximum capacities.",
+    subtitle: "Maintain vehicle type categories, volume, weight capacities and vehicle specifications.",
     master: "tms-vehicle-type",
     gmEndpoint: "tms/vehicle-types",
     keyField: "vtype_code",
@@ -245,28 +245,26 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         section: "Type Identity",
       },
       {
-        name: "axle_type",
-        label: "Axle Type",
-        width: 160,
-        maxLength: 30,
+        name: "vehicle",
+        label: "Vehicle Category",
+        type: "select",
+        options: [
+          { label: "Heavy Vehicle / Trailer", value: "HEAVY" },
+          { label: "Medium / Canter / Pickup", value: "MEDIUM" },
+          { label: "Light / Van / Car", value: "LIGHT" },
+        ],
+        width: 180,
         section: "Configuration",
       },
       {
-        name: "no_of_tyres",
-        label: "No of Tyres",
-        type: "number",
-        width: 130,
-        section: "Configuration",
-      },
-      {
-        name: "volumn",
+        name: "vehicle_volume",
         label: "Volume (CBM)",
         type: "number",
         width: 130,
         section: "Capacities",
       },
       {
-        name: "weight",
+        name: "vehicle_weight",
         label: "Max Weight (KG)",
         type: "number",
         width: 130,
@@ -275,17 +273,23 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     ],
     customLoad: async () => {
       const res = await tmsApi.getVehicleTypes();
-      const list = res?.data || [];
+      const list = (res?.data || []).map((item: any) => ({
+        ...item,
+        vtype_code: item.VTYPE_CODE || item.vtype_code,
+        vtype_name: item.VTYPE_NAME || item.vtype_name,
+        vehicle_weight: item.VEHICLE_WEIGHT ?? item.vehicle_weight,
+        vehicle_volume: item.VEHICLE_VOLUME ?? item.vehicle_volume,
+        vehicle: item.VEHICLE || item.vehicle || "HEAVY",
+      }));
       return { tableData: list, count: list.length };
     },
     customSave: async (form) => {
       const payload = {
         vtype_code: form.vtype_code,
         vtype_name: form.vtype_name,
-        axle_type: form.axle_type || "",
-        no_of_tyres: form.no_of_tyres ? Number(form.no_of_tyres) : null,
-        volumn: form.volumn ? Number(form.volumn) : null,
-        weight: form.weight ? Number(form.weight) : null,
+        vehicle: form.vehicle || "HEAVY",
+        vehicle_volume: form.vehicle_volume ? Number(form.vehicle_volume) : 0,
+        vehicle_weight: form.vehicle_weight ? Number(form.vehicle_weight) : 0,
       };
       const res = await tmsApi.saveVehicleType(payload);
       if (!res.success) throw new Error(res.message || "Failed to save vehicle type");
@@ -356,6 +360,434 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       const code = String(row.point_code || row.POINT_CODE);
       const res = await tmsApi.deletePoint(code);
       if (!res.success) throw new Error(res.message || "Failed to delete location point");
+    },
+  },
+
+  fuelType: {
+    title: "Fuel Type Master",
+    subtitle: "Maintain transport fuel types, standard UOM, currencies and unit rates.",
+    master: "tms-fuel-type",
+    gmEndpoint: "tms/fuel-types",
+    keyField: "fueltype_code",
+    routeKeys: ["fuel-types", "fuel-type", "tms/masters/fuel-types"],
+    fieldsPerRow: 3,
+    fields: [
+      {
+        name: "fueltype_code",
+        label: "Fuel Type Code",
+        required: true,
+        disabledOnEdit: true,
+        width: 140,
+        maxLength: 10,
+        section: "Fuel Definition",
+      },
+      {
+        name: "fueltype_name",
+        label: "Fuel Type Name",
+        required: true,
+        width: 250,
+        maxLength: 50,
+        section: "Fuel Definition",
+      },
+      {
+        name: "uom_code",
+        label: "Unit of Measure (UOM)",
+        type: "select",
+        options: [
+          { label: "Liters (LTR)", value: "LTR" },
+          { label: "Gallons (GAL)", value: "GAL" },
+        ],
+        width: 150,
+        section: "Measurement",
+      },
+      {
+        name: "fuel_rate",
+        label: "Standard Fuel Rate",
+        type: "number",
+        width: 150,
+        section: "Pricing & Currency",
+      },
+      {
+        name: "curr_code",
+        label: "Currency",
+        type: "select",
+        options: [
+          { label: "OMR", value: "OMR" },
+          { label: "AED", value: "AED" },
+          { label: "SAR", value: "SAR" },
+          { label: "USD", value: "USD" },
+        ],
+        width: 120,
+        section: "Pricing & Currency",
+      },
+    ],
+    defaults: {
+      uom_code: "LTR",
+      curr_code: "OMR",
+      fuel_rate: 0,
+    },
+    customLoad: async () => {
+      const res = await tmsApi.getFuelTypes();
+      const list = (res?.data || []).map((item: any) => ({
+        ...item,
+        fueltype_code: item.FUELTYPE_CODE || item.fueltype_code,
+        fueltype_name: item.FUELTYPE_NAME || item.fueltype_name,
+        uom_code: item.UOM_CODE || item.uom_code || "LTR",
+        fuel_rate: item.FUEL_RATE ?? item.fuel_rate ?? 0,
+        curr_code: item.CURR_CODE || item.curr_code || "OMR",
+      }));
+      return { tableData: list, count: list.length };
+    },
+    customSave: async (form) => {
+      const payload = {
+        fueltype_code: form.fueltype_code,
+        fueltype_name: form.fueltype_name,
+        uom_code: form.uom_code || "LTR",
+        fuel_rate: form.fuel_rate ? Number(form.fuel_rate) : 0,
+        curr_code: form.curr_code || "OMR",
+      };
+      const res = await tmsApi.saveFuelType(payload);
+      if (!res.success) throw new Error(res.message || "Failed to save fuel type");
+    },
+    customDelete: async (row) => {
+      const code = String(row.fueltype_code || row.FUELTYPE_CODE);
+      const res = await tmsApi.deleteFuelType(code);
+      if (!res.success) throw new Error(res.message || "Failed to delete fuel type");
+    },
+  },
+
+  route: {
+    title: "Route & Distance Master",
+    subtitle: "Maintain transit routes, sequential origin-destination stages and distances in kilometers.",
+    master: "tms-route",
+    gmEndpoint: "tms/routes",
+    keyField: "route_no",
+    routeKeys: ["routes", "route", "tms/masters/routes"],
+    fieldsPerRow: 3,
+    fields: [
+      {
+        name: "route_no",
+        label: "Route No",
+        type: "number",
+        required: true,
+        disabledOnEdit: true,
+        width: 120,
+        section: "Route Header",
+      },
+      {
+        name: "seq_no",
+        label: "Sequence No",
+        type: "number",
+        required: true,
+        disabledOnEdit: true,
+        width: 120,
+        section: "Route Header",
+      },
+      {
+        name: "route_name",
+        label: "Route Name / Description",
+        required: true,
+        width: 280,
+        maxLength: 80,
+        section: "Route Header",
+      },
+      {
+        name: "from_point",
+        label: "From Point",
+        required: true,
+        width: 160,
+        maxLength: 30,
+        section: "Route Stages",
+      },
+      {
+        name: "to_point",
+        label: "To Point",
+        required: true,
+        width: 160,
+        maxLength: 30,
+        section: "Route Stages",
+      },
+      {
+        name: "kilometer",
+        label: "Distance (KM)",
+        type: "number",
+        required: true,
+        width: 140,
+        section: "Route Stages",
+      },
+    ],
+    customLoad: async () => {
+      const res = await tmsApi.getRoutes();
+      const list = (res?.data || []).map((item: any) => ({
+        ...item,
+        route_no: item.ROUTE_NO ?? item.route_no,
+        seq_no: item.SEQ_NO ?? item.seq_no,
+        route_name: item.ROUTE_NAME || item.route_name,
+        from_point: item.FROM_POINT || item.from_point,
+        to_point: item.TO_POINT || item.to_point,
+        kilometer: item.KILOMETER ?? item.kilometer ?? 0,
+      }));
+      return { tableData: list, count: list.length };
+    },
+    customSave: async (form) => {
+      const payload = {
+        route_no: Number(form.route_no || 1),
+        seq_no: Number(form.seq_no || 1),
+        route_name: form.route_name,
+        from_point: form.from_point,
+        to_point: form.to_point,
+        kilometer: Number(form.kilometer || 0),
+      };
+      const res = await tmsApi.saveRoute(payload);
+      if (!res.success) throw new Error(res.message || "Failed to save route");
+    },
+    customDelete: async (row) => {
+      const rno = Number(row.route_no || row.ROUTE_NO);
+      const sno = Number(row.seq_no || row.SEQ_NO);
+      const res = await tmsApi.deleteRoute(rno, sno);
+      if (!res.success) throw new Error(res.message || "Failed to delete route");
+    },
+  },
+
+  policyType: {
+    title: "Insurance Policy Types",
+    subtitle: "Maintain vehicle fleet insurance policy coverage types.",
+    master: "tms-policy-type",
+    gmEndpoint: "tms/policy-types",
+    keyField: "policy_type",
+    routeKeys: ["policy-types", "policy-type", "tms/masters/policy-types"],
+    fieldsPerRow: 2,
+    fields: [
+      {
+        name: "policy_type",
+        label: "Policy Type Code",
+        required: true,
+        disabledOnEdit: true,
+        width: 150,
+        maxLength: 10,
+        section: "Policy Details",
+      },
+      {
+        name: "policy_type_name",
+        label: "Policy Type Name",
+        required: true,
+        width: 320,
+        maxLength: 70,
+        section: "Policy Details",
+      },
+    ],
+    customLoad: async () => {
+      const res = await tmsApi.getPolicyTypes();
+      const list = (res?.data || []).map((item: any) => ({
+        ...item,
+        policy_type: item.POLICY_TYPE || item.policy_type,
+        policy_type_name: item.POLICY_TYPE_NAME || item.policy_type_name,
+      }));
+      return { tableData: list, count: list.length };
+    },
+    customSave: async (form) => {
+      const payload = {
+        policy_type: form.policy_type,
+        policy_type_name: form.policy_type_name,
+      };
+      const res = await tmsApi.savePolicyType(payload);
+      if (!res.success) throw new Error(res.message || "Failed to save policy type");
+    },
+    customDelete: async (row) => {
+      const code = String(row.policy_type || row.POLICY_TYPE);
+      const res = await tmsApi.deletePolicyType(code);
+      if (!res.success) throw new Error(res.message || "Failed to delete policy type");
+    },
+  },
+
+  fineType: {
+    title: "Traffic Fine Types",
+    subtitle: "Maintain violation codes, penalty categories and traffic fine rules.",
+    master: "tms-fine-type",
+    gmEndpoint: "tms/fine-types",
+    keyField: "fine_code",
+    routeKeys: ["fine-types", "fine-type", "tms/masters/fine-types"],
+    fieldsPerRow: 2,
+    fields: [
+      {
+        name: "fine_code",
+        label: "Fine / Violation Code",
+        required: true,
+        disabledOnEdit: true,
+        width: 150,
+        maxLength: 10,
+        section: "Violation Definition",
+      },
+      {
+        name: "fine_name",
+        label: "Fine Description",
+        required: true,
+        width: 320,
+        maxLength: 70,
+        section: "Violation Definition",
+      },
+    ],
+    customLoad: async () => {
+      const res = await tmsApi.getFineTypes();
+      const list = (res?.data || []).map((item: any) => ({
+        ...item,
+        fine_code: item.FINE_CODE || item.fine_code,
+        fine_name: item.FINE_NAME || item.fine_name,
+      }));
+      return { tableData: list, count: list.length };
+    },
+    customSave: async (form) => {
+      const payload = {
+        fine_code: form.fine_code,
+        fine_name: form.fine_name,
+      };
+      const res = await tmsApi.saveFineType(payload);
+      if (!res.success) throw new Error(res.message || "Failed to save fine type");
+    },
+    customDelete: async (row) => {
+      const code = String(row.fine_code || row.FINE_CODE);
+      const res = await tmsApi.deleteFineType(code);
+      if (!res.success) throw new Error(res.message || "Failed to delete fine type");
+    },
+  },
+
+  activity: {
+    title: "Transport Activities",
+    subtitle: "Maintain operational and billing activities for fleet services, repairs and job cards.",
+    master: "tms-activity",
+    gmEndpoint: "tms/activities",
+    keyField: "activity_code",
+    routeKeys: ["activities", "activity", "tms/masters/activities"],
+    fieldsPerRow: 3,
+    fields: [
+      {
+        name: "activity_code",
+        label: "Activity Code",
+        required: true,
+        disabledOnEdit: true,
+        width: 140,
+        maxLength: 10,
+        section: "Activity Identity",
+      },
+      {
+        name: "activity",
+        label: "Activity Description",
+        required: true,
+        width: 300,
+        maxLength: 100,
+        section: "Activity Identity",
+      },
+      {
+        name: "activity_group_code",
+        label: "Activity Group",
+        width: 160,
+        maxLength: 20,
+        section: "Classification",
+      },
+      {
+        name: "cost",
+        label: "Standard Cost",
+        type: "number",
+        width: 130,
+        section: "Billing & Accounts",
+      },
+      {
+        name: "bill",
+        label: "Standard Bill Rate",
+        type: "number",
+        width: 130,
+        section: "Billing & Accounts",
+      },
+      {
+        name: "exp_sub_type",
+        label: "Expense Sub Type",
+        width: 150,
+        maxLength: 20,
+        section: "Billing & Accounts",
+      },
+    ],
+    customLoad: async () => {
+      const res = await tmsApi.getActivities();
+      const list = (res?.data || []).map((item: any) => ({
+        ...item,
+        activity_code: item.ACTIVITY_CODE || item.activity_code,
+        activity: item.ACTIVITY || item.activity,
+        activity_group_code: item.ACTIVITY_GROUP_CODE || item.activity_group_code,
+        cost: item.COST ?? item.cost ?? 0,
+        bill: item.BILL ?? item.bill ?? 0,
+        exp_sub_type: item.EXP_SUB_TYPE || item.exp_sub_type,
+      }));
+      return { tableData: list, count: list.length };
+    },
+  },
+
+  asset: {
+    title: "Fleet Asset Register",
+    subtitle: "Fixed asset register for trucks, chassis numbers, engine numbers and depreciation linkage.",
+    master: "tms-asset",
+    gmEndpoint: "tms/assets",
+    keyField: "asset_id",
+    routeKeys: ["assets", "asset", "tms/masters/assets"],
+    fieldsPerRow: 3,
+    fields: [
+      {
+        name: "asset_id",
+        label: "Asset ID",
+        required: true,
+        disabledOnEdit: true,
+        width: 140,
+        maxLength: 20,
+        section: "Asset Identity",
+      },
+      {
+        name: "asset_name",
+        label: "Asset Name",
+        required: true,
+        width: 260,
+        maxLength: 80,
+        section: "Asset Identity",
+      },
+      {
+        name: "reg_no",
+        label: "Plate / Regn No",
+        width: 160,
+        maxLength: 30,
+        section: "Asset Identity",
+      },
+      {
+        name: "chassis_no",
+        label: "Chassis No",
+        width: 180,
+        maxLength: 30,
+        section: "Technical Specs",
+      },
+      {
+        name: "engine_no",
+        label: "Engine No",
+        width: 180,
+        maxLength: 30,
+        section: "Technical Specs",
+      },
+      {
+        name: "price",
+        label: "Asset Cost / Price",
+        type: "number",
+        width: 140,
+        section: "Accounting",
+      },
+    ],
+    customLoad: async () => {
+      const res = await tmsApi.getAssets();
+      const list = (res?.data || []).map((item: any) => ({
+        ...item,
+        asset_id: item.ASSET_ID || item.asset_id,
+        asset_name: item.ASSET_NAME || item.asset_name,
+        reg_no: item.REG_NO || item.reg_no,
+        chassis_no: item.CHASSIS_NO || item.chassis_no,
+        engine_no: item.ENGINE_NO || item.engine_no,
+        price: item.PRICE ?? item.price ?? 0,
+      }));
+      return { tableData: list, count: list.length };
     },
   },
 };

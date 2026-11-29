@@ -343,5 +343,68 @@ export const tmsApi = {
     if (toDate) params.append("toDate", toDate);
     const res = await api.get(`/api/tms/reports/${reportType}?${params.toString()}`);
     return res.data;
+  },
+
+  // PowerBuilder Master APIs
+  getFuelTypes: async () => {
+    const res = await api.get("/api/tms/fuel-types");
+    return res.data;
+  },
+  saveFuelType: async (data: any) => {
+    const res = await api.post("/api/tms/fuel-types", data);
+    return res.data;
+  },
+  deleteFuelType: async (code: string) => {
+    const res = await api.delete(`/api/tms/fuel-types/${code}`);
+    return res.data;
+  },
+
+  getRoutes: async () => {
+    const res = await api.get("/api/tms/routes");
+    return res.data;
+  },
+  saveRoute: async (data: any) => {
+    const res = await api.post("/api/tms/routes", data);
+    return res.data;
+  },
+  deleteRoute: async (rno: number, sno: number) => {
+    const res = await api.delete(`/api/tms/routes/${rno}/${sno}`);
+    return res.data;
+  },
+
+  getPolicyTypes: async () => {
+    const res = await api.get("/api/tms/policy-types");
+    return res.data;
+  },
+  savePolicyType: async (data: any) => {
+    const res = await api.post("/api/tms/policy-types", data);
+    return res.data;
+  },
+  deletePolicyType: async (code: string) => {
+    const res = await api.delete(`/api/tms/policy-types/${code}`);
+    return res.data;
+  },
+
+  getFineTypes: async () => {
+    const res = await api.get("/api/tms/fine-types");
+    return res.data;
+  },
+  saveFineType: async (data: any) => {
+    const res = await api.post("/api/tms/fine-types", data);
+    return res.data;
+  },
+  deleteFineType: async (code: string) => {
+    const res = await api.delete(`/api/tms/fine-types/${code}`);
+    return res.data;
+  },
+
+  getActivities: async () => {
+    const res = await api.get("/api/tms/activities");
+    return res.data;
+  },
+
+  getAssets: async () => {
+    const res = await api.get("/api/tms/assets");
+    return res.data;
   }
 };

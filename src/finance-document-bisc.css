@@ -503,8 +503,8 @@
   border-radius: 2px;
 }
 
-/* ── BISC Royal Blue thead for ALL Finance Tables ─────────────────────────── */
-:where(.finance-document-ui, .finance-document-editor) table thead th {
+/* ── BISC Royal Blue thead for ALL Finance Document Line Tables (excluding standard DataTable listings) ── */
+:where(.finance-document-ui, .finance-document-editor) :not(.data-table-wrap) table thead th:not([data-column-id]) {
   background: #00378C !important;
   color: #ffffff !important;
   font-size: 11px !important;
@@ -519,7 +519,7 @@
   padding: 0 8px !important;
   white-space: nowrap !important;
 }
-:where(.finance-document-ui, .finance-document-editor) table thead th:last-child {
+:where(.finance-document-ui, .finance-document-editor) :not(.data-table-wrap) table thead th:not([data-column-id]):last-child {
   border-right: none !important;
 }
 

@@ -73,6 +73,7 @@ import EmployeeWorkspacePage from "../pages/hr/Employee/EmployeeWorkspacePage";
   import { VehicleMasterPage } from "../pages/tms/VehicleMasterPage";
   import { VehicleTypesPage } from "../pages/tms/VehicleTypesPage";
   import { PointMasterPage } from "../pages/tms/PointMasterPage";
+  import { tmsMasterConfigs } from "../pages/tms/tmsMasterConfigs";
   import { TransportRequestPage } from "../pages/tms/TransportRequestPage";
   import { TripTicketPage } from "../pages/tms/TripTicketPage";
   import { FuelFillingPage } from "../pages/tms/FuelFillingPage";
@@ -355,6 +356,60 @@ import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
         pathname.toLowerCase().includes("/tms/masters/points") ||
         pathname.toLowerCase().includes("/tms/masters/source-destination"),
       element: () => <PointMasterPage />,
+    },
+    {
+      name: "TMS Fuel Type Master",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/fuel-types") || pathname.toLowerCase().includes("/tms/masters/fuel-type"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.fuelType} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Route Master",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/routes") || pathname.toLowerCase().includes("/tms/masters/route"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.route} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Insurance Policy Types",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/policy-types") || pathname.toLowerCase().includes("/tms/masters/policy-type"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.policyType} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Traffic Fine Types",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/fine-types") || pathname.toLowerCase().includes("/tms/masters/fine-type"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.fineType} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Transport Activities",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/activities") || pathname.toLowerCase().includes("/tms/masters/activity"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.activity} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Fleet Asset Register",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/assets") || pathname.toLowerCase().includes("/tms/masters/asset"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.asset} />
+        </div>
+      ),
     },
     {
       name: "TMS Transport Requests",
