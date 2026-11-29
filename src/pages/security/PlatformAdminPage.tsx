@@ -1,3 +1,4 @@
+import {CompanyHistoryPanel} from './CompanyHistoryPanel';
 import {CompanyDeletionDialog} from './CompanyDeletionDialog';
 import {moduleHierarchyFields,moduleHierarchyOptions,changeModuleHierarchy} from './moduleEditor';
 import { RegistrationSettingsPanel } from './RegistrationSettingsPanel';
@@ -36,6 +37,7 @@ import {
 import "./platform-admin.css";
 
 type Row = Record<string, any>;
+const inactiveCompanyRow=(row:Row)=>[row.STATUS,row.ACTIVE_FLAG,row.IS_ACTIVE].some(value=>['N','I','INACTIVE','DISABLED','0'].includes(String(value??'').trim().toUpperCase()));
 type Column = {
   name: string;
   type: string;
@@ -97,6 +99,7 @@ export function PlatformAdminPage() {
   });
   const [table, setTable] = useState("");
   const [mode, setMode] = useState("records");
+  const [companyState,setCompanyState]=useState("ACTIVE");
   const [records, setRecords] = useState<Records>({
     columns: [],
     rows: [],
@@ -177,6 +180,7 @@ export function PlatformAdminPage() {
     setLoginid("");
     setCompany("");
     setTable("");
+    setCompanyState("ACTIVE");
     setMode("records");
     setPage(1);
     setRecords({ columns: [], rows: [], count: 0 });
@@ -201,7 +205,7 @@ export function PlatformAdminPage() {
   useEffect(() => {
     if (
       !allowed ||
-      (mode === "billing" || mode === "registration") ||
+      (["billing","registration","companyHistory"].includes(mode)) ||
       (mode === "records" && !table) ||
       ((mode === "screens" || mode === "access") && !company)
     )
@@ -217,7 +221,7 @@ export function PlatformAdminPage() {
           ? `${scope}/access${params}&loginid=${encodeURIComponent(loginid)}`
           : mode === "screens"
             ? `${scope}/screens${params}`
-            : `${scope}/records/${table}${params}`;
+            : `${scope}/records/${table}${table === "MS_COMPANY" ? `?page=${page}&search=${encodeURIComponent(search)}&companyState=${companyState}` : params}`;
     request(path)
       .then((data) => {
         if (active) {
@@ -242,7 +246,7 @@ export function PlatformAdminPage() {
     return () => {
       active = false;
     };
-  }, [tenant, company, table, mode, page, search, version, allowed, loginid]);
+  }, [tenant, company, table, mode, page, search, version, allowed, loginid,companyState]);
   useEffect(() => {
     if (!allowed || !editor || deleting) return;
     let active = true;
@@ -280,7 +284,7 @@ export function PlatformAdminPage() {
       </section>
     );
   const title =
-    mode === "registration" ? "Public registration" : mode === "billing" ? "Subscription & billing" : mode === "access"
+    mode === "companyHistory" ? "Company history" : mode === "registration" ? "Public registration" : mode === "billing" ? "Subscription & billing" : mode === "access"
       ? "User screen access"
       : mode === "screens"
         ? "Company screen availability"
@@ -343,7 +347,7 @@ export function PlatformAdminPage() {
         ),
       );
       await request(
-        `${scope}/records/${table}${params}`,
+        `${scope}/records/${table}${table === "MS_COMPANY" && editor?._rowid ? `?company=${encodeURIComponent(String(editor.COMPANY_CODE))}` : params}`,
         deleting ? "delete" : "post",
         { rowid: editor?._rowid, values: deleting ? {} : values },
       );
@@ -687,14 +691,14 @@ export function PlatformAdminPage() {
             ))}
           </select>
         </label>
-        {tenant !== "root" && (
+        {tenant !== "root" && mode!=="companyHistory" && (
           <LookupField
             label="Company"
             value={company}
             displayValue={
               catalog.companies.find((c) => c.COMPANY_CODE === company)
                 ?.COMPANY_NAME
-                ? `${company} · ${catalog.companies.find((c) => c.COMPANY_CODE === company)?.COMPANY_NAME}`
+                ? `${catalog.companies.find((c) => c.COMPANY_CODE === company)?.PUBLIC_CODE || company} · ${catalog.companies.find((c) => c.COMPANY_CODE === company)?.COMPANY_NAME}`
                 : company
             }
             columns={[{ field: "label", header: "Company" }]}
@@ -706,7 +710,7 @@ export function PlatformAdminPage() {
               ...catalog.companies
                 .map((c) => ({
                   value: c.COMPANY_CODE,
-                  label: `${c.COMPANY_CODE} · ${c.COMPANY_NAME}`,
+                  label: `${c.PUBLIC_CODE || c.COMPANY_CODE} · ${c.COMPANY_NAME}`,
                 }))
                 .filter((c) =>
                   c.label.toLowerCase().includes((q || "").toLowerCase()),
@@ -785,6 +789,7 @@ export function PlatformAdminPage() {
           <History size={16} />
           Activity log
         </button>
+        {canDeleteCompany && tenant!=="root" && <button aria-current={mode==="companyHistory"?"page":undefined} disabled={saving} onClick={()=>{setMode("companyHistory");setEditor(null);setError("");setNotice("");}}><History size={16}/> Company history</button>}
       </nav>
       {error && (
         <p className="platform-error" role="alert">
@@ -796,13 +801,13 @@ export function PlatformAdminPage() {
           {notice}
         </p>
       )}
-      {mode !== "registration" && readiness && (readiness.companyNeedsModules || (mode === "access" && loginid && !readiness.users?.some((u: Row) => u.LOGINID === loginid && Number(u.MODULE_COUNT) > 0))) && (
+      {!["registration","companyHistory"].includes(mode) && !(mode==="records"&&table==="MS_COMPANY"&&companyState!=="ACTIVE") && readiness && (readiness.companyNeedsModules || (mode === "access" && loginid && !readiness.users?.some((u: Row) => u.LOGINID === loginid && Number(u.MODULE_COUNT) > 0))) && (
         <div className="platform-assignment-warning" role="status">
           <div><strong>Operational module assignment required</strong><p>{mode === "access" && loginid ? `User ${loginid} has no operational module assigned.` : `Company ${company} has no operational modules assigned to its users.`} General masters are view/search defaults. Select a user, choose a module and grant transaction permissions. Billing selection does not grant access.</p></div>
           <Button variant="outline" onClick={() => { setMode("access"); setNewUser(!readiness.userCount); }}>Assign modules</Button>
         </div>
       )}
-      <div className="platform-toolbar">
+      <div className="platform-toolbar" style={mode==="companyHistory"?{display:"none"}:undefined}>
         <h2>{title}</h2>
         {mode === "audit" && <label><input type="checkbox" checked={showAttempts} onChange={e => setShowAttempts(e.target.checked)} /> Include technical attempt records</label>}
         {mode === "records" && (
@@ -826,7 +831,8 @@ export function PlatformAdminPage() {
             </select>
           </label>
         )}
-        {!["audit","registration"].includes(mode) && (
+        {mode==="records" && table==="MS_COMPANY" && <label className="platform-resource"><span className="sr-only">Company status</span><select aria-label="Company status" value={companyState} disabled={loading||saving} onChange={event=>{setCompanyState(event.target.value);setPage(1);setEditor(null);setSearch("");setQuery("");setCompany(catalog.companies[0]?.COMPANY_CODE||"");}}><option value="ACTIVE">Active companies</option><option value="INACTIVE">Inactive companies</option><option value="ALL">All companies</option></select></label>}
+        {!["audit","registration","companyHistory"].includes(mode) && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1145,8 +1151,8 @@ export function PlatformAdminPage() {
           </div>
         </form>
       )}
-      <div className={mode === "registration" ? "platform-registration-surface" : "platform-grid"} aria-busy={loading && !["billing","registration"].includes(mode)}>
-        {mode === "registration" ? <RegistrationSettingsPanel key={version} /> : mode === "billing" ? <CompanySubscriptionPanel key={`${tenant}/${company}`} tenant={tenant} company={company} /> : loading ? (
+      <div className={["registration","companyHistory"].includes(mode) ? "platform-registration-surface" : "platform-grid"} aria-busy={loading && !["billing","registration","companyHistory"].includes(mode)}>
+        {mode === "companyHistory" ? <CompanyHistoryPanel key={tenant} tenant={tenant}/> : mode === "registration" ? <RegistrationSettingsPanel key={version} /> : mode === "billing" ? <CompanySubscriptionPanel key={`${tenant}/${company}`} tenant={tenant} company={company} /> : loading ? (
           <p className="platform-empty" role="status">
             Loading security records…
           </p>
@@ -1276,8 +1282,8 @@ export function PlatformAdminPage() {
                         >
                           Edit
                         </Button>
-                        {["MS_COMPANY","SEC_LOGIN","SEC_LOGINTEST"].includes(table) ? <Button size="sm" variant="outline" disabled={saving} onClick={() => setStatusChange({ row, table, tenant, company, enabled: ["N","I","INACTIVE","DISABLED"].includes(String(table === "MS_COMPANY" ? row.STATUS : row.ACTIVE_FLAG).trim().toUpperCase()) })}>
-                          {["N","I","INACTIVE","DISABLED"].includes(String(table === "MS_COMPANY" ? row.STATUS : row.ACTIVE_FLAG).trim().toUpperCase()) ? "Activate" : "Deactivate"}
+                        {["MS_COMPANY","SEC_LOGIN","SEC_LOGINTEST"].includes(table) ? <Button size="sm" variant="outline" disabled={saving} onClick={() => setStatusChange({ row, table, tenant, company, enabled: (table === "MS_COMPANY" ? inactiveCompanyRow(row) : ["N","I","INACTIVE","DISABLED","0"].includes(String(row.ACTIVE_FLAG).trim().toUpperCase())) })}>
+                          {(table === "MS_COMPANY" ? inactiveCompanyRow(row) : ["N","I","INACTIVE","DISABLED","0"].includes(String(row.ACTIVE_FLAG).trim().toUpperCase())) ? "Activate" : "Deactivate"}
                         </Button> : <Button
                           size="sm"
                           variant="ghost"
@@ -1333,7 +1339,7 @@ export function PlatformAdminPage() {
         </footer>
       )}
       {purgeTarget&&<CompanyDeletionDialog tenant={purgeTarget.tenant} company={purgeTarget.company} name={purgeTarget.name} onClose={()=>setPurgeTarget(null)} onDeleted={()=>{
-        const removed=purgeTarget;setPurgeTarget(null);setEditor(null);setNotice(`Company ${removed.company} and its associated database records were permanently deleted.`);setVersion(value=>value+1);
+        const removed=purgeTarget;setPurgeTarget(null);setEditor(null);setNotice(`Company ${removed.company} and its associated database records were permanently deleted. Company master details remain in Company history.`);setVersion(value=>value+1);
         void request(`/${encodeURIComponent(removed.tenant)}/catalog`).then((data:Catalog)=>{setCatalog(data);if(company===removed.company)setCompany(data.companies[0]?.COMPANY_CODE||'');}).catch(e=>setError(errorText(e)));
       }}/>}
       <ConfirmDialog open={Boolean(statusChange)} title={`${statusChange?.enabled ? "Activate" : "Deactivate"} ${statusChange?.table === "MS_COMPANY" ? "company" : "user"}?`}
@@ -1342,8 +1348,8 @@ export function PlatformAdminPage() {
           const pending = statusChange; setStatusChange(null); if (!pending || saving) return;
           if (pending.tenant !== tenant || pending.company !== company) { setError("Selection changed. Review the record before continuing."); return; }
           setSaving(true); setError("");
-          void request(`${scope}/records/${pending.table}${params}`, "post", { rowid: pending.row._rowid, values: pending.table === "MS_COMPANY" ? { STATUS: pending.enabled ? "A" : "I" } : { ACTIVE_FLAG: pending.enabled ? "Y" : "N" } })
-            .then(() => { setVersion(v => v + 1); setNotice(`${pending.table === "MS_COMPANY" ? "Company" : "User"} ${pending.enabled ? "activated" : "deactivated"}.`); })
+          void request(`${scope}/records/${pending.table}?company=${encodeURIComponent(String(pending.table==="MS_COMPANY"?pending.row.COMPANY_CODE:pending.company))}`, "post", { rowid: pending.row._rowid, values: pending.table === "MS_COMPANY" ? Object.fromEntries(records.columns.filter(column=>["STATUS","ACTIVE_FLAG","IS_ACTIVE"].includes(column.name)).map(column=>[column.name,column.name==="STATUS"?(pending.enabled?"A":"I"):(pending.enabled?"Y":"N")])) : { ACTIVE_FLAG: pending.enabled ? "Y" : "N" } })
+            .then(async () => { if(pending.table==="MS_COMPANY"){const next:Catalog=await request(`${scope}/catalog`);setCatalog(next);if(company===String(pending.row.COMPANY_CODE)&&!pending.enabled)setCompany(next.companies[0]?.COMPANY_CODE||"");} setVersion(v => v + 1); setNotice(`${pending.table === "MS_COMPANY" ? "Company" : "User"} ${pending.enabled ? "activated" : "deactivated"}.`); })
             .catch(e => setError(errorText(e))).finally(() => setSaving(false));
         }}><p>{statusChange?.enabled ? "Allow sign-in again, subject to existing module and screen assignments." : "Block new sign-ins and existing API sessions. Records and history are preserved. Company billing is managed separately in Subscription & billing."}</p></ConfirmDialog>
       <ConfirmDialog open={Boolean(bulkConfirmation)}
