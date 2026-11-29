@@ -56,6 +56,7 @@ const initials = (s: string) =>
     String(s || "U").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 export default function PRFlowLogDialog({ open, onClose, requestNumber, companyCode, loginid }: Props) {
+    // Default: all collapsed (empty object)
     const [expanded, setExpanded] = useState<Record<string, boolean>>({});
     const enabled = open && !!requestNumber && !!companyCode;
 
@@ -90,12 +91,13 @@ export default function PRFlowLogDialog({ open, onClose, requestNumber, companyC
         <Dialog
             open={open}
             wide
+            contentClassName="!h-auto"
             title={`Flow Log — ${requestNumber}`}
-            description="Full activity history with item snapshot at every step."
+            description="Complete activity history with user details and items at each step."
             onClose={onClose}
             footer={<Button type="button" onClick={onClose} className="rounded-full bg-blue-600 text-white hover:bg-blue-700">Close</Button>}
         >
-            <div className="flex w-full flex-col gap-3" style={{ minWidth: 720 }}>
+            <div className="flex w-full flex-col gap-3">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                     <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
                         {hdr.length} {hdr.length === 1 ? "activity" : "activities"}
@@ -114,7 +116,7 @@ export default function PRFlowLogDialog({ open, onClose, requestNumber, companyC
                     </div>
                 </div>
 
-                <div className="max-h-[500px] overflow-y-auto pr-1">
+                <div className="pr-1">
                     {hdr.length === 0 ? (
                         <div className="py-10 text-center text-sm text-slate-400">{loading ? "Loading..." : "No activity yet."}</div>
                     ) : (
@@ -182,47 +184,59 @@ export default function PRFlowLogDialog({ open, onClose, requestNumber, companyC
                                                         className="flex w-full cursor-pointer items-center gap-1.5 border-t border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-[#00378C] hover:bg-slate-100"
                                                     >
                                                         {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                                                        {items.length} item{items.length === 1 ? "" : "s"} snapshot
+                                                        {items.length} {items.length === 1 ? "User Details Item" : "User Details Items"}
                                                     </button>
 
                                                     {isOpen && (
-                                                        <div className="overflow-x-auto">
-                                                            <table className="w-full min-w-[640px] border-collapse text-[11px]">
-                                                                <thead>
-                                                                    <tr className="text-white" style={{ backgroundColor: PO_BLUE }}>
-                                                                        {["#", "Item", "Qty", "Alloc. Qty", "Rate", "Curr", "Ex Rate", "Amount", "Base Amt"].map((c, ci) => (
-                                                                            <th key={c} className={`px-2 py-1.5 font-semibold ${ci < 2 ? "text-left" : "text-right"}`}>{c}</th>
-                                                                        ))}
-                                                                    </tr>
-                                                                </thead>
-                                                                <tbody>
-                                                                    {items.map((r, ri) => (
-                                                                        <tr key={ri} className="border-t border-slate-100 odd:bg-slate-50/50">
-                                                                            <td className="px-2 py-1.5 text-slate-500">{g(r, "ITEM_SRNO")}</td>
-                                                                            <td className="px-2 py-1.5">
-                                                                                <div className="font-semibold text-slate-800">{g(r, "ITEM_CODE")}</div>
-                                                                                <div className="text-slate-500">{g(r, "ITEM_DESP")}</div>
-                                                                            </td>
-                                                                            <td className="px-2 py-1.5 text-right">{fmt3(g(r, "ITEM_QTY"))}</td>
-                                                                            <td className="px-2 py-1.5 text-right">{fmt3(g(r, "ALLOCATED_APPROVED_QUANTITY"))}</td>
-                                                                            <td className="px-2 py-1.5 text-right">{fmt3(g(r, "ITEM_RATE"))}</td>
-                                                                            <td className="px-2 py-1.5 text-right">{g(r, "CURR_CODE")}</td>
-                                                                            <td className="px-2 py-1.5 text-right">{n(g(r, "CURRENCY_RATE")).toFixed(4)}</td>
-                                                                            <td className="px-2 py-1.5 text-right font-bold text-emerald-600">{fmt3(g(r, "AMOUNT"))}</td>
-                                                                            <td className="px-2 py-1.5 text-right">{fmt3(g(r, "BASE_AMOUNT"))}</td>
-                                                                        </tr>
-                                                                    ))}
-                                                                </tbody>
-                                                                <tfoot>
-                                                                    <tr className="border-t-2 border-slate-300 bg-slate-100 font-bold">
-                                                                        <td colSpan={7} className="px-2 py-1.5 text-right uppercase text-slate-600">Total Amount</td>
-                                                                        <td className="px-2 py-1.5 text-right text-emerald-700">{fmt3(total)}</td>
-                                                                        <td />
-                                                                    </tr>
-                                                                </tfoot>
-                                                            </table>
-                                                        </div>
-                                                    )}
+    <div className="w-full overflow-x-auto">
+        <table className="min-w-[750px] w-full border-collapse text-[11px]">
+            <colgroup>
+                {/* Item column ko fix width di taaki gap kam ho */}
+                <col style={{ width: "32px" }} />
+                <col style={{ width: "280px" }} /> {/* Item */}
+                <col style={{ width: "60px" }} />  {/* Qty */}
+                <col style={{ width: "64px" }} />  {/* Alloc. Qty */}
+                <col style={{ width: "68px" }} />  {/* Rate */}
+                <col style={{ width: "42px" }} />  {/* Curr */}
+                <col style={{ width: "54px" }} />  {/* Ex Rate */}
+                <col style={{ width: "76px" }} />  {/* Amount */}
+                <col style={{ width: "76px" }} />  {/* Base Amt */}
+            </colgroup>
+            <thead>
+                <tr className="text-white" style={{ backgroundColor: PO_BLUE }}>
+                    {["Sr.No.", "Item", "Qty", "Alloc. Qty", "Rate", "Curr", "Ex Rate", "Amount", "Base Amt"].map((c, ci) => (
+                        <th key={c} className={`px-1.5 py-1.5 font-semibold ${ci < 2 ? "text-left" : "text-right"}`}>{c}</th>
+                    ))}
+                </tr>
+            </thead>
+            <tbody>
+                {items.map((r, ri) => (
+                    <tr key={ri} className="border-t border-slate-100 odd:bg-slate-50/50 hover:bg-slate-100/50">
+                        <td className="px-1.5 py-1.5 text-slate-500">{g(r, "ITEM_SRNO")}</td>
+                        <td className="px-1.5 py-1.5">
+                            <div className="font-semibold text-slate-800">{g(r, "ITEM_CODE")}</div>
+                            <div className="text-slate-500 text-[10px] leading-tight">{g(r, "ITEM_DESP")}</div>
+                        </td>
+                        <td className="px-1.5 py-1.5 text-right tabular-nums">{fmt3(g(r, "ITEM_QTY"))}</td>
+                        <td className="px-1.5 py-1.5 text-right tabular-nums">{fmt3(g(r, "ALLOCATED_APPROVED_QUANTITY"))}</td>
+                        <td className="px-1.5 py-1.5 text-right tabular-nums">{fmt3(g(r, "ITEM_RATE"))}</td>
+                        <td className="px-1.5 py-1.5 text-right">{g(r, "CURR_CODE")}</td>
+                        <td className="px-1.5 py-1.5 text-right tabular-nums">{n(g(r, "CURRENCY_RATE")).toFixed(4)}</td>
+                        <td className="px-1.5 py-1.5 text-right font-bold text-emerald-600 tabular-nums">{fmt3(g(r, "AMOUNT"))}</td>
+                        <td className="px-1.5 py-1.5 text-right tabular-nums">{fmt3(g(r, "BASE_AMOUNT"))}</td>
+                    </tr>
+                ))}
+            </tbody>
+            <tfoot>
+                <tr className="border-t-2 border-slate-300 bg-slate-100 font-bold">
+                    <td colSpan={7} className="px-1.5 py-1.5 text-right uppercase text-slate-600">Total Amount</td>
+                    <td className="px-1.5 py-1.5 text-right text-emerald-700 tabular-nums">{fmt3(total)}</td>
+                    <td />
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+)}
                                                 </>
                                             )}
                                         </div>

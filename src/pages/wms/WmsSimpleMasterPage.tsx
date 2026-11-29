@@ -83,6 +83,7 @@ export type WmsSimpleMasterConfig = {
   customLoad?: (user: unknown) => Promise<{ tableData: Record<string, unknown>[]; count?: number }>;
   customSave?: (form: Record<string, unknown>, context: { editMode: boolean; original: Record<string, unknown> | null; user: unknown }) => Promise<void>;
   customDelete?: (row: Record<string, unknown>, user: unknown) => Promise<void>;
+  customRowActions?: (row: Record<string, unknown>, reload: () => Promise<void>) => React.ReactNode;
   rowIdSeparator?: string;
   ediUploadConfig?: {
     open: boolean;
@@ -299,6 +300,7 @@ export function WmsSimpleMasterPage({ config }: { config: WmsSimpleMasterConfig 
         enableSorting: false,
         cell: ({ row }) => (
           <div className="flex items-center justify-center gap-1">
+            {config.customRowActions && config.customRowActions(row.original, () => loadRows(pageIndex, pageSize, false))}
             <Button
               size="icon"
               variant="ghost"
@@ -320,7 +322,7 @@ export function WmsSimpleMasterPage({ config }: { config: WmsSimpleMasterConfig 
             </Button>
           </div>
         ),
-        size: 90,
+        size: config.customRowActions ? 170 : 90,
       },
     ],
     [config, tableFields],

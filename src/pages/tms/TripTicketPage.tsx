@@ -1,31 +1,104 @@
-import React, { useEffect, useState } from "react";
-import { Route, Plus, Search, CheckCircle2, XCircle, Gauge, Calendar, User, Truck, X } from "lucide-react";
-import { tmsApi, TMSTripTicket, TMSDriver, TMSVehicle } from "../../api/tms";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Route,
+  Plus,
+  Search,
+  CheckCircle2,
+  XCircle,
+  Gauge,
+  Calendar,
+  User,
+  Truck,
+  X,
+  FileText,
+  ArrowLeft,
+  Save,
+  Printer,
+  ChevronDown,
+  ChevronUp,
+  RefreshCw,
+  Building2,
+  Trash2,
+  DollarSign,
+  Receipt,
+  MapPin,
+  Clock,
+  Layers,
+  AlertCircle
+} from "lucide-react";
+import {
+  tmsApi,
+  TMSTripTicket,
+  TMSDriver,
+  TMSVehicle,
+  TMSLocation,
+  TMSTransporter,
+  TMSTrailer,
+  TMSCustomer,
+  TMSJob,
+  TMSTripTicketDetail
+} from "../../api/tms";
+import type { ColumnDef, ColumnFiltersState } from "@tanstack/react-table";
+import { Button } from "../../components/ui/Button";
+import { Badge } from "../../components/ui/Badge";
+import { DataTable } from "../../components/ui/DataTable";
+import { AutoDismissAlert } from "../../components/ui/AutoDismissAlert";
+import { FinanceDocumentIdentity } from "../../components/finance/FinanceDocumentIdentity";
+import { FinanceListActionsMenu } from "../../components/finance/FinanceListActionsMenu";
+import { exportToCsv } from "../../components/ui/ExportCSVButton";
+import { FreightDatePicker } from "../../components/freight/FreightDatePicker";
+import { formatDate } from "../../utils/date";
 
 export const TripTicketPage: React.FC = () => {
-  const [trips, setTrips] = useState<TMSTripTicket[]>([]);
-  const [drivers, setDrivers] = useState<TMSDriver[]>([]);
-  const [vehicles, setVehicles] = useState<TMSVehicle[]>([]);
+  // Main view state: "list" or "editor"
+  const [viewMode, setViewMode] = useState<"list" | "editor">("list");
+  const [statusTab, setStatusTab] = useState<"ALL" | "ACTIVE" | "COMPLETED" | "CANCELLED">("ALL");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [showHeaderDetails, setShowHeaderDetails] = useState(true);
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
 
-  // Modals
-  const [createModal, setCreateModal] = useState(false);
+  // Data lists
+  const [trips, setTrips] = useState<TMSTripTicket[]>([]);
+  const [vehicles, setVehicles] = useState<TMSVehicle[]>([]);
+  const [drivers, setDrivers] = useState<TMSDriver[]>([]);
+  const [trailers, setTrailers] = useState<TMSTrailer[]>([]);
+  const [transporters, setTransporters] = useState<TMSTransporter[]>([]);
+  const [locations, setLocations] = useState<TMSLocation[]>([]);
+  const [customers, setCustomers] = useState<TMSCustomer[]>([]);
+  const [jobs, setJobs] = useState<TMSJob[]>([]);
+
+  // Dialogs
   const [confirmModal, setConfirmModal] = useState<TMSTripTicket | null>(null);
+  const [confirmData, setConfirmData] = useState({
+    end_meter_reading: 0,
+    confirm_date: new Date().toISOString().substring(0, 10),
+    confirm_remarks: "Trip successfully completed"
+  });
   const [cancelModal, setCancelModal] = useState<TMSTripTicket | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
 
-  // Forms
-  const [formData, setFormData] = useState<any>({
+  // Editor Form State
+  const initialFormState = {
     doc_type: "TT",
     doc_no: 0,
     doc_date: new Date().toISOString().substring(0, 10),
-    classification: "LOCAL",
+    classification: "NORMAL",
     start_point: "",
     end_point: "",
     start_date: new Date().toISOString().substring(0, 10),
+    confirm_date: "",
     start_meter_reading: 0,
+    end_meter_reading: 0,
     emp_id: "",
+    driver_name: "",
     vehicle_code: "",
+    trailer_code: "",
+    transporter: "",
     prin_code: "",
     job_no: "",
     req_doc_no: 0,
@@ -33,30 +106,39 @@ export const TripTicketPage: React.FC = () => {
     base_amount: 0,
     advance_amount: 0,
     container_no: "",
-    remarks: ""
-  });
+    confirmed: "N",
+    cancelled: "N",
+    remarks: "",
+    items: [] as TMSTripTicketDetail[]
+  };
 
-  const [confirmData, setConfirmData] = useState<any>({
-    end_meter_reading: 0,
-    confirm_date: new Date().toISOString().substring(0, 10),
-    confirm_remarks: "Completed trip"
-  });
+  const [form, setForm] = useState(initialFormState);
 
-  const [cancelReason, setCancelReason] = useState("");
-
+  // Load all master data & trips
   const loadData = async () => {
     try {
       setLoading(true);
-      const [tRes, dRes, vRes] = await Promise.all([
+      const [tRes, vRes, dRes, trlRes, trnspRes, locRes, custRes, jobRes] = await Promise.allSettled([
         tmsApi.getTripTickets(),
+        tmsApi.getVehicles(),
         tmsApi.getDrivers(),
-        tmsApi.getVehicles()
+        tmsApi.getTrailers(),
+        tmsApi.getTransporters(),
+        tmsApi.getLocations(),
+        tmsApi.getCustomers(),
+        tmsApi.getJobs()
       ]);
-      if (tRes.success) setTrips(tRes.data || []);
-      if (dRes.success) setDrivers(dRes.data || []);
-      if (vRes.success) setVehicles(vRes.data || []);
-    } catch (e) {
-      console.error(e);
+
+      if (tRes.status === "fulfilled" && tRes.value.success) setTrips(tRes.value.data || []);
+      if (vRes.status === "fulfilled" && vRes.value.success) setVehicles(vRes.value.data || []);
+      if (dRes.status === "fulfilled" && dRes.value.success) setDrivers(dRes.value.data || []);
+      if (trlRes.status === "fulfilled" && trlRes.value.success) setTrailers(trlRes.value.data || []);
+      if (trnspRes.status === "fulfilled" && trnspRes.value.success) setTransporters(trnspRes.value.data || []);
+      if (locRes.status === "fulfilled" && locRes.value.success) setLocations(locRes.value.data || []);
+      if (custRes.status === "fulfilled" && custRes.value.success) setCustomers(custRes.value.data || []);
+      if (jobRes.status === "fulfilled" && jobRes.value.success) setJobs(jobRes.value.data || []);
+    } catch (e: any) {
+      console.error("Error loading TMS data:", e);
     } finally {
       setLoading(false);
     }
@@ -66,454 +148,1275 @@ export const TripTicketPage: React.FC = () => {
     loadData();
   }, []);
 
-  const openNew = () => {
-    setFormData({
-      doc_type: "TT",
-      doc_no: 0,
-      doc_date: new Date().toISOString().substring(0, 10),
-      classification: "LOCAL",
-      start_point: "",
-      end_point: "",
-      start_date: new Date().toISOString().substring(0, 10),
-      start_meter_reading: 0,
-      emp_id: drivers.length > 0 ? drivers[0].EMP_ID : "",
-      vehicle_code: vehicles.length > 0 ? vehicles[0].VEHICLE_NO : "",
-      prin_code: "",
-      job_no: "",
-      req_doc_no: 0,
-      cust_code: "",
-      base_amount: 0,
-      advance_amount: 0,
-      container_no: "",
-      remarks: ""
+  // Filtered trips for listing
+  const filteredTrips = useMemo(() => {
+    return trips.filter((t) => {
+      const isConfirmed = t.CONFIRMED === "Y";
+      const isCancelled = t.CANCELLED === "Y";
+      const isActive = !isConfirmed && !isCancelled;
+
+      if (statusTab === "ACTIVE" && !isActive) return false;
+      if (statusTab === "COMPLETED" && !isConfirmed) return false;
+      if (statusTab === "CANCELLED" && !isCancelled) return false;
+
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
+        String(t.DOC_NO).includes(q) ||
+        (t.VEHICLE_CODE || "").toLowerCase().includes(q) ||
+        (t.DRIVER_NAME || "").toLowerCase().includes(q) ||
+        (t.EMP_ID || "").toLowerCase().includes(q) ||
+        (t.START_POINT || "").toLowerCase().includes(q) ||
+        (t.END_POINT || "").toLowerCase().includes(q) ||
+        (t.CONTAINER_NO || "").toLowerCase().includes(q)
+      );
     });
-    setCreateModal(true);
+  }, [trips, statusTab, search]);
+
+  const activeCount = useMemo(() => trips.filter((t) => t.CONFIRMED !== "Y" && t.CANCELLED !== "Y").length, [trips]);
+  const completedCount = useMemo(() => trips.filter((t) => t.CONFIRMED === "Y").length, [trips]);
+  const cancelledCount = useMemo(() => trips.filter((t) => t.CANCELLED === "Y").length, [trips]);
+
+  // Open New Form
+  const openNew = () => {
+    const defaultDriver = drivers.length > 0 ? drivers[0].EMP_ID : "";
+    const defaultVehicle = vehicles.length > 0 ? vehicles[0].VEHICLE_NO : "";
+    const defaultStartPoint = locations.length > 0 ? locations[0].POINT_CODE : "";
+    const defaultEndPoint = locations.length > 1 ? locations[1].POINT_CODE : defaultStartPoint;
+
+    setForm({
+      ...initialFormState,
+      emp_id: defaultDriver,
+      vehicle_code: defaultVehicle,
+      start_point: defaultStartPoint,
+      end_point: defaultEndPoint,
+      items: [
+        {
+          serial_no: 1,
+          container_no: "",
+          container_size: "40 FT",
+          container_type: "STANDARD",
+          seal_no: "",
+          start_point: defaultStartPoint,
+          end_point: defaultEndPoint,
+          cust_code: "",
+          order_no: "",
+          remarks: ""
+        }
+      ]
+    });
+    setViewMode("editor");
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Open Edit Form
+  const openEdit = async (trip: TMSTripTicket) => {
     try {
-      const res = await tmsApi.saveTripTicket(formData);
-      if (res.success) {
-        setCreateModal(false);
-        loadData();
+      setLoading(true);
+      const res = await tmsApi.getTripTicketById(trip.DOC_NO, trip.DOC_TYPE || "TT");
+      if (res.success && res.data) {
+        const h = res.data.header || {};
+        const d = res.data.details || [];
+        setForm({
+          doc_type: h.DOC_TYPE || "TT",
+          doc_no: h.DOC_NO || trip.DOC_NO,
+          doc_date: h.DOC_DATE ? h.DOC_DATE.substring(0, 10) : trip.DOC_DATE?.substring(0, 10) || "",
+          classification: h.CLASSIFICATION || trip.CLASSIFICATION || "NORMAL",
+          start_point: h.START_POINT || trip.START_POINT || "",
+          end_point: h.END_POINT || trip.END_POINT || "",
+          start_date: h.START_DATE ? h.START_DATE.substring(0, 10) : trip.START_DATE?.substring(0, 10) || "",
+          confirm_date: h.CONFIRM_DATE ? h.CONFIRM_DATE.substring(0, 10) : trip.CONFIRM_DATE?.substring(0, 10) || "",
+          start_meter_reading: Number(h.START_METER_READING ?? trip.START_METER_READING ?? 0),
+          end_meter_reading: Number(h.END_METER_READING ?? trip.END_METER_READING ?? 0),
+          emp_id: h.EMP_ID || trip.EMP_ID || "",
+          driver_name: h.DRIVER_NAME || trip.DRIVER_NAME || "",
+          vehicle_code: h.VEHICLE_CODE || trip.VEHICLE_CODE || "",
+          trailer_code: h.TRAILER_CODE || trip.TRAILER_CODE || "",
+          transporter: h.TRANSPORTER || trip.TRANSPORTER || "",
+          prin_code: h.PRIN_CODE || "",
+          job_no: h.JOB_NO || trip.JOB_NO || "",
+          req_doc_no: Number(h.REQ_DOC_NO || 0),
+          cust_code: h.CUST_CODE || trip.CUST_CODE || "",
+          base_amount: Number(h.BASE_AMOUNT ?? trip.BASE_AMOUNT ?? 0),
+          advance_amount: Number(h.ADVANCE_AMOUNT ?? trip.ADVANCE_AMOUNT ?? 0),
+          container_no: h.CONTAINER_NO || trip.CONTAINER_NO || "",
+          confirmed: h.CONFIRMED || trip.CONFIRMED || "N",
+          cancelled: h.CANCELLED || trip.CANCELLED || "N",
+          remarks: h.REMARKS || trip.REMARKS || "",
+          items: d.length > 0 ? d : [
+            {
+              serial_no: 1,
+              container_no: trip.CONTAINER_NO || "",
+              container_size: "40 FT",
+              container_type: "STANDARD",
+              seal_no: "",
+              start_point: trip.START_POINT || "",
+              end_point: trip.END_POINT || "",
+              cust_code: trip.CUST_CODE || "",
+              order_no: trip.JOB_NO || "",
+              remarks: ""
+            }
+          ]
+        });
       } else {
-        alert(res.message);
+        setForm({
+          ...initialFormState,
+          ...trip,
+          doc_date: trip.DOC_DATE?.substring(0, 10) || "",
+          start_date: trip.START_DATE?.substring(0, 10) || "",
+          confirm_date: trip.CONFIRM_DATE?.substring(0, 10) || "",
+          start_meter_reading: Number(trip.START_METER_READING || 0),
+          end_meter_reading: Number(trip.END_METER_READING || 0),
+          base_amount: Number(trip.BASE_AMOUNT || 0),
+          advance_amount: Number(trip.ADVANCE_AMOUNT || 0),
+          items: [
+            {
+              serial_no: 1,
+              container_no: trip.CONTAINER_NO || "",
+              container_size: "40 FT",
+              container_type: "STANDARD",
+              seal_no: "",
+              start_point: trip.START_POINT || "",
+              end_point: trip.END_POINT || "",
+              cust_code: trip.CUST_CODE || "",
+              order_no: trip.JOB_NO || "",
+              remarks: ""
+            }
+          ]
+        });
       }
-    } catch (e: any) {
-      alert(e.message);
+      setViewMode("editor");
+    } catch (e) {
+      console.error(e);
+      setViewMode("editor");
+    } finally {
+      setLoading(false);
     }
   };
 
+  // Auto populate on vehicle change
+  const handleVehicleChange = (vCode: string) => {
+    const selV = vehicles.find((v) => v.VEHICLE_NO === vCode);
+    const updates: any = { vehicle_code: vCode };
+    if (selV) {
+      if (selV.TRANSPORTER_CODE && !form.transporter) {
+        updates.transporter = selV.TRANSPORTER_CODE;
+      }
+    }
+    setForm((prev) => ({ ...prev, ...updates }));
+  };
+
+  // Add container line
+  const addLine = () => {
+    const nextSno = form.items.length + 1;
+    setForm((prev) => ({
+      ...prev,
+      items: [
+        ...prev.items,
+        {
+          serial_no: nextSno,
+          container_no: "",
+          container_size: "40 FT",
+          container_type: "STANDARD",
+          seal_no: "",
+          start_point: prev.start_point || "",
+          end_point: prev.end_point || "",
+          cust_code: prev.cust_code || "",
+          order_no: prev.job_no || "",
+          remarks: ""
+        }
+      ]
+    }));
+  };
+
+  // Remove line
+  const removeLine = (idx: number) => {
+    setForm((prev) => ({
+      ...prev,
+      items: prev.items.filter((_, i) => i !== idx).map((it, i) => ({ ...it, serial_no: i + 1 }))
+    }));
+  };
+
+  // Update line
+  const updateLine = (idx: number, field: keyof TMSTripTicketDetail, val: any) => {
+    setForm((prev) => {
+      const items = [...prev.items];
+      items[idx] = { ...items[idx], [field]: val };
+      return { ...prev, items };
+    });
+  };
+
+  // Save Trip Ticket
+  const handleSave = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!form.vehicle_code) {
+      setNotice({ type: "error", message: "Please select a vehicle / truck" });
+      return;
+    }
+    if (!form.emp_id) {
+      setNotice({ type: "error", message: "Please select a driver" });
+      return;
+    }
+
+    try {
+      setSaving(true);
+      const payload = {
+        ...form,
+        start_meter_reading: Number(form.start_meter_reading) || 0,
+        end_meter_reading: Number(form.end_meter_reading) || 0,
+        base_amount: Number(form.base_amount) || 0,
+        advance_amount: Number(form.advance_amount) || 0,
+        items: form.items
+      };
+
+      const res = await tmsApi.saveTripTicket(payload);
+      if (res.success) {
+        setNotice({ type: "success", message: `Trip Ticket TT-${res.doc_no || form.doc_no} saved successfully!` });
+        await loadData();
+        setViewMode("list");
+      } else {
+        setNotice({ type: "error", message: res.message || "Failed to save trip ticket" });
+      }
+    } catch (err: any) {
+      setNotice({ type: "error", message: err.message || "An unexpected error occurred" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Confirm Trip
   const handleConfirmSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!confirmModal) return;
+    const docNo = confirmModal?.DOC_NO || form.doc_no;
+    if (!docNo) return;
     try {
-      const res = await tmsApi.confirmTripTicket(confirmModal.DOC_NO, confirmData);
+      const res = await tmsApi.confirmTripTicket(docNo, confirmData);
       if (res.success) {
+        setNotice({ type: "success", message: `Trip Ticket TT-${docNo} completed and confirmed!` });
         setConfirmModal(null);
-        loadData();
+        await loadData();
+        if (viewMode === "editor") setViewMode("list");
       } else {
-        alert(res.message);
+        setNotice({ type: "error", message: res.message });
       }
     } catch (e: any) {
-      alert(e.message);
+      setNotice({ type: "error", message: e.message });
     }
   };
 
+  // Cancel Trip
   const handleCancelSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cancelModal) return;
+    const docNo = cancelModal?.DOC_NO || form.doc_no;
+    if (!docNo) return;
     try {
-      const res = await tmsApi.cancelTripTicket(cancelModal.DOC_NO, { reason: cancelReason });
+      const res = await tmsApi.cancelTripTicket(docNo, { reason: cancelReason });
       if (res.success) {
+        setNotice({ type: "success", message: `Trip Ticket TT-${docNo} has been cancelled!` });
         setCancelModal(null);
-        loadData();
+        await loadData();
+        if (viewMode === "editor") setViewMode("list");
       } else {
-        alert(res.message);
+        setNotice({ type: "error", message: res.message });
       }
     } catch (e: any) {
-      alert(e.message);
+      setNotice({ type: "error", message: e.message });
     }
   };
 
-  const filtered = trips.filter(t =>
-    String(t.DOC_NO).includes(search) ||
-    (t.VEHICLE_CODE || "").toLowerCase().includes(search.toLowerCase()) ||
-    (t.DRIVER_NAME || "").toLowerCase().includes(search.toLowerCase()) ||
-    (t.EMP_ID || "").toLowerCase().includes(search.toLowerCase()) ||
-    (t.START_POINT || "").toLowerCase().includes(search.toLowerCase()) ||
-    (t.END_POINT || "").toLowerCase().includes(search.toLowerCase())
+  // Columns for DataTable
+  const columns = useMemo<ColumnDef<TMSTripTicket>[]>(
+    () => [
+      {
+        accessorKey: "DOC_NO",
+        header: "DOC NO",
+        size: 110,
+        cell: ({ row }) => (
+          <button
+            type="button"
+            onClick={() => openEdit(row.original)}
+            className="font-bold font-mono text-[#00378C] hover:underline cursor-pointer bg-transparent border-none p-0 text-left"
+          >
+            TT-{row.original.DOC_NO}
+          </button>
+        ),
+      },
+      {
+        accessorKey: "DOC_DATE",
+        header: "DOC DATE",
+        size: 110,
+        cell: ({ getValue }) => formatDate(String(getValue() || "")),
+      },
+      {
+        accessorKey: "VEHICLE_CODE",
+        header: "VEHICLE / TRUCK",
+        size: 140,
+        cell: ({ getValue }) => (
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800 font-semibold text-xs">
+            <Truck size={13} className="text-slate-500" />
+            {String(getValue() || "-")}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "DRIVER_NAME",
+        header: "DRIVER",
+        size: 160,
+        cell: ({ row }) => (
+          <div className="flex items-center gap-1.5">
+            <User size={13} className="text-slate-400 shrink-0" />
+            <span className="truncate max-w-[150px] font-medium text-slate-800">
+              {row.original.DRIVER_NAME || row.original.EMP_ID || "-"}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "START_POINT",
+        header: "ROUTE (FROM -> TO)",
+        size: 200,
+        cell: ({ row }) => (
+          <div className="font-medium text-xs">
+            <span className="text-slate-800 font-semibold">{row.original.START_POINT || "Origin"}</span>
+            <span className="text-slate-400 mx-1">&rarr;</span>
+            <span className="text-[#00378C] font-semibold">{row.original.END_POINT || "Destination"}</span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "START_METER_READING",
+        header: "ODOMETER (KM)",
+        size: 140,
+        cell: ({ row }) => (
+          <div className="font-mono text-xs text-right">
+            <span>{Number(row.original.START_METER_READING || 0).toLocaleString()}</span>
+            <span className="text-slate-400 mx-1">/</span>
+            <span className="font-semibold text-slate-800">
+              {row.original.END_METER_READING ? Number(row.original.END_METER_READING).toLocaleString() : "—"}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "TOTAL_KM",
+        header: "TOTAL KM",
+        size: 110,
+        cell: ({ getValue }) => {
+          const km = Number(getValue() || 0);
+          return (
+            <span className="inline-block px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800 font-bold font-mono text-right w-full">
+              {km > 0 ? `${km.toLocaleString()} KM` : "0 KM"}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: "BASE_AMOUNT",
+        header: "FREIGHT / ADV",
+        size: 130,
+        cell: ({ row }) => (
+          <div className="text-right">
+            <div className="font-bold text-slate-900 font-mono">
+              {Number(row.original.BASE_AMOUNT || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+            </div>
+            {Number(row.original.ADVANCE_AMOUNT || 0) > 0 && (
+              <div className="text-[10px] font-semibold text-amber-700 font-mono">
+                Adv: {Number(row.original.ADVANCE_AMOUNT).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: "STATUS",
+        header: () => <div className="text-center">STATUS</div>,
+        size: 110,
+        cell: ({ row }) => {
+          const t = row.original;
+          const isConfirmed = t.CONFIRMED === "Y";
+          const isCancelled = t.CANCELLED === "Y";
+          return (
+            <div className="text-center">
+              {isCancelled ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                  Cancelled
+                </span>
+              ) : isConfirmed ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  Completed
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                  Active Trip
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: () => <div className="text-right">ACTIONS</div>,
+        size: 140,
+        enableSorting: false,
+        cell: ({ row }) => {
+          const t = row.original;
+          const isActive = t.CONFIRMED !== "Y" && t.CANCELLED !== "Y";
+          return (
+            <div className="flex items-center justify-end gap-1">
+              <button
+                type="button"
+                onClick={() => openEdit(t)}
+                className="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100/70 rounded transition"
+                title="Edit / View Details"
+              >
+                Edit
+              </button>
+              {isActive && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmModal(t);
+                      setConfirmData({
+                        end_meter_reading: (t.START_METER_READING || 0) + 150,
+                        confirm_date: new Date().toISOString().substring(0, 10),
+                        confirm_remarks: "Trip completed",
+                      });
+                    }}
+                    className="px-2 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition inline-flex items-center gap-1"
+                    title="Complete Trip"
+                  >
+                    <CheckCircle2 size={12} /> Done
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCancelModal(t);
+                      setCancelReason("");
+                    }}
+                    className="px-1.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded transition"
+                    title="Cancel Trip"
+                  >
+                    <XCircle size={13} />
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [],
   );
 
+  // Calculations
+  const calculatedTotalKm = Math.max(0, Number(form.end_meter_reading || 0) - Number(form.start_meter_reading || 0));
+  const netFreightAmount = Math.max(0, Number(form.base_amount || 0) - Number(form.advance_amount || 0));
+
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-        <div>
-          <h1 className="text-xl font-bold text-slate-800 flex items-center gap-2">
-            <Route className="text-blue-600" size={24} />
-            Trip Ticket Operations
-          </h1>
-          <p className="text-slate-500 text-xs mt-0.5">Dispatch vehicles, track kilometer readings, advances, and trip completion.</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Search className="absolute left-3 top-2.5 text-slate-400" size={16} />
-            <input
-              type="text"
-              placeholder="Search trip #, vehicle, driver..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg w-72 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <button
-            onClick={openNew}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg shadow-sm transition"
-          >
-            <Plus size={16} />
-            New Trip Ticket
-          </button>
-        </div>
-      </div>
+    <div className={`min-h-screen bg-slate-50 flex flex-col p-3 sm:p-4 space-y-3 font-sans finance-list-page tms-list-page tms-page ${viewMode === "editor" ? "finance-document-ui" : "freight-ui-standard"}`}>
+      {/* Alert message */}
+      <AutoDismissAlert notice={notice} onClose={() => setNotice(null)} />
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-slate-600">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase border-b border-slate-200">
-              <tr>
-                <th className="py-3 px-4">Trip #</th>
-                <th className="py-3 px-4">Date</th>
-                <th className="py-3 px-4">Vehicle</th>
-                <th className="py-3 px-4">Driver</th>
-                <th className="py-3 px-4">Route (Start &rarr; End)</th>
-                <th className="py-3 px-4">Odometer (Start / End)</th>
-                <th className="py-3 px-4">Total KM</th>
-                <th className="py-3 px-4">Amount / Adv</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr><td colSpan={10} className="text-center py-8 text-slate-400">Loading trip tickets...</td></tr>
-              ) : filtered.length === 0 ? (
-                <tr><td colSpan={10} className="text-center py-8 text-slate-400">No trip tickets found.</td></tr>
-              ) : (
-                filtered.map(t => {
-                  const isConfirmed = t.CONFIRMED === "Y";
-                  const isCancelled = t.CANCELLED === "Y";
-                  return (
-                    <tr key={t.DOC_NO} className="hover:bg-slate-50">
-                      <td className="py-3 px-4 font-semibold text-blue-600">TT-{t.DOC_NO}</td>
-                      <td className="py-3 px-4 text-xs text-slate-600">
-                        {t.DOC_DATE ? new Date(t.DOC_DATE).toLocaleDateString() : "-"}
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-800 flex items-center gap-1.5 mt-1">
-                        <Truck size={14} className="text-slate-400" />
-                        {t.VEHICLE_CODE || "-"}
-                      </td>
-                      <td className="py-3 px-4 text-slate-700">
-                        <div className="flex items-center gap-1.5">
-                          <User size={14} className="text-slate-400" />
-                          <span>{t.DRIVER_NAME || t.EMP_ID || "-"}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-xs">
-                        {t.START_POINT || "Origin"} &rarr; {t.END_POINT || "Dest"}
-                      </td>
-                      <td className="py-3 px-4 text-xs font-mono">
-                        {Number(t.START_METER_READING || 0).toLocaleString()} / {t.END_METER_READING ? Number(t.END_METER_READING).toLocaleString() : "-"}
-                      </td>
-                      <td className="py-3 px-4 font-medium text-xs text-slate-800">
-                        {t.TOTAL_KM ? `${t.TOTAL_KM} KM` : "-"}
-                      </td>
-                      <td className="py-3 px-4 text-xs">
-                        <div className="font-semibold text-slate-800">{Number(t.BASE_AMOUNT || 0).toLocaleString()}</div>
-                        {t.ADVANCE_AMOUNT ? <div className="text-amber-600">Adv: {Number(t.ADVANCE_AMOUNT).toLocaleString()}</div> : null}
-                      </td>
-                      <td className="py-3 px-4">
-                        {isCancelled ? (
-                          <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-rose-100 text-rose-800">
-                            Cancelled
-                          </span>
-                        ) : isConfirmed ? (
-                          <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">
-                            Completed
-                          </span>
-                        ) : (
-                          <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">
-                            Active
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-1.5">
-                        {!isConfirmed && !isCancelled && (
-                          <>
-                            <button
-                              onClick={() => {
-                                setConfirmModal(t);
-                                setConfirmData({
-                                  end_meter_reading: (t.START_METER_READING || 0) + 100,
-                                  confirm_date: new Date().toISOString().substring(0, 10),
-                                  confirm_remarks: "Trip successfully completed"
-                                });
-                              }}
-                              title="Complete Trip"
-                              className="px-2 py-1 text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded inline-flex items-center gap-1"
-                            >
-                              <CheckCircle2 size={12} /> Complete
-                            </button>
-                            <button
-                              onClick={() => {
-                                setCancelModal(t);
-                                setCancelReason("");
-                              }}
-                              title="Cancel Trip"
-                              className="px-2 py-1 text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 rounded inline-flex items-center gap-1"
-                            >
-                              <XCircle size={12} /> Cancel
-                            </button>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Create Modal */}
-      {createModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
-              <h3 className="font-bold text-slate-800 text-base">New Trip Ticket</h3>
-              <button onClick={() => setCreateModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X size={20} />
-              </button>
-            </div>
-            <form onSubmit={handleSave} className="p-6 overflow-y-auto space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Trip Date *</label>
-                  <input
-                    type="date"
-                    required
-                    value={formData.doc_date}
-                    onChange={e => setFormData({ ...formData, doc_date: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Classification</label>
-                  <select
-                    value={formData.classification}
-                    onChange={e => setFormData({ ...formData, classification: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="LOCAL">LOCAL</option>
-                    <option value="INTERSTATE">INTERSTATE</option>
-                    <option value="IMPORT">IMPORT</option>
-                    <option value="EXPORT">EXPORT</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Vehicle *</label>
-                  <select
-                    required
-                    value={formData.vehicle_code}
-                    onChange={e => setFormData({ ...formData, vehicle_code: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Select Vehicle</option>
-                    {vehicles.map(v => (
-                      <option key={v.VEHICLE_NO} value={v.VEHICLE_NO}>
-                        {v.VEHICLE_NO} {v.VEHICLE_REGNO ? `(${v.VEHICLE_REGNO})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Driver *</label>
-                  <select
-                    required
-                    value={formData.emp_id}
-                    onChange={e => setFormData({ ...formData, emp_id: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Select Driver</option>
-                    {drivers.map(d => (
-                      <option key={d.EMP_ID} value={d.EMP_ID}>
-                        {d.EMP_NAME} ({d.EMP_ID})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Start Point</label>
-                  <input
-                    type="text"
-                    placeholder="Origin location"
-                    value={formData.start_point}
-                    onChange={e => setFormData({ ...formData, start_point: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">End Point</label>
-                  <input
-                    type="text"
-                    placeholder="Destination location"
-                    value={formData.end_point}
-                    onChange={e => setFormData({ ...formData, end_point: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Start Odometer (KM)</label>
-                  <input
-                    type="number"
-                    value={formData.start_meter_reading}
-                    onChange={e => setFormData({ ...formData, start_meter_reading: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Container / Cargo #</label>
-                  <input
-                    type="text"
-                    value={formData.container_no}
-                    onChange={e => setFormData({ ...formData, container_no: e.target.value })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Base Freight Amount</label>
-                  <input
-                    type="number"
-                    value={formData.base_amount}
-                    onChange={e => setFormData({ ...formData, base_amount: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Driver Advance Amount</label>
-                  <input
-                    type="number"
-                    value={formData.advance_amount}
-                    onChange={e => setFormData({ ...formData, advance_amount: Number(e.target.value) })}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Remarks</label>
-                <textarea
-                  rows={2}
-                  value={formData.remarks}
-                  onChange={e => setFormData({ ...formData, remarks: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200">
+      {/* =========================================================================
+          LIST VIEW
+         ========================================================================= */}
+      {viewMode === "list" ? (
+        <div className="flex flex-col space-y-2">
+          {/* Status Tabs Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-lg border border-slate-200">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-700">Filter Trips:</span>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
                 <button
                   type="button"
-                  onClick={() => setCreateModal(false)}
-                  className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg font-medium"
+                  onClick={() => setStatusTab("ALL")}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition ${
+                    statusTab === "ALL" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                  }`}
                 >
-                  Cancel
+                  All ({trips.length})
                 </button>
                 <button
-                  type="submit"
-                  className="px-5 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold shadow-sm"
+                  type="button"
+                  onClick={() => setStatusTab("ACTIVE")}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition ${
+                    statusTab === "ACTIVE"
+                      ? "bg-amber-500 text-white shadow-2xs"
+                      : "text-amber-700 hover:text-amber-900"
+                  }`}
                 >
-                  Dispatch Trip
+                  Active ({activeCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusTab("COMPLETED")}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition ${
+                    statusTab === "COMPLETED"
+                      ? "bg-emerald-600 text-white shadow-2xs"
+                      : "text-emerald-700 hover:text-emerald-900"
+                  }`}
+                >
+                  Completed ({completedCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusTab("CANCELLED")}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition ${
+                    statusTab === "CANCELLED"
+                      ? "bg-rose-600 text-white shadow-2xs"
+                      : "text-rose-700 hover:text-rose-900"
+                  }`}
+                >
+                  Cancelled ({cancelledCount})
                 </button>
               </div>
-            </form>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                onClick={openNew}
+                className="h-8 gap-1.5 bg-[#00378C] text-white hover:bg-[#002d72] shadow-xs text-xs font-semibold px-3.5 rounded-lg"
+              >
+                <Plus size={14} strokeWidth={2.5} /> New Trip Ticket
+              </Button>
+              <FinanceListActionsMenu
+                fyPeriod=""
+                fyPeriods={[]}
+                onFyPeriodChange={() => {}}
+                onExport={() =>
+                  exportToCsv(
+                    filteredTrips,
+                    columns,
+                    `trip-tickets-${new Date().toISOString().slice(0, 10)}.csv`,
+                  )
+                }
+                onRefresh={() => loadData()}
+              />
+            </div>
+          </div>
+
+          <DataTable
+            columns={columns}
+            data={filteredTrips}
+            title={loading ? "Loading" : `${filteredTrips.length} Trips`}
+            searchValue={search}
+            onSearchChange={(v) => {
+              setSearch(v);
+              setPageIndex(0);
+            }}
+            searchPlaceholder="Search trip #, vehicle, driver, route..."
+            loading={loading}
+            emptyText="No trip tickets found"
+            density="grid"
+            enablePagination
+            enableExport={false}
+            manualPagination={false}
+            manualFiltering={false}
+            pageIndex={pageIndex}
+            pageSize={pageSize}
+            totalRows={filteredTrips.length}
+            columnFilters={columnFilters}
+            onColumnFiltersChange={(filters) => {
+              setColumnFilters(filters);
+              setPageIndex(0);
+            }}
+            onPageChange={setPageIndex}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPageIndex(0);
+            }}
+            getRowId={(row: any, idx) => String(row.DOC_NO || idx)}
+          />
+        </div>
+      ) : (
+        /* =========================================================================
+            DOCUMENT VIEW / EDITOR
+           ========================================================================= */
+        <div className="finance-document-editor flex flex-col space-y-2 bg-white rounded-xl border border-slate-300 shadow-sm p-3">
+          {/* Top Navy Action / Identity Command Bar */}
+          <div className="commercial-command-header rounded-lg border-b bg-primary px-3.5 py-2 text-primary-foreground shadow-xs flex items-center justify-between gap-3 flex-wrap">
+            <FinanceDocumentIdentity
+              title="Trip Ticket"
+              documentNo={form.doc_no > 0 ? String(form.doc_no) : "NEW"}
+              documentDate={form.doc_date}
+              total={calculatedTotalKm > 0 ? `${calculatedTotalKm} KM` : undefined}
+              onBack={() => setViewMode("list")}
+              headerExpanded={showHeaderDetails}
+              onToggleHeader={() => setShowHeaderDetails((prev) => !prev)}
+            />
+
+            {/* Action Buttons */}
+            <div className="flex items-center gap-2">
+              {form.cancelled === "Y" && (
+                <Badge variant="outline" className="border-rose-400 text-rose-300 font-bold">
+                  Trip Cancelled
+                </Badge>
+              )}
+              {form.confirmed === "Y" && (
+                <Badge variant="outline" className="border-emerald-400 text-emerald-300 font-bold">
+                  Trip Completed
+                </Badge>
+              )}
+
+              {/* Complete button if active & existing */}
+              {form.doc_no > 0 && form.confirmed !== "Y" && form.cancelled !== "Y" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmModal(form as any);
+                    setConfirmData({
+                      end_meter_reading: form.end_meter_reading || (form.start_meter_reading + 100),
+                      confirm_date: new Date().toISOString().substring(0, 10),
+                      confirm_remarks: "Completed trip"
+                    });
+                  }}
+                  className="rounded-full px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+                >
+                  <CheckCircle2 size={14} />
+                  Complete Trip
+                </button>
+              )}
+
+              {/* Cancel button if active & existing */}
+              {form.doc_no > 0 && form.confirmed !== "Y" && form.cancelled !== "Y" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCancelModal(form as any);
+                    setCancelReason("");
+                  }}
+                  className="rounded-full px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+                >
+                  <XCircle size={14} />
+                  Cancel Trip
+                </button>
+              )}
+
+              {/* Save Button */}
+              {form.confirmed !== "Y" && form.cancelled !== "Y" && (
+                <Button
+                  type="button"
+                  onClick={() => handleSave()}
+                  disabled={saving}
+                  className="rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-1 shadow-md inline-flex items-center gap-1.5 transition"
+                >
+                  {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
+                  {saving ? "Saving..." : form.doc_no > 0 ? "Update Ticket" : "Save Ticket"}
+                </Button>
+              )}
+
+              {/* Close Button */}
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                className="rounded-full border border-slate-300 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-3 py-1 transition"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          {/* Document Header 3-Block Grid (Collapsible) */}
+          {showHeaderDetails && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
+              {/* BLOCK 1: DOCUMENT & VEHICLE DETAILS */}
+              <div className="finance-payment-header-block border border-slate-300 rounded-lg p-2.5 bg-white shadow-2xs space-y-2">
+                <div className="finance-section-title flex items-center gap-1.5 text-xs font-bold text-[#00378C] border-b border-slate-200 pb-1">
+                  <span className="finance-section-icon p-1 rounded bg-blue-50 text-[#00378C]">
+                    <Truck size={14} />
+                  </span>
+                  <span>DOCUMENT & VEHICLE DETAILS</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  {/* Doc Date */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Doc Date *</span>
+                    <FreightDatePicker
+                      value={form.doc_date}
+                      onChange={(val) => setForm({ ...form, doc_date: val })}
+                      className="w-full text-xs"
+                      required
+                    />
+                  </label>
+
+                  {/* Classification */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Classification</span>
+                    <select
+                      value={form.classification}
+                      onChange={(e) => setForm({ ...form, classification: e.target.value })}
+                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                    >
+                      <option value="NORMAL">NORMAL</option>
+                      <option value="SHIFTING">SHIFTING</option>
+                      <option value="BLANK">BLANK</option>
+                      <option value="UNUTILIZED">UNUTILIZED</option>
+                      <option value="NON CHARGEABLE">NON CHARGEABLE</option>
+                    </select>
+                  </label>
+
+                  {/* Vehicle / Truck */}
+                  <label className="col-span-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700 flex items-center justify-between">
+                      <span>Vehicle / Truck *</span>
+                      <span className="text-[10px] font-normal text-slate-500">
+                        {vehicles.length} available
+                      </span>
+                    </span>
+                    <select
+                      value={form.vehicle_code}
+                      onChange={(e) => handleVehicleChange(e.target.value)}
+                      className="h-8 px-2 text-xs border border-blue-400 rounded focus:border-blue-600 focus:outline-none bg-blue-50/20 font-medium text-slate-800"
+                    >
+                      <option value="">-- Select Truck / Vehicle --</option>
+                      {vehicles.map((v) => (
+                        <option key={v.VEHICLE_NO} value={v.VEHICLE_NO}>
+                          {v.VEHICLE_NO} {v.VEHICLE_REGNO ? `(${v.VEHICLE_REGNO})` : ""} {v.VTYPE_NAME ? `- ${v.VTYPE_NAME}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {/* Driver */}
+                  <label className="col-span-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700 flex items-center justify-between">
+                      <span>Assigned Driver *</span>
+                      <span className="text-[10px] font-normal text-slate-500">
+                        {drivers.length} available
+                      </span>
+                    </span>
+                    <select
+                      value={form.emp_id}
+                      onChange={(e) => {
+                        const selD = drivers.find((d) => d.EMP_ID === e.target.value);
+                        setForm({
+                          ...form,
+                          emp_id: e.target.value,
+                          driver_name: selD ? selD.EMP_NAME : ""
+                        });
+                      }}
+                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium text-slate-800"
+                    >
+                      <option value="">-- Select Driver --</option>
+                      {drivers.map((d) => (
+                        <option key={d.EMP_ID} value={d.EMP_ID}>
+                          {d.EMP_NAME} ({d.EMP_ID}) {d.MOBILE_NO ? `- ${d.MOBILE_NO}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {/* Trailer */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Trailer</span>
+                    <select
+                      value={form.trailer_code}
+                      onChange={(e) => setForm({ ...form, trailer_code: e.target.value })}
+                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                    >
+                      <option value="">-- Select Trailer --</option>
+                      {trailers.map((tr) => (
+                        <option key={tr.TRAILER_CODE} value={tr.TRAILER_CODE}>
+                          {tr.TRAILER_CODE} {tr.TRAILER_REGNO ? `(${tr.TRAILER_REGNO})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {/* Transporter */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Transporter</span>
+                    <select
+                      value={form.transporter}
+                      onChange={(e) => setForm({ ...form, transporter: e.target.value })}
+                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                    >
+                      <option value="">-- Default / Own Fleet --</option>
+                      {transporters.map((tr) => (
+                        <option key={tr.TRANSPORTER_CODE} value={tr.TRANSPORTER_CODE}>
+                          {tr.TRANSPORTER_NAME} ({tr.TRANSPORTER_CODE})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              {/* BLOCK 2: ROUTE & ODOMETER DETAILS */}
+              <div className="finance-payment-header-block border border-slate-300 rounded-lg p-2.5 bg-white shadow-2xs space-y-2">
+                <div className="finance-section-title flex items-center gap-1.5 text-xs font-bold text-indigo-700 border-b border-slate-200 pb-1">
+                  <span className="finance-section-icon p-1 rounded bg-indigo-50 text-indigo-700">
+                    <Gauge size={14} />
+                  </span>
+                  <span>ROUTE & ODOMETER DETAILS</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  {/* Origin / Start Point */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Origin (From) *</span>
+                    <select
+                      value={form.start_point}
+                      onChange={(e) => setForm({ ...form, start_point: e.target.value })}
+                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                    >
+                      <option value="">-- Select Origin --</option>
+                      {locations.map((l) => (
+                        <option key={l.POINT_CODE} value={l.POINT_CODE}>
+                          {l.POINT_NAME} ({l.POINT_CODE})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {/* Destination / End Point */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Destination (To) *</span>
+                    <select
+                      value={form.end_point}
+                      onChange={(e) => setForm({ ...form, end_point: e.target.value })}
+                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                    >
+                      <option value="">-- Select Destination --</option>
+                      {locations.map((l) => (
+                        <option key={l.POINT_CODE} value={l.POINT_CODE}>
+                          {l.POINT_NAME} ({l.POINT_CODE})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {/* Start Date */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Departure Date</span>
+                    <FreightDatePicker
+                      value={form.start_date}
+                      onChange={(val) => setForm({ ...form, start_date: val })}
+                      className="w-full text-xs"
+                    />
+                  </label>
+
+                  {/* Confirm / Completion Date */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Completion Date</span>
+                    <FreightDatePicker
+                      value={form.confirm_date}
+                      onChange={(val) => setForm({ ...form, confirm_date: val })}
+                      className="w-full text-xs"
+                    />
+                  </label>
+
+                  {/* Start Meter */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Start Meter (KM) *</span>
+                    <input
+                      type="number"
+                      value={form.start_meter_reading}
+                      onChange={(e) => setForm({ ...form, start_meter_reading: Number(e.target.value) })}
+                      className="h-8 px-2 text-xs font-mono border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                      placeholder="0"
+                    />
+                  </label>
+
+                  {/* End Meter */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">End Meter (KM)</span>
+                    <input
+                      type="number"
+                      value={form.end_meter_reading}
+                      onChange={(e) => setForm({ ...form, end_meter_reading: Number(e.target.value) })}
+                      className="h-8 px-2 text-xs font-mono border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                      placeholder="0"
+                    />
+                  </label>
+
+                  {/* Total Distance Banner */}
+                  <div className="col-span-2 rounded-md bg-indigo-50 border border-indigo-200 p-2 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-indigo-900 uppercase">Total Trip Distance:</span>
+                    <strong className="text-sm font-black font-mono text-indigo-700">
+                      {calculatedTotalKm.toLocaleString()} KM
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* BLOCK 3: JOB & FINANCIAL DETAILS */}
+              <div className="finance-payment-header-block border border-slate-300 rounded-lg p-2.5 bg-white shadow-2xs space-y-2">
+                <div className="finance-section-title flex items-center gap-1.5 text-xs font-bold text-emerald-800 border-b border-slate-200 pb-1">
+                  <span className="finance-section-icon p-1 rounded bg-emerald-50 text-emerald-800">
+                    <Receipt size={14} />
+                  </span>
+                  <span>JOB & FINANCIAL DETAILS</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  {/* Customer */}
+                  <label className="col-span-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Customer</span>
+                    <select
+                      value={form.cust_code}
+                      onChange={(e) => setForm({ ...form, cust_code: e.target.value })}
+                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                    >
+                      <option value="">-- Select Customer --</option>
+                      {customers.map((c) => (
+                        <option key={c.CUST_CODE} value={c.CUST_CODE}>
+                          {c.CUST_NAME} ({c.CUST_CODE})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {/* Freight Job / Request */}
+                  <label className="col-span-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Job / Request Reference</span>
+                    <select
+                      value={form.job_no}
+                      onChange={(e) => setForm({ ...form, job_no: e.target.value })}
+                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                    >
+                      <option value="">-- Direct Trip / No Job Ref --</option>
+                      {jobs.map((j) => (
+                        <option key={j.JOB_NO} value={j.JOB_NO}>
+                          Job #{j.JOB_NO} {j.DOC_DATE ? `(${formatDate(j.DOC_DATE)})` : ""} {j.REMARKS ? `- ${j.REMARKS}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {/* Base Freight */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Base Freight</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={form.base_amount}
+                      onChange={(e) => setForm({ ...form, base_amount: Number(e.target.value) })}
+                      className="h-8 px-2 text-xs font-mono font-bold text-slate-900 border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+
+                  {/* Advance Amount */}
+                  <label className="flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Driver Advance</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={form.advance_amount}
+                      onChange={(e) => setForm({ ...form, advance_amount: Number(e.target.value) })}
+                      className="h-8 px-2 text-xs font-mono font-bold text-amber-700 border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+
+                  {/* Balance / Net Banner */}
+                  <div className="col-span-2 rounded-md bg-emerald-50 border border-emerald-200 p-2 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-emerald-900 uppercase">Net Freight Balance:</span>
+                    <strong className="text-sm font-black font-mono text-emerald-800">
+                      {netFreightAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </strong>
+                  </div>
+
+                  {/* Remarks */}
+                  <label className="col-span-2 flex flex-col gap-0.5">
+                    <span className="text-[10px] font-semibold text-slate-700">Trip Remarks / Instructions</span>
+                    <input
+                      type="text"
+                      value={form.remarks}
+                      onChange={(e) => setForm({ ...form, remarks: e.target.value })}
+                      placeholder="e.g. Special fragile cargo, Port customs clearance..."
+                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* =========================================================================
+              CONTAINER / CARGO LINES (TP_DOCUMENT_DET)
+             ========================================================================= */}
+          <div className="border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs mt-1">
+            {/* Table Header Strip */}
+            <div className="bg-slate-100 px-3 py-2 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <span className="p-1 rounded bg-blue-100 text-[#00378C]">
+                  <Layers size={15} />
+                </span>
+                <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                  Container & Cargo Manifest (Stops / Cargo)
+                </span>
+                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-100 text-[#00378C] border border-blue-200">
+                  {form.items.length} lines
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={addLine}
+                className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition shadow-2xs"
+              >
+                <Plus size={14} /> Add Cargo Line
+              </button>
+            </div>
+
+            {/* Line items table */}
+            <div className="overflow-x-auto max-h-[300px]">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-slate-50 text-[10px] font-bold text-slate-600 uppercase border-b border-slate-200 sticky top-0 z-10">
+                  <tr>
+                    <th className="py-2 px-2 text-center w-8">#</th>
+                    <th className="py-2 px-2.5 min-w-[140px]">Container / Unit No</th>
+                    <th className="py-2 px-2 min-w-[90px]">Size</th>
+                    <th className="py-2 px-2 min-w-[110px]">Type</th>
+                    <th className="py-2 px-2 min-w-[100px]">Seal No</th>
+                    <th className="py-2 px-2 min-w-[130px]">From (Origin)</th>
+                    <th className="py-2 px-2 min-w-[130px]">To (Destination)</th>
+                    <th className="py-2 px-2 min-w-[140px]">Order / Job No</th>
+                    <th className="py-2 px-2 min-w-[140px]">Line Remarks</th>
+                    <th className="py-2 px-2 text-center w-10">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {form.items.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="text-center py-6 text-slate-400">
+                        No containers or cargo lines added. Click "+ Add Cargo Line" above.
+                      </td>
+                    </tr>
+                  ) : (
+                    form.items.map((row, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50/80">
+                        <td className="py-1.5 px-2 text-center text-slate-400 font-mono text-[11px]">
+                          {idx + 1}
+                        </td>
+
+                        {/* Container No */}
+                        <td className="py-1.5 px-2">
+                          <input
+                            type="text"
+                            value={row.container_no || ""}
+                            onChange={(e) => updateLine(idx, "container_no", e.target.value)}
+                            placeholder="e.g. MSKU1234567"
+                            className="h-7 w-full px-2 text-xs uppercase font-mono border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                          />
+                        </td>
+
+                        {/* Size */}
+                        <td className="py-1.5 px-2">
+                          <select
+                            value={row.container_size || "40 FT"}
+                            onChange={(e) => updateLine(idx, "container_size", e.target.value)}
+                            className="h-7 w-full px-1 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                          >
+                            <option value="20 FT">20 FT</option>
+                            <option value="40 FT">40 FT</option>
+                            <option value="45 FT">45 FT</option>
+                            <option value="LCL">LCL</option>
+                            <option value="BULK">BULK</option>
+                          </select>
+                        </td>
+
+                        {/* Type */}
+                        <td className="py-1.5 px-2">
+                          <select
+                            value={row.container_type || "STANDARD"}
+                            onChange={(e) => updateLine(idx, "container_type", e.target.value)}
+                            className="h-7 w-full px-1 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                          >
+                            <option value="STANDARD">STANDARD</option>
+                            <option value="HIGHCUBE">HIGHCUBE</option>
+                            <option value="REFER">REFER</option>
+                            <option value="OPEN TOP">OPEN TOP</option>
+                            <option value="FLAT RACK">FLAT RACK</option>
+                          </select>
+                        </td>
+
+                        {/* Seal No */}
+                        <td className="py-1.5 px-2">
+                          <input
+                            type="text"
+                            value={row.seal_no || ""}
+                            onChange={(e) => updateLine(idx, "seal_no", e.target.value)}
+                            placeholder="Seal #"
+                            className="h-7 w-full px-2 text-xs font-mono border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                          />
+                        </td>
+
+                        {/* From */}
+                        <td className="py-1.5 px-2">
+                          <select
+                            value={row.start_point || ""}
+                            onChange={(e) => updateLine(idx, "start_point", e.target.value)}
+                            className="h-7 w-full px-1 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                          >
+                            <option value="">-- Origin --</option>
+                            {locations.map((l) => (
+                              <option key={l.POINT_CODE} value={l.POINT_CODE}>
+                                {l.POINT_NAME}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+
+                        {/* To */}
+                        <td className="py-1.5 px-2">
+                          <select
+                            value={row.end_point || ""}
+                            onChange={(e) => updateLine(idx, "end_point", e.target.value)}
+                            className="h-7 w-full px-1 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                          >
+                            <option value="">-- Destination --</option>
+                            {locations.map((l) => (
+                              <option key={l.POINT_CODE} value={l.POINT_CODE}>
+                                {l.POINT_NAME}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+
+                        {/* Order No */}
+                        <td className="py-1.5 px-2">
+                          <input
+                            type="text"
+                            value={row.order_no || ""}
+                            onChange={(e) => updateLine(idx, "order_no", e.target.value)}
+                            placeholder="Job / Order #"
+                            className="h-7 w-full px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                          />
+                        </td>
+
+                        {/* Line Remarks */}
+                        <td className="py-1.5 px-2">
+                          <input
+                            type="text"
+                            value={row.remarks || ""}
+                            onChange={(e) => updateLine(idx, "remarks", e.target.value)}
+                            placeholder="Line remarks"
+                            className="h-7 w-full px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                          />
+                        </td>
+
+                        {/* Action */}
+                        <td className="py-1.5 px-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => removeLine(idx)}
+                            className="text-slate-400 hover:text-rose-600 p-1 rounded transition"
+                            title="Delete Line"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Bottom Strip of Editor */}
+            <div className="bg-slate-900 text-white px-4 py-2 flex items-center justify-between text-xs flex-wrap gap-3 font-semibold select-none">
+              <div className="flex items-center gap-6">
+                <span>
+                  TOTAL CARGO UNITS: <strong className="text-blue-400">{form.items.length}</strong>
+                </span>
+                <span>
+                  TRIP DISTANCE: <strong className="text-emerald-400">{calculatedTotalKm} KM</strong>
+                </span>
+              </div>
+              <div className="flex items-center gap-6">
+                <span>
+                  DRIVER ADVANCE:{" "}
+                  <strong className="text-amber-400">
+                    {Number(form.advance_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </strong>
+                </span>
+                <span>
+                  TOTAL FREIGHT:{" "}
+                  <strong className="text-emerald-400">
+                    {Number(form.base_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  </strong>
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Confirm Completion Modal */}
+      {/* =========================================================================
+          CONFIRM / COMPLETE MODAL
+         ========================================================================= */}
       {confirmModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md border border-slate-200 overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
-              <h3 className="font-bold text-slate-800 text-base">Complete Trip TT-{confirmModal.DOC_NO}</h3>
-              <button onClick={() => setConfirmModal(null)} className="text-slate-400 hover:text-slate-600">
-                <X size={20} />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 bg-emerald-600 text-white">
+              <h3 className="font-bold text-sm flex items-center gap-2">
+                <CheckCircle2 size={16} /> Complete Trip Ticket TT-{confirmModal.DOC_NO}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setConfirmModal(null)}
+                className="text-emerald-100 hover:text-white"
+              >
+                <X size={18} />
               </button>
             </div>
-            <form onSubmit={handleConfirmSubmit} className="p-6 space-y-4">
-              <div className="bg-blue-50 p-3 rounded-lg text-xs text-blue-800 space-y-1">
-                <div>Vehicle: <span className="font-bold">{confirmModal.VEHICLE_CODE}</span></div>
-                <div>Start Odometer: <span className="font-bold font-mono">{confirmModal.START_METER_READING || 0} KM</span></div>
-              </div>
-
+            <form onSubmit={handleConfirmSubmit} className="p-4 space-y-3 text-xs">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">End Odometer Reading (KM) *</label>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  End Odometer Reading (KM) *
+                </label>
                 <input
                   type="number"
                   required
-                  min={confirmModal.START_METER_READING || 0}
                   value={confirmData.end_meter_reading}
-                  onChange={e => setConfirmData({ ...confirmData, end_meter_reading: Number(e.target.value) })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 font-mono"
+                  onChange={(e) =>
+                    setConfirmData({ ...confirmData, end_meter_reading: Number(e.target.value) })
+                  }
+                  className="w-full h-8 px-2.5 font-mono text-sm border border-slate-300 rounded focus:border-emerald-500 focus:outline-none"
                 />
-                <span className="text-xs text-slate-500 mt-1 block">
-                  Trip distance: {Math.max(0, confirmData.end_meter_reading - (confirmModal.START_METER_READING || 0))} KM
+                <span className="text-[10px] text-slate-500 mt-0.5 block">
+                  Start reading was:{" "}
+                  <strong>{Number(confirmModal.START_METER_READING || 0).toLocaleString()} KM</strong>
                 </span>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Completion Date</label>
-                <input
-                  type="date"
+                <label className="block font-semibold text-slate-700 mb-1">Completion Date *</label>
+                <FreightDatePicker
                   value={confirmData.confirm_date}
-                  onChange={e => setConfirmData({ ...confirmData, confirm_date: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  onChange={(val) => setConfirmData({ ...confirmData, confirm_date: val })}
+                  className="w-full text-xs"
+                  required
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Completion Notes</label>
+                <label className="block font-semibold text-slate-700 mb-1">Completion Remarks</label>
                 <input
                   type="text"
                   value={confirmData.confirm_remarks}
-                  onChange={e => setConfirmData({ ...confirmData, confirm_remarks: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => setConfirmData({ ...confirmData, confirm_remarks: e.target.value })}
+                  className="w-full h-8 px-2.5 border border-slate-300 rounded focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-slate-200">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setConfirmModal(null)}
-                  className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg font-medium"
+                  className="px-3 py-1.5 rounded text-slate-600 hover:bg-slate-100 font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-sm bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold shadow-sm"
+                  className="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1.5 shadow-sm"
                 >
-                  Confirm Completion
+                  <CheckCircle2 size={14} /> Confirm Completion
                 </button>
               </div>
             </form>
@@ -521,42 +1424,52 @@ export const TripTicketPage: React.FC = () => {
         </div>
       )}
 
-      {/* Cancel Modal */}
+      {/* =========================================================================
+          CANCEL MODAL
+         ========================================================================= */}
       {cancelModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md border border-slate-200 overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
-              <h3 className="font-bold text-slate-800 text-base">Cancel Trip TT-{cancelModal.DOC_NO}</h3>
-              <button onClick={() => setCancelModal(null)} className="text-slate-400 hover:text-slate-600">
-                <X size={20} />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 bg-rose-600 text-white">
+              <h3 className="font-bold text-sm flex items-center gap-2">
+                <XCircle size={16} /> Cancel Trip Ticket TT-{cancelModal.DOC_NO}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCancelModal(null)}
+                className="text-rose-100 hover:text-white"
+              >
+                <X size={18} />
               </button>
             </div>
-            <form onSubmit={handleCancelSubmit} className="p-6 space-y-4">
+            <form onSubmit={handleCancelSubmit} className="p-4 space-y-3 text-xs">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Cancellation Reason *</label>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Reason for Cancellation *
+                </label>
                 <textarea
                   required
                   rows={3}
-                  placeholder="Explain reason for trip cancellation..."
                   value={cancelReason}
-                  onChange={e => setCancelReason(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500"
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Provide detailed explanation for cancelling this trip..."
+                  className="w-full p-2 text-xs border border-slate-300 rounded focus:border-rose-500 focus:outline-none"
                 />
               </div>
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-slate-200">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setCancelModal(null)}
-                  className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg font-medium"
+                  className="px-3 py-1.5 rounded text-slate-600 hover:bg-slate-100 font-semibold"
                 >
                   Back
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-sm bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-semibold shadow-sm"
+                  className="px-4 py-1.5 rounded bg-rose-600 hover:bg-rose-700 text-white font-bold inline-flex items-center gap-1.5 shadow-sm"
                 >
-                  Confirm Cancellation
+                  <XCircle size={14} /> Confirm Cancellation
                 </button>
               </div>
             </form>
