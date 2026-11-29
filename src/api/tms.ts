@@ -28,6 +28,68 @@ export interface TMSVehicle {
   VEHICLE_DESC?: string;
 }
 
+export interface TMSLocation {
+  POINT_CODE: string;
+  POINT_NAME: string;
+  CITY_CODE?: string;
+  COUNTRY_CODE?: string;
+}
+
+export interface TMSTransporter {
+  TRANSPORTER_CODE: string;
+  TRANSPORTER_NAME: string;
+  TRANSPORTER_TYPE?: string;
+  CONTACT_PERSON?: string;
+  TEL_NO?: string;
+}
+
+export interface TMSTrailer {
+  TRAILER_CODE: string;
+  TRAILER_REGNO?: string;
+  TRAILER_DESC?: string;
+}
+
+export interface TMSCustomer {
+  CUST_CODE: string;
+  CUST_NAME: string;
+}
+
+export interface TMSJob {
+  JOB_NO: string | number;
+  DOC_DATE?: string;
+  REQUESTED_BY?: string;
+  REMARKS?: string;
+}
+
+export interface TMSTripTicketDetail {
+  SERIAL_NO?: number;
+  serial_no?: number;
+  CONTAINER_NO?: string;
+  container_no?: string;
+  CONTAINER_SIZE?: string;
+  container_size?: string;
+  CONTAINER_TYPE?: string;
+  container_type?: string;
+  SEAL_NO?: string;
+  seal_no?: string;
+  START_POINT?: string;
+  start_point?: string;
+  END_POINT?: string;
+  end_point?: string;
+  CUST_CODE?: string;
+  cust_code?: string;
+  ORDER_NO?: string;
+  order_no?: string;
+  JOB_NO?: string;
+  job_no?: string;
+  REMARKS?: string;
+  remarks?: string;
+  TIME_IN?: string;
+  time_in?: string;
+  TIME_OUT?: string;
+  time_out?: string;
+}
+
 export interface TMSTripTicket {
   DOC_TYPE: string;
   DOC_NO: number;
@@ -43,6 +105,8 @@ export interface TMSTripTicket {
   EMP_ID?: string;
   DRIVER_NAME?: string;
   VEHICLE_CODE?: string;
+  TRAILER_CODE?: string;
+  TRANSPORTER?: string;
   JOB_NO?: string;
   CUST_CODE?: string;
   BASE_AMOUNT?: number;
@@ -51,6 +115,7 @@ export interface TMSTripTicket {
   CONFIRMED?: string;
   CANCELLED?: string;
   REMARKS?: string;
+  items?: TMSTripTicketDetail[];
 }
 
 export interface TMSRequest {
@@ -156,6 +221,26 @@ export const tmsApi = {
     const res = await api.get("/api/tms/vehicle-types");
     return res.data;
   },
+  getLocations: async () => {
+    const res = await api.get("/api/tms/locations");
+    return res.data;
+  },
+  getTransporters: async () => {
+    const res = await api.get("/api/tms/transporters");
+    return res.data;
+  },
+  getTrailers: async () => {
+    const res = await api.get("/api/tms/trailers");
+    return res.data;
+  },
+  getCustomers: async () => {
+    const res = await api.get("/api/tms/customers");
+    return res.data;
+  },
+  getJobs: async () => {
+    const res = await api.get("/api/tms/jobs");
+    return res.data;
+  },
 
   // Requests
   getRequests: async () => {
@@ -174,6 +259,10 @@ export const tmsApi = {
   // Trip Tickets
   getTripTickets: async () => {
     const res = await api.get("/api/tms/trip-tickets");
+    return res.data;
+  },
+  getTripTicketById: async (docNo: number, docType = "TT") => {
+    const res = await api.get(`/api/tms/trip-tickets/${docNo}?doc_type=${docType}`);
     return res.data;
   },
   saveTripTicket: async (data: any) => {
