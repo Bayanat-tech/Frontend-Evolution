@@ -2434,7 +2434,7 @@ const limitProps = (f: keyof FormState) => ({
                               </div>
 
                               {/* Compact Allocations Table */}
-                              <div className="commercial-lines-scroll max-h-[170px] min-h-[70px] overflow-y-auto overflow-x-hidden border-t border-[#bfd1e8] bg-white">
+                              <div className="finance-alloc-table-scroll max-h-[170px] min-h-[70px] overflow-y-auto overflow-x-hidden border-t border-[#bfd1e8] bg-white">
                                 {allocLoading ? (
                                   <div className="flex items-center justify-center p-4 text-[11px] text-muted-foreground gap-2">
                                     <RefreshCw size={12} className="animate-spin text-emerald-600" />
@@ -2641,6 +2641,9 @@ const limitProps = (f: keyof FormState) => ({
               ...prev,
               ac_code: newAcc.ac_code,
               ac_name: newAcc.ac_name,
+              curr_code: newAcc.curr_code || prev.curr_code,
+              party_address: newAcc.address_1 || prev.party_address,
+              party_phone: (newAcc.phone || prev.party_phone || "").slice(0, 30),
             }));
           }
         }}
