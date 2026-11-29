@@ -214,10 +214,11 @@ function useHrReport(
     (async () => {
       setOptionsLoading(true);
       try {
-        const [divs, grades, desgs, cats] = await Promise.all([
+        const [divs, grades, desgs,formalDesgs, cats] = await Promise.all([
           fetchHrLov("HR_REPORT_DIVISION", companyCode),
           fetchHrLov("HR_REPORT_GRADE", companyCode),
           fetchHrLov("HR_REPORT_DESIGNATION", companyCode),
+          fetchHrLov("HR_REPORT_FORMAL_DESIGNATION", companyCode),
           // fetchHrLov swallows errors → stays empty if this LOV is not defined yet
           fetchHrLov("HR_REPORT_CATEGORY", companyCode),
         ]);
@@ -227,7 +228,7 @@ function useHrReport(
           div_code: withAllOption(divs),
           grade_code: withAllOption(grades),
           desg_code: withAllOption(desgs),
-          labour_desg_code: withAllOption(desgs),
+          labour_desg_code: withAllOption(formalDesgs),
           category_code: withAllOption(cats),
         }));
       } finally {
