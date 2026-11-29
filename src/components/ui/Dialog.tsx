@@ -11,7 +11,7 @@ type DialogProps = {
   compact?: boolean;
   wide?: boolean;
   contentClassName?: string;
-  children: ReactNode;
+  children?: ReactNode;
   footer?: ReactNode;
   onClose: () => void;
 };
@@ -95,10 +95,12 @@ export function Dialog({
           </Button>
         </div>
 
-{/* Body — scrollable so content never bleeds outside the modal */}
-<div className="min-h-0 overflow-y-auto p-4" onClick={(e) => e.stopPropagation()}>
-  {children}
-</div>
+        {/* Body — scrollable so content never bleeds outside the modal */}
+        {children && (
+          <div className="min-h-0 overflow-y-auto p-4" onClick={(e) => e.stopPropagation()}>
+            {children}
+          </div>
+        )}
         {/* Footer */}
         {footer && (
           <div className="flex items-center justify-end gap-2 border-t bg-secondary/40 p-4">

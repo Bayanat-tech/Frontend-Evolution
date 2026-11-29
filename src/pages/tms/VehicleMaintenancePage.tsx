@@ -532,7 +532,9 @@ export const VehicleMaintenancePage: React.FC = () => {
             </Button>
           </>
         }
-      />
+      >
+        <span />
+      </Dialog>
     </section>
   );
 };

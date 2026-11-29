@@ -570,7 +570,9 @@ export const FuelFillingPage: React.FC = () => {
             </Button>
           </>
         }
-      />
+      >
+        <span />
+      </Dialog>
     </section>
   );
 };

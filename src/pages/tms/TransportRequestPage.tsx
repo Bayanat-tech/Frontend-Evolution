@@ -707,7 +707,9 @@ export const TransportRequestPage: React.FC = () => {
             </Button>
           </>
         }
-      />
+      >
+        <span />
+      </Dialog>
     </div>
   );
 };
