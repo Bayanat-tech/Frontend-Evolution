@@ -523,7 +523,7 @@ export const TMSReportsPage: React.FC = () => {
   const currentTabInfo = reportTabs.find((t) => t.id === activeTab);
 
   return (
-    <div className="freight-ui-standard p-4 max-w-7xl mx-auto space-y-4">
+    <div className="freight-ui-standard finance-list-page tms-list-page tms-page p-4 max-w-7xl mx-auto space-y-4">
       {/* ── Top Header ── */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
