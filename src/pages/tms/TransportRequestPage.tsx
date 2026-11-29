@@ -131,7 +131,7 @@ export const TransportRequestPage: React.FC = () => {
       requested_date: req.REQUESTED_DATE ? String(req.REQUESTED_DATE).substring(0, 10) : new Date().toISOString().substring(0, 10),
       job_type: req.JOB_TYPE || "DELIVERY",
       dept_code: req.DEPT_CODE || "LOGISTICS",
-      priority: req.PRIORITY || "NORMAL",
+      priority: req.PRIORITY === "U" ? "URGENT" : req.PRIORITY === "C" ? "CRITICAL" : "NORMAL",
       remarks: req.REMARKS || "",
       items: [
         {
@@ -291,8 +291,9 @@ export const TransportRequestPage: React.FC = () => {
         header: "Priority",
         size: 120,
         cell: ({ getValue }) => {
-          const val = String(getValue() || "NORMAL");
-          const isUrgent = val === "URGENT" || val === "U";
+          const raw = String(getValue() || "N").toUpperCase();
+          const isUrgent = raw === "URGENT" || raw === "U" || raw === "CRITICAL" || raw === "C";
+          const label = raw === "U" || raw === "URGENT" ? "URGENT" : raw === "C" || raw === "CRITICAL" ? "CRITICAL" : "NORMAL";
           return (
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -301,7 +302,7 @@ export const TransportRequestPage: React.FC = () => {
                   : "bg-slate-100 text-slate-700 border border-slate-200"
               }`}
             >
-              {val}
+              {label}
             </span>
           );
         },
