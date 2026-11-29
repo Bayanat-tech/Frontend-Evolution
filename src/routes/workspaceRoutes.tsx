@@ -72,6 +72,8 @@ import EmployeeWorkspacePage from "../pages/hr/Employee/EmployeeWorkspacePage";
   import { DriverMasterPage } from "../pages/tms/DriverMasterPage";
   import { VehicleMasterPage } from "../pages/tms/VehicleMasterPage";
   import { VehicleTypesPage } from "../pages/tms/VehicleTypesPage";
+  import { PointMasterPage } from "../pages/tms/PointMasterPage";
+  import { tmsMasterConfigs } from "../pages/tms/tmsMasterConfigs";
   import { TransportRequestPage } from "../pages/tms/TransportRequestPage";
   import { TripTicketPage } from "../pages/tms/TripTicketPage";
   import { FuelFillingPage } from "../pages/tms/FuelFillingPage";
@@ -347,6 +349,68 @@ import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
       name: "TMS Vehicle Types",
       match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/vehicle-types"),
       element: () => <VehicleTypesPage />,
+    },
+    {
+      name: "TMS Source & Destination Master",
+      match: ({ pathname }) =>
+        pathname.toLowerCase().includes("/tms/masters/locations") ||
+        pathname.toLowerCase().includes("/tms/masters/points") ||
+        pathname.toLowerCase().includes("/tms/masters/source-destination"),
+      element: () => <PointMasterPage />,
+    },
+    {
+      name: "TMS Fuel Type Master",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/fuel-types") || pathname.toLowerCase().includes("/tms/masters/fuel-type"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.fuelType} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Route Master",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/routes") || pathname.toLowerCase().includes("/tms/masters/route"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.route} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Insurance Policy Types",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/policy-types") || pathname.toLowerCase().includes("/tms/masters/policy-type"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.policyType} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Traffic Fine Types",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/fine-types") || pathname.toLowerCase().includes("/tms/masters/fine-type"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.fineType} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Transport Activities",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/activities") || pathname.toLowerCase().includes("/tms/masters/activity"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.activity} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Fleet Asset Register",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/assets") || pathname.toLowerCase().includes("/tms/masters/asset"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.asset} />
+        </div>
+      ),
     },
     {
       name: "TMS Transport Requests",
@@ -1706,11 +1770,14 @@ import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
     },
 
     // ----------------------------- HR Pay Componants Routes --------------------------------
-    {
-      name: "HR Pay Units",
-      match: (context) => isHrRoute(context) && isHrPayUnitsRoute(context),
-      element: () => <PayUnitsPage />,
-    },
+   {
+  name: "HR Pay Units",
+  match: (context) =>
+    !context.pathname.toLowerCase().includes("/hcm/hr/masters/gm/") &&
+    isHrRoute(context) &&
+    isHrPayUnitsRoute(context),
+  element: () => <PayUnitsPage />,
+},
 
     {
       name: "HR Pay Units Dependant",
@@ -1890,11 +1957,14 @@ import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
     //   )
     // },
 
-                {
-      name: "HR Category Master",
-      match: (context) => isHrRoute(context) && isHrCategoryMasterRoute(context),
-      element: () => <HrMasterPage config={hrMasterConfigs.categorymaster} />,
-    },
+       {
+  name: "HR Category Master",
+  match: (context) =>
+    !context.pathname.toLowerCase().includes("/hcm/hr/masters/gm/") &&
+    isHrRoute(context) &&
+    isHrCategoryMasterRoute(context),
+  element: () => <HrMasterPage config={hrMasterConfigs.categorymaster} />,
+},
 
     {
       name: "HR Master",
@@ -3580,6 +3650,9 @@ function isPurchaseGrnRegisterRoute(pathname: string) {
   function getHrMasterConfig(context: WorkspaceRouteContext) {
     const matchText = getHrMatchText(context);
     if (!isHrRoute(context)) return null;
+  const path = context.pathname.toLowerCase();
+// Listing ke pages band, sirf Leave Type chalu
+if (path.includes("/hcm/hr/masters/gm/") && !path.includes("/masters/gm/leavetype")) return null;
     const compact = matchText.replace(/[^a-z0-9]/g, "");
     const matches = Object.values(hrMasterConfigs)
       .flatMap((config) => (config.routeKeys || [config.master]).map((key) => ({ config, key: key.toLowerCase() })))
