@@ -1,3 +1,4 @@
+import React from "react";
 import { tmsApi } from "../../api/tms";
 import type { WmsSimpleMasterConfig } from "../wms/WmsSimpleMasterPage";
 
@@ -18,7 +19,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         disabledOnEdit: true,
         width: 140,
         maxLength: 20,
-        section: "Driver Identity",
+        section: "Driver Identity & Status",
       },
       {
         name: "emp_name",
@@ -26,7 +27,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 250,
         maxLength: 60,
-        section: "Driver Identity",
+        section: "Driver Identity & Status",
       },
       {
         name: "empstatus_code",
@@ -37,7 +38,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
           { label: "Inactive", value: "INACTIVE" },
         ],
         width: 120,
-        section: "Driver Identity",
+        section: "Driver Identity & Status",
       },
       {
         name: "mobile_no",
@@ -52,6 +53,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         width: 150,
         maxLength: 20,
         section: "Contact Information",
+        table: false,
       },
       {
         name: "e_mail",
@@ -60,50 +62,100 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         width: 220,
         maxLength: 50,
         section: "Contact Information",
+        table: false,
       },
       {
         name: "driving_lic_no",
         label: "Driving License No",
         width: 160,
         maxLength: 30,
-        section: "License & Certification",
+        section: "License & Travel Identification",
       },
       {
         name: "issue_place",
         label: "License Issue Place",
         width: 160,
         maxLength: 30,
-        section: "License & Certification",
+        section: "License & Travel Identification",
+        table: false,
       },
       {
         name: "issue_date",
         label: "License Issue Date",
         type: "date",
         width: 150,
-        section: "License & Certification",
+        section: "License & Travel Identification",
+        table: false,
       },
       {
         name: "valid_upto",
         label: "License Expiry Date",
         type: "date",
         width: 150,
-        section: "License & Certification",
+        section: "License & Travel Identification",
+      },
+      {
+        name: "passport_no",
+        label: "Passport No",
+        width: 160,
+        maxLength: 30,
+        section: "License & Travel Identification",
+        table: false,
+      },
+      {
+        name: "passport_expdt",
+        label: "Passport Expiry Date",
+        type: "date",
+        width: 150,
+        section: "License & Travel Identification",
+        table: false,
+      },
+      {
+        name: "join_date",
+        label: "Joining Date",
+        type: "date",
+        width: 150,
+        section: "Employment & Address Details",
+        table: false,
       },
       {
         name: "permanent_address",
         label: "Permanent Address",
         type: "textarea",
-        colSpan: 3,
-        section: "Address Details",
+        colSpan: 2,
+        section: "Employment & Address Details",
         table: false,
       },
     ],
     defaults: {
       empstatus_code: "ACTIVE",
     },
+    mapAfterLoad: (row: any) => ({
+      ...row,
+      issue_date: row.issue_date || row.ISSUE_DATE ? String(row.issue_date || row.ISSUE_DATE).slice(0, 10) : "",
+      valid_upto: row.valid_upto || row.VALID_UPTO ? String(row.valid_upto || row.VALID_UPTO).slice(0, 10) : "",
+      passport_expdt: row.passport_expdt || row.PASSPORT_EXPDT ? String(row.passport_expdt || row.PASSPORT_EXPDT).slice(0, 10) : "",
+      join_date: row.join_date || row.JOIN_DATE ? String(row.join_date || row.JOIN_DATE).slice(0, 10) : "",
+    }),
     customLoad: async () => {
       const res = await tmsApi.getDrivers();
-      const list = res?.data || [];
+      const list = (res?.data || []).map((d: any) => ({
+        ...d,
+        emp_id: d.EMP_ID || d.emp_id,
+        emp_name: d.EMP_NAME || d.emp_name,
+        driving_lic_no: d.DRIVING_LIC_NO || d.driving_lic_no,
+        issue_place: d.ISSUE_PLACE || d.issue_place,
+        issue_date: d.ISSUE_DATE || d.issue_date ? String(d.ISSUE_DATE || d.issue_date).slice(0, 10) : "",
+        valid_upto: d.VALID_UPTO || d.valid_upto ? String(d.VALID_UPTO || d.valid_upto).slice(0, 10) : "",
+        passport_no: d.PASSPORT_NO || d.passport_no,
+        passport_expdt: d.PASSPORT_EXPDT || d.passport_expdt ? String(d.PASSPORT_EXPDT || d.passport_expdt).slice(0, 10) : "",
+        join_date: d.JOIN_DATE || d.join_date ? String(d.JOIN_DATE || d.join_date).slice(0, 10) : "",
+        mobile_no: d.MOBILE_NO || d.mobile_no,
+        phone_no: d.PHONE_NO || d.phone_no,
+        e_mail: d.E_MAIL || d.e_mail,
+        permanent_address: d.PERMANENT_ADDRESS || d.permanent_address,
+        empstatus_code: d.EMPSTATUS_CODE || d.empstatus_code || "ACTIVE",
+      }));
       return { tableData: list, count: list.length };
     },
     customSave: async (form) => {
@@ -115,8 +167,11 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         e_mail: form.e_mail || "",
         driving_lic_no: form.driving_lic_no || "",
         issue_place: form.issue_place || "",
-        issue_date: form.issue_date ? String(form.issue_date).substring(0, 10) : "",
-        valid_upto: form.valid_upto ? String(form.valid_upto).substring(0, 10) : "",
+        issue_date: form.issue_date ? String(form.issue_date).slice(0, 10) : "",
+        valid_upto: form.valid_upto ? String(form.valid_upto).slice(0, 10) : "",
+        passport_no: form.passport_no || "",
+        passport_expdt: form.passport_expdt ? String(form.passport_expdt).slice(0, 10) : "",
+        join_date: form.join_date ? String(form.join_date).slice(0, 10) : "",
         permanent_address: form.permanent_address || "",
         empstatus_code: form.empstatus_code || "ACTIVE",
       };
@@ -185,6 +240,26 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         section: "Ownership & Allocation",
       },
       {
+        name: "asset_code",
+        label: "Fixed Asset Code",
+        width: 140,
+        disabledOnEdit: true,
+        section: "Asset Register Link",
+        helperText: "Linked to Fixed Asset Register (MS_AC_ASSET)",
+      },
+      {
+        name: "chassis_no",
+        label: "Chassis No",
+        width: 160,
+        section: "Asset Register Link",
+      },
+      {
+        name: "engine_no",
+        label: "Engine No",
+        width: 160,
+        section: "Asset Register Link",
+      },
+      {
         name: "vehicle_desc",
         label: "Vehicle Description",
         type: "textarea",
@@ -195,8 +270,54 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     ],
     customLoad: async () => {
       const res = await tmsApi.getVehicles();
-      const list = res?.data || [];
+      const list = (res?.data || []).map((v: any) => ({
+        ...v,
+        vehicle_no: v.VEHICLE_NO || v.vehicle_no,
+        vehicle_regno: v.VEHICLE_REGNO || v.vehicle_regno,
+        vehicle_type: v.VEHICLE_TYPE || v.vehicle_type,
+        vehicle_weight: v.VEHICLE_WEIGHT ?? v.vehicle_weight,
+        vehicle_volume: v.VEHICLE_VOLUME ?? v.vehicle_volume,
+        transporter_code: v.TRANSPORTER_CODE || v.transporter_code,
+        vehicle_desc: v.VEHICLE_DESC || v.vehicle_desc,
+        asset_code: v.ASSET_CODE || v.asset_code,
+        is_asset: v.IS_ASSET || v.is_asset || (v.ASSET_CODE ? "Y" : "N"),
+        chassis_no: v.CHASSIS_NO || v.chassis_no,
+        engine_no: v.ENGINE_NO || v.engine_no,
+      }));
       return { tableData: list, count: list.length };
+    },
+    customRowActions: (row: any, reload: () => Promise<void>) => {
+      const isRegistered = Boolean(row.is_asset === "Y" || row.IS_ASSET === "Y" || row.asset_code || row.ASSET_CODE);
+      const vehNo = String(row.vehicle_no || row.VEHICLE_NO || "");
+      return React.createElement(
+        "button",
+        {
+          type: "button",
+          disabled: isRegistered,
+          onClick: async (e: React.MouseEvent) => {
+            e.stopPropagation();
+            if (isRegistered || !vehNo) return;
+            try {
+              const res = await tmsApi.registerVehicleAsset(vehNo);
+              if (res.success) {
+                alert(`Vehicle ${vehNo} successfully registered in Fixed Asset Register!`);
+                await reload();
+              } else {
+                alert(res.message || "Failed to register in Asset");
+              }
+            } catch (err: any) {
+              alert(err.message || "Error registering asset");
+            }
+          },
+          className: `inline-flex items-center px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
+            isRegistered
+              ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
+              : "bg-blue-50 text-[#00378C] hover:bg-blue-100 border border-blue-200 cursor-pointer shadow-sm"
+          }`,
+          title: isRegistered ? "Already registered in Fixed Asset Register" : "Register vehicle in Fixed Asset Register",
+        },
+        isRegistered ? "✓ In Asset" : "+ Register in Asset"
+      );
     },
     customSave: async (form) => {
       const payload = {
@@ -234,7 +355,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         disabledOnEdit: true,
         width: 140,
         maxLength: 20,
-        section: "Type Identity",
+        section: "Vehicle Type Identity & Specifications",
       },
       {
         name: "vtype_name",
@@ -242,35 +363,37 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 250,
         maxLength: 60,
-        section: "Type Identity",
+        section: "Vehicle Type Identity & Specifications",
       },
       {
         name: "vehicle",
-        label: "Vehicle Category",
+        label: "Moving Vehicle",
         type: "select",
         options: [
-          { label: "Heavy Vehicle / Trailer", value: "HEAVY" },
-          { label: "Medium / Canter / Pickup", value: "MEDIUM" },
-          { label: "Light / Van / Car", value: "LIGHT" },
+          { label: "Yes", value: "Y" },
+          { label: "No", value: "N" },
         ],
-        width: 180,
-        section: "Configuration",
+        width: 140,
+        section: "Vehicle Type Identity & Specifications",
       },
       {
         name: "vehicle_volume",
         label: "Volume (CBM)",
         type: "number",
         width: 130,
-        section: "Capacities",
+        section: "Vehicle Type Identity & Specifications",
       },
       {
         name: "vehicle_weight",
         label: "Max Weight (KG)",
         type: "number",
         width: 130,
-        section: "Capacities",
+        section: "Vehicle Type Identity & Specifications",
       },
     ],
+    defaults: {
+      vehicle: "Y",
+    },
     customLoad: async () => {
       const res = await tmsApi.getVehicleTypes();
       const list = (res?.data || []).map((item: any) => ({
@@ -279,7 +402,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         vtype_name: item.VTYPE_NAME || item.vtype_name,
         vehicle_weight: item.VEHICLE_WEIGHT ?? item.vehicle_weight,
         vehicle_volume: item.VEHICLE_VOLUME ?? item.vehicle_volume,
-        vehicle: item.VEHICLE || item.vehicle || "HEAVY",
+        vehicle: item.VEHICLE === "N" ? "N" : "Y",
       }));
       return { tableData: list, count: list.length };
     },
@@ -287,7 +410,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       const payload = {
         vtype_code: form.vtype_code,
         vtype_name: form.vtype_name,
-        vehicle: form.vehicle || "HEAVY",
+        vehicle: form.vehicle === "N" ? "N" : "Y",
         vehicle_volume: form.vehicle_volume ? Number(form.vehicle_volume) : 0,
         vehicle_weight: form.vehicle_weight ? Number(form.vehicle_weight) : 0,
       };
@@ -308,7 +431,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     gmEndpoint: "tms/locations",
     keyField: "point_code",
     routeKeys: ["locations", "points", "source-destination", "tms/masters/locations", "tms-location"],
-    fieldsPerRow: 2,
+    fieldsPerRow: 4,
     fields: [
       {
         name: "point_code",
@@ -317,7 +440,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         disabledOnEdit: true,
         width: 160,
         maxLength: 20,
-        section: "Location Identity",
+        section: "Location & Destination Details",
       },
       {
         name: "point_name",
@@ -325,21 +448,21 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 300,
         maxLength: 80,
-        section: "Location Identity",
-      },
-      {
-        name: "region_code",
-        label: "Region / Zone Code",
-        width: 160,
-        maxLength: 30,
-        section: "Geographic Details",
+        section: "Location & Destination Details",
       },
       {
         name: "city_code",
         label: "City / Territory",
         width: 160,
         maxLength: 30,
-        section: "Geographic Details",
+        section: "Location & Destination Details",
+      },
+      {
+        name: "region_code",
+        label: "Region / Zone Code",
+        width: 160,
+        maxLength: 30,
+        section: "Location & Destination Details",
       },
     ],
     customLoad: async () => {
@@ -379,7 +502,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         disabledOnEdit: true,
         width: 140,
         maxLength: 10,
-        section: "Fuel Definition",
+        section: "Fuel Type Details & Rates",
       },
       {
         name: "fueltype_name",
@@ -387,7 +510,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 250,
         maxLength: 50,
-        section: "Fuel Definition",
+        section: "Fuel Type Details & Rates",
       },
       {
         name: "uom_code",
@@ -398,14 +521,14 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
           { label: "Gallons (GAL)", value: "GAL" },
         ],
         width: 150,
-        section: "Measurement",
+        section: "Fuel Type Details & Rates",
       },
       {
         name: "fuel_rate",
         label: "Standard Fuel Rate",
         type: "number",
         width: 150,
-        section: "Pricing & Currency",
+        section: "Fuel Type Details & Rates",
       },
       {
         name: "curr_code",
@@ -418,7 +541,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
           { label: "USD", value: "USD" },
         ],
         width: 120,
-        section: "Pricing & Currency",
+        section: "Fuel Type Details & Rates",
       },
     ],
     defaults: {
@@ -472,7 +595,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         disabledOnEdit: true,
         width: 120,
-        section: "Route Header",
+        section: "Route Definition & Stages",
       },
       {
         name: "seq_no",
@@ -481,7 +604,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         disabledOnEdit: true,
         width: 120,
-        section: "Route Header",
+        section: "Route Definition & Stages",
       },
       {
         name: "route_name",
@@ -489,7 +612,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 280,
         maxLength: 80,
-        section: "Route Header",
+        section: "Route Definition & Stages",
       },
       {
         name: "from_point",
@@ -497,7 +620,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 160,
         maxLength: 30,
-        section: "Route Stages",
+        section: "Route Definition & Stages",
       },
       {
         name: "to_point",
@@ -505,7 +628,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 160,
         maxLength: 30,
-        section: "Route Stages",
+        section: "Route Definition & Stages",
       },
       {
         name: "kilometer",
@@ -513,7 +636,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         type: "number",
         required: true,
         width: 140,
-        section: "Route Stages",
+        section: "Route Definition & Stages",
       },
     ],
     customLoad: async () => {

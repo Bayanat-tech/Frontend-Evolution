@@ -217,6 +217,10 @@ export const tmsApi = {
     const res = await api.delete(`/api/tms/vehicles/${vehicleNo}`);
     return res.data;
   },
+  registerVehicleAsset: async (vehicleNo: string) => {
+    const res = await api.post(`/api/tms/vehicles/${vehicleNo}/register-asset`);
+    return res.data;
+  },
   getVehicleTypes: async () => {
     const res = await api.get("/api/tms/vehicle-types");
     return res.data;
