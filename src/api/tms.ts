@@ -221,8 +221,24 @@ export const tmsApi = {
     const res = await api.get("/api/tms/vehicle-types");
     return res.data;
   },
+  saveVehicleType: async (data: any) => {
+    const res = await api.post("/api/tms/vehicle-types", data);
+    return res.data;
+  },
+  deleteVehicleType: async (vtypeCode: string) => {
+    const res = await api.delete(`/api/tms/vehicle-types/${vtypeCode}`);
+    return res.data;
+  },
   getLocations: async () => {
     const res = await api.get("/api/tms/locations");
+    return res.data;
+  },
+  savePoint: async (data: any) => {
+    const res = await api.post("/api/tms/locations", data);
+    return res.data;
+  },
+  deletePoint: async (pointCode: string) => {
+    const res = await api.delete(`/api/tms/locations/${pointCode}`);
     return res.data;
   },
   getTransporters: async () => {

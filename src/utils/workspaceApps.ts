@@ -60,20 +60,48 @@ const securityRoutes: Record<string, string> = {
 };
 
 function normalizeApplicationRoutes(app: MenuNode): MenuNode {
-  if (normalizeTitle(app.title) !== "security") return app;
+  if (normalizeTitle(app.title) === "security") {
+    const walk = (nodes: MenuNode[], trail: string[]): MenuNode[] => nodes.map((node) => {
+      const nextTrail = [...trail, normalizeTitle(node.title)];
+      const children = walk(node.children || [], nextTrail);
+      const route = children.length === 0 ? securityRoutes[nextTrail.join("/")] : undefined;
+      return {
+        ...node,
+        ...(route ? { url_path: route, type: "item" as const } : {}),
+        ...(children.length > 0 ? { children } : { children: undefined }),
+      };
+    });
 
-  const walk = (nodes: MenuNode[], trail: string[]): MenuNode[] => nodes.map((node) => {
-    const nextTrail = [...trail, normalizeTitle(node.title)];
-    const children = walk(node.children || [], nextTrail);
-    const route = children.length === 0 ? securityRoutes[nextTrail.join("/")] : undefined;
-    return {
-      ...node,
-      ...(route ? { url_path: route, type: "item" as const } : {}),
-      ...(children.length > 0 ? { children } : { children: undefined }),
-    };
-  });
+    return { ...app, children: walk(app.children || [], []) };
+  }
 
-  return { ...app, children: walk(app.children || [], []) };
+  const titleLower = normalizeTitle(app.title);
+  if (titleLower === "tms" || titleLower.includes("transport")) {
+    const children = (app.children || []).map((grp) => {
+      if (normalizeTitle(grp.title).includes("master")) {
+        const subItems = [...(grp.children || [])];
+        const hasLocation = subItems.some((item) =>
+          normalizeTitle(item.title).includes("source") ||
+          normalizeTitle(item.title).includes("destination") ||
+          normalizeTitle(item.title).includes("point") ||
+          normalizeTitle(item.title).includes("location")
+        );
+        if (!hasLocation) {
+          subItems.push({
+            id: "tms-masters-locations",
+            title: "Source & Destination",
+            url_path: "tms/masters/locations",
+            type: "item",
+          });
+        }
+        return { ...grp, children: subItems };
+      }
+      return grp;
+    });
+    return { ...app, children };
+  }
+
+  return app;
 }
 
 export function buildBtMastersApp(menuTree: MenuNode[]): MenuNode | null {

@@ -38,10 +38,15 @@ import {
   TMSJob,
   TMSTripTicketDetail
 } from "../../api/tms";
+import type { ColumnDef, ColumnFiltersState } from "@tanstack/react-table";
 import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
+import { DataTable } from "../../components/ui/DataTable";
 import { AutoDismissAlert } from "../../components/ui/AutoDismissAlert";
 import { FinanceDocumentIdentity } from "../../components/finance/FinanceDocumentIdentity";
+import { FinanceListActionsMenu } from "../../components/finance/FinanceListActionsMenu";
+import { exportToCsv } from "../../components/ui/ExportCSVButton";
+import { FreightDatePicker } from "../../components/freight/FreightDatePicker";
 import { formatDate } from "../../utils/date";
 
 export const TripTicketPage: React.FC = () => {
@@ -53,6 +58,9 @@ export const TripTicketPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [showHeaderDetails, setShowHeaderDetails] = useState(true);
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
 
   // Data lists
   const [trips, setTrips] = useState<TMSTripTicket[]>([]);
@@ -415,6 +423,192 @@ export const TripTicketPage: React.FC = () => {
     }
   };
 
+  // Columns for DataTable
+  const columns = useMemo<ColumnDef<TMSTripTicket>[]>(
+    () => [
+      {
+        accessorKey: "DOC_NO",
+        header: "DOC NO",
+        size: 110,
+        cell: ({ row }) => (
+          <button
+            type="button"
+            onClick={() => openEdit(row.original)}
+            className="font-bold font-mono text-[#00378C] hover:underline cursor-pointer bg-transparent border-none p-0 text-left"
+          >
+            TT-{row.original.DOC_NO}
+          </button>
+        ),
+      },
+      {
+        accessorKey: "DOC_DATE",
+        header: "DOC DATE",
+        size: 110,
+        cell: ({ getValue }) => formatDate(String(getValue() || "")),
+      },
+      {
+        accessorKey: "VEHICLE_CODE",
+        header: "VEHICLE / TRUCK",
+        size: 140,
+        cell: ({ getValue }) => (
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800 font-semibold text-xs">
+            <Truck size={13} className="text-slate-500" />
+            {String(getValue() || "-")}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "DRIVER_NAME",
+        header: "DRIVER",
+        size: 160,
+        cell: ({ row }) => (
+          <div className="flex items-center gap-1.5">
+            <User size={13} className="text-slate-400 shrink-0" />
+            <span className="truncate max-w-[150px] font-medium text-slate-800">
+              {row.original.DRIVER_NAME || row.original.EMP_ID || "-"}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "START_POINT",
+        header: "ROUTE (FROM -> TO)",
+        size: 200,
+        cell: ({ row }) => (
+          <div className="font-medium text-xs">
+            <span className="text-slate-800 font-semibold">{row.original.START_POINT || "Origin"}</span>
+            <span className="text-slate-400 mx-1">&rarr;</span>
+            <span className="text-[#00378C] font-semibold">{row.original.END_POINT || "Destination"}</span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "START_METER_READING",
+        header: "ODOMETER (KM)",
+        size: 140,
+        cell: ({ row }) => (
+          <div className="font-mono text-xs text-right">
+            <span>{Number(row.original.START_METER_READING || 0).toLocaleString()}</span>
+            <span className="text-slate-400 mx-1">/</span>
+            <span className="font-semibold text-slate-800">
+              {row.original.END_METER_READING ? Number(row.original.END_METER_READING).toLocaleString() : "—"}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "TOTAL_KM",
+        header: "TOTAL KM",
+        size: 110,
+        cell: ({ getValue }) => {
+          const km = Number(getValue() || 0);
+          return (
+            <span className="inline-block px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800 font-bold font-mono text-right w-full">
+              {km > 0 ? `${km.toLocaleString()} KM` : "0 KM"}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: "BASE_AMOUNT",
+        header: "FREIGHT / ADV",
+        size: 130,
+        cell: ({ row }) => (
+          <div className="text-right">
+            <div className="font-bold text-slate-900 font-mono">
+              {Number(row.original.BASE_AMOUNT || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+            </div>
+            {Number(row.original.ADVANCE_AMOUNT || 0) > 0 && (
+              <div className="text-[10px] font-semibold text-amber-700 font-mono">
+                Adv: {Number(row.original.ADVANCE_AMOUNT).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              </div>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: "STATUS",
+        header: () => <div className="text-center">STATUS</div>,
+        size: 110,
+        cell: ({ row }) => {
+          const t = row.original;
+          const isConfirmed = t.CONFIRMED === "Y";
+          const isCancelled = t.CANCELLED === "Y";
+          return (
+            <div className="text-center">
+              {isCancelled ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                  Cancelled
+                </span>
+              ) : isConfirmed ? (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  Completed
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                  Active Trip
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: () => <div className="text-right">ACTIONS</div>,
+        size: 140,
+        enableSorting: false,
+        cell: ({ row }) => {
+          const t = row.original;
+          const isActive = t.CONFIRMED !== "Y" && t.CANCELLED !== "Y";
+          return (
+            <div className="flex items-center justify-end gap-1">
+              <button
+                type="button"
+                onClick={() => openEdit(t)}
+                className="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100/70 rounded transition"
+                title="Edit / View Details"
+              >
+                Edit
+              </button>
+              {isActive && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmModal(t);
+                      setConfirmData({
+                        end_meter_reading: (t.START_METER_READING || 0) + 150,
+                        confirm_date: new Date().toISOString().substring(0, 10),
+                        confirm_remarks: "Trip completed",
+                      });
+                    }}
+                    className="px-2 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition inline-flex items-center gap-1"
+                    title="Complete Trip"
+                  >
+                    <CheckCircle2 size={12} /> Done
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCancelModal(t);
+                      setCancelReason("");
+                    }}
+                    className="px-1.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 rounded transition"
+                    title="Cancel Trip"
+                  >
+                    <XCircle size={13} />
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [],
+  );
+
   // Calculations
   const calculatedTotalKm = Math.max(0, Number(form.end_meter_reading || 0) - Number(form.start_meter_reading || 0));
   const netFreightAmount = Math.max(0, Number(form.base_amount || 0) - Number(form.advance_amount || 0));
@@ -428,40 +622,11 @@ export const TripTicketPage: React.FC = () => {
           LIST VIEW
          ========================================================================= */}
       {viewMode === "list" ? (
-        <div className="flex flex-col space-y-3">
-          {/* Header Command Bar */}
-          <div className="bg-white rounded-xl border border-slate-300 shadow-xs p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 shadow-2xs">
-                <Truck size={22} />
-              </div>
-              <div>
-                <h1 className="text-base font-bold text-slate-900 flex items-center gap-2 m-0">
-                  Trip Ticket Operations
-                  <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
-                    TMS-TRIP
-                  </span>
-                </h1>
-                <p className="text-xs text-slate-500 m-0">
-                  Dispatch trucks, record kilometer readings, driver advances, and container line manifests.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              {/* Search input */}
-              <div className="relative">
-                <Search className="absolute left-2.5 top-2 text-slate-400" size={15} />
-                <input
-                  type="text"
-                  placeholder="Search trip #, vehicle, driver, route..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg w-64 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-slate-50/50"
-                />
-              </div>
-
-              {/* Status Filter Tabs */}
+        <div className="flex flex-col space-y-2">
+          {/* Status Tabs Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-lg border border-slate-200">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-700">Filter Trips:</span>
               <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
                 <button
                   type="button"
@@ -506,219 +671,64 @@ export const TripTicketPage: React.FC = () => {
                   Cancelled ({cancelledCount})
                 </button>
               </div>
+            </div>
 
-              {/* Refresh */}
-              <button
-                type="button"
-                onClick={loadData}
-                disabled={loading}
-                className="p-1.5 border border-slate-300 rounded-lg text-slate-600 hover:bg-slate-100 transition shadow-2xs"
-                title="Refresh Trips"
-              >
-                <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
-              </button>
-
-              {/* New Trip Ticket Button */}
-              <button
+            <div className="flex items-center gap-2">
+              <Button
                 type="button"
                 onClick={openNew}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#00378C] hover:bg-blue-800 text-white text-xs font-bold rounded-lg shadow-xs transition"
+                className="h-8 gap-1.5 bg-[#00378C] text-white hover:bg-[#002d72] shadow-xs text-xs font-semibold px-3.5 rounded-lg"
               >
-                <Plus size={15} />
-                New Trip Ticket
-              </button>
+                <Plus size={14} strokeWidth={2.5} /> New Trip Ticket
+              </Button>
+              <FinanceListActionsMenu
+                fyPeriod=""
+                fyPeriods={[]}
+                onFyPeriodChange={() => {}}
+                onExport={() =>
+                  exportToCsv(
+                    filteredTrips,
+                    columns,
+                    `trip-tickets-${new Date().toISOString().slice(0, 10)}.csv`,
+                  )
+                }
+                onRefresh={() => loadData()}
+              />
             </div>
           </div>
 
-          {/* Table Container */}
-          <div className="bg-white rounded-xl border border-slate-300 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-700 border-collapse">
-                <thead className="bg-slate-100/80 text-[11px] font-bold text-slate-700 uppercase tracking-wide border-b border-slate-200 select-none">
-                  <tr>
-                    <th className="py-2.5 px-3">DOC NO</th>
-                    <th className="py-2.5 px-3">DOC DATE</th>
-                    <th className="py-2.5 px-3">VEHICLE / TRUCK</th>
-                    <th className="py-2.5 px-3">DRIVER</th>
-                    <th className="py-2.5 px-3">ROUTE (ORIGIN &rarr; DEST)</th>
-                    <th className="py-2.5 px-3 font-mono">METER (START / END)</th>
-                    <th className="py-2.5 px-3">TOTAL KM</th>
-                    <th className="py-2.5 px-3">FREIGHT / ADVANCE</th>
-                    <th className="py-2.5 px-3 text-center">STATUS</th>
-                    <th className="py-2.5 px-3 text-right">ACTIONS</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {loading ? (
-                    <tr>
-                      <td colSpan={10} className="py-12 text-center text-slate-400">
-                        <RefreshCw size={22} className="animate-spin mx-auto mb-2 text-blue-600" />
-                        Loading trip tickets from database...
-                      </td>
-                    </tr>
-                  ) : filteredTrips.length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="py-12 text-center text-slate-400">
-                        <Route size={28} className="mx-auto mb-2 text-slate-300" />
-                        No trip tickets match the selected filter.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredTrips.map((t) => {
-                      const isConfirmed = t.CONFIRMED === "Y";
-                      const isCancelled = t.CANCELLED === "Y";
-                      const isActive = !isConfirmed && !isCancelled;
-                      const km = Number(t.TOTAL_KM || 0);
-
-                      return (
-                        <tr
-                          key={t.DOC_NO}
-                          className="hover:bg-blue-50/40 transition-colors cursor-pointer group"
-                          onClick={() => openEdit(t)}
-                        >
-                          {/* Doc No */}
-                          <td className="py-2.5 px-3 font-bold font-mono text-[#00378C]">
-                            TT-{t.DOC_NO}
-                          </td>
-
-                          {/* Date */}
-                          <td className="py-2.5 px-3 text-slate-600 font-medium">
-                            {formatDate(t.DOC_DATE)}
-                          </td>
-
-                          {/* Vehicle */}
-                          <td className="py-2.5 px-3 font-semibold text-slate-900">
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800">
-                              <Truck size={13} className="text-slate-500" />
-                              {t.VEHICLE_CODE || "-"}
-                            </span>
-                          </td>
-
-                          {/* Driver */}
-                          <td className="py-2.5 px-3 font-medium text-slate-800">
-                            <div className="flex items-center gap-1.5">
-                              <User size={13} className="text-slate-400 shrink-0" />
-                              <span className="truncate max-w-[150px]">
-                                {t.DRIVER_NAME || t.EMP_ID || "-"}
-                              </span>
-                            </div>
-                          </td>
-
-                          {/* Route */}
-                          <td className="py-2.5 px-3 font-medium">
-                            <span className="text-slate-800">{t.START_POINT || "Origin"}</span>
-                            <span className="text-slate-400 mx-1">&rarr;</span>
-                            <span className="text-slate-800">{t.END_POINT || "Destination"}</span>
-                          </td>
-
-                          {/* Meter */}
-                          <td className="py-2.5 px-3 font-mono text-xs">
-                            <span className="text-slate-600">
-                              {Number(t.START_METER_READING || 0).toLocaleString()}
-                            </span>
-                            <span className="text-slate-400 mx-1">/</span>
-                            <span className="text-slate-800 font-semibold">
-                              {t.END_METER_READING ? Number(t.END_METER_READING).toLocaleString() : "—"}
-                            </span>
-                          </td>
-
-                          {/* Total KM */}
-                          <td className="py-2.5 px-3">
-                            <span className="inline-block px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800 font-bold font-mono">
-                              {km > 0 ? `${km.toLocaleString()} KM` : "0 KM"}
-                            </span>
-                          </td>
-
-                          {/* Freight & Advance */}
-                          <td className="py-2.5 px-3">
-                            <div className="font-bold text-slate-900">
-                              {Number(t.BASE_AMOUNT || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                            </div>
-                            {Number(t.ADVANCE_AMOUNT || 0) > 0 && (
-                              <div className="text-[10px] font-semibold text-amber-700">
-                                Adv: {Number(t.ADVANCE_AMOUNT).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                              </div>
-                            )}
-                          </td>
-
-                          {/* Status */}
-                          <td className="py-2.5 px-3 text-center">
-                            {isCancelled ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
-                                Cancelled
-                              </span>
-                            ) : isConfirmed ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                Completed
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                Active Trip
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Action Buttons */}
-                          <td className="py-2.5 px-3 text-right" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openEdit(t)}
-                                className="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100/70 rounded transition"
-                                title="Edit / View Details"
-                              >
-                                Edit
-                              </button>
-                              {isActive && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setConfirmModal(t);
-                                      setConfirmData({
-                                        end_meter_reading: (t.START_METER_READING || 0) + 150,
-                                        confirm_date: new Date().toISOString().substring(0, 10),
-                                        confirm_remarks: "Trip completed"
-                                      });
-                                    }}
-                                    className="px-2 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition inline-flex items-center gap-1"
-                                    title="Complete Trip"
-                                  >
-                                    <CheckCircle2 size={12} /> Complete
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setCancelModal(t);
-                                      setCancelReason("");
-                                    }}
-                                    className="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 rounded transition inline-flex items-center gap-1"
-                                    title="Cancel Trip"
-                                  >
-                                    <XCircle size={12} /> Cancel
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Bottom bar of table */}
-            <div className="px-3 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 font-medium">
-              <span>Showing {filteredTrips.length} of {trips.length} trip tickets</span>
-              <div className="flex items-center gap-4">
-                <span>Active: <strong className="text-amber-700">{activeCount}</strong></span>
-                <span>Completed: <strong className="text-emerald-700">{completedCount}</strong></span>
-                <span>Cancelled: <strong className="text-rose-700">{cancelledCount}</strong></span>
-              </div>
-            </div>
-          </div>
+          <DataTable
+            columns={columns}
+            data={filteredTrips}
+            title={loading ? "Loading" : `${filteredTrips.length} Trips`}
+            searchValue={search}
+            onSearchChange={(v) => {
+              setSearch(v);
+              setPageIndex(0);
+            }}
+            searchPlaceholder="Search trip #, vehicle, driver, route..."
+            loading={loading}
+            emptyText="No trip tickets found"
+            density="grid"
+            enablePagination
+            enableExport={false}
+            manualPagination={false}
+            manualFiltering={false}
+            pageIndex={pageIndex}
+            pageSize={pageSize}
+            totalRows={filteredTrips.length}
+            columnFilters={columnFilters}
+            onColumnFiltersChange={(filters) => {
+              setColumnFilters(filters);
+              setPageIndex(0);
+            }}
+            onPageChange={setPageIndex}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPageIndex(0);
+            }}
+            getRowId={(row: any, idx) => String(row.DOC_NO || idx)}
+          />
         </div>
       ) : (
         /* =========================================================================
@@ -824,11 +834,11 @@ export const TripTicketPage: React.FC = () => {
                   {/* Doc Date */}
                   <label className="flex flex-col gap-0.5">
                     <span className="text-[10px] font-semibold text-slate-700">Doc Date *</span>
-                    <input
-                      type="date"
+                    <FreightDatePicker
                       value={form.doc_date}
-                      onChange={(e) => setForm({ ...form, doc_date: e.target.value })}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                      onChange={(val) => setForm({ ...form, doc_date: val })}
+                      className="w-full text-xs"
+                      required
                     />
                   </label>
 
@@ -982,22 +992,20 @@ export const TripTicketPage: React.FC = () => {
                   {/* Start Date */}
                   <label className="flex flex-col gap-0.5">
                     <span className="text-[10px] font-semibold text-slate-700">Departure Date</span>
-                    <input
-                      type="date"
+                    <FreightDatePicker
                       value={form.start_date}
-                      onChange={(e) => setForm({ ...form, start_date: e.target.value })}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                      onChange={(val) => setForm({ ...form, start_date: val })}
+                      className="w-full text-xs"
                     />
                   </label>
 
                   {/* Confirm / Completion Date */}
                   <label className="flex flex-col gap-0.5">
                     <span className="text-[10px] font-semibold text-slate-700">Completion Date</span>
-                    <input
-                      type="date"
+                    <FreightDatePicker
                       value={form.confirm_date}
-                      onChange={(e) => setForm({ ...form, confirm_date: e.target.value })}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                      onChange={(val) => setForm({ ...form, confirm_date: val })}
+                      className="w-full text-xs"
                     />
                   </label>
 
@@ -1378,12 +1386,11 @@ export const TripTicketPage: React.FC = () => {
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Completion Date *</label>
-                <input
-                  type="date"
-                  required
+                <FreightDatePicker
                   value={confirmData.confirm_date}
-                  onChange={(e) => setConfirmData({ ...confirmData, confirm_date: e.target.value })}
-                  className="w-full h-8 px-2.5 border border-slate-300 rounded focus:border-emerald-500 focus:outline-none"
+                  onChange={(val) => setConfirmData({ ...confirmData, confirm_date: val })}
+                  className="w-full text-xs"
+                  required
                 />
               </div>
 
