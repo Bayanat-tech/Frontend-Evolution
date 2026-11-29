@@ -22,11 +22,11 @@ export function CompanyDeletionDialog({tenant,company,name,onClose,onDeleted}:{t
   {loading&&<p role="status">Checking company records and related tables…</p>}
   {error&&<div role="alert"><p>{error}</p><Button variant="outline" disabled={busy} onClick={()=>setRevision(value=>value+1)}>Refresh preview</Button></div>}
   {preview&&<>
-   <p>This removes this company's Finance setup, transactions, users, permissions and related records. This action cannot be undone.</p>
+   <p>This removes this company's Finance setup, transactions, users, permissions and related records. Company master details are retained in Company history. Operational data cannot be restored from this history.</p>
    <p><strong>{preview.totalRows.toLocaleString()} rows</strong> across <strong>{preview.tables.length} tables</strong>. Company users: <strong>{preview.users}</strong>. Shared central accounts preserved: <strong>{preview.sharedUsersPreserved}</strong>.</p>
    <div className="platform-deletion-preview" tabIndex={0} aria-label="Company records to delete"><table><thead><tr><th>Table</th><th>Rows to delete</th></tr></thead><tbody>{preview.tables.map(row=><tr key={row.table}><td>{row.table}</td><td>{row.count.toLocaleString()}</td></tr>)}</tbody></table></div>
    {preview.reassignments.length>0&&<div><h3>Shared accounts kept</h3><p>Their primary company will move to a remaining company:</p><ul>{preview.reassignments.map(user=><li key={user.loginid}>{user.loginid} → {user.company} ({user.tenant})</li>)}</ul></div>}
-   <p className="platform-help">The deletion audit stays available in Activity log. Files stored outside the database are not removed by this action. The preview expires after 10 minutes; changed data requires a new preview.</p>
+   <p className="platform-help">The company master snapshot stays available in Company history, and the deletion audit stays in Activity log. Files stored outside the database are not removed by this action. The preview expires after 10 minutes; changed data requires a new preview.</p>
    <label className="platform-delete-confirm">
      <span>Safety Confirmation: Type company code <strong>{company}</strong> to confirm (not a reason)</span>
      <input
