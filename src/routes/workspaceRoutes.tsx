@@ -72,6 +72,7 @@ import EmployeeWorkspacePage from "../pages/hr/Employee/EmployeeWorkspacePage";
   import { DriverMasterPage } from "../pages/tms/DriverMasterPage";
   import { VehicleMasterPage } from "../pages/tms/VehicleMasterPage";
   import { VehicleTypesPage } from "../pages/tms/VehicleTypesPage";
+  import { PointMasterPage } from "../pages/tms/PointMasterPage";
   import { TransportRequestPage } from "../pages/tms/TransportRequestPage";
   import { TripTicketPage } from "../pages/tms/TripTicketPage";
   import { FuelFillingPage } from "../pages/tms/FuelFillingPage";
@@ -346,6 +347,14 @@ import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
       name: "TMS Vehicle Types",
       match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/vehicle-types"),
       element: () => <VehicleTypesPage />,
+    },
+    {
+      name: "TMS Source & Destination Master",
+      match: ({ pathname }) =>
+        pathname.toLowerCase().includes("/tms/masters/locations") ||
+        pathname.toLowerCase().includes("/tms/masters/points") ||
+        pathname.toLowerCase().includes("/tms/masters/source-destination"),
+      element: () => <PointMasterPage />,
     },
     {
       name: "TMS Transport Requests",
