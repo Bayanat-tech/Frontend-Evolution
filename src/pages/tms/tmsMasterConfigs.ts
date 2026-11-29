@@ -220,7 +220,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
 
   vehicleType: {
     title: "Vehicle Types Master",
-    subtitle: "Maintain vehicle type categories, axle configurations, tyres, and maximum capacities.",
+    subtitle: "Maintain vehicle type categories, volume, weight capacities and vehicle specifications.",
     master: "tms-vehicle-type",
     gmEndpoint: "tms/vehicle-types",
     keyField: "vtype_code",
@@ -245,28 +245,26 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         section: "Type Identity",
       },
       {
-        name: "axle_type",
-        label: "Axle Type",
-        width: 160,
-        maxLength: 30,
+        name: "vehicle",
+        label: "Vehicle Category",
+        type: "select",
+        options: [
+          { label: "Heavy Vehicle / Trailer", value: "HEAVY" },
+          { label: "Medium / Canter / Pickup", value: "MEDIUM" },
+          { label: "Light / Van / Car", value: "LIGHT" },
+        ],
+        width: 180,
         section: "Configuration",
       },
       {
-        name: "no_of_tyres",
-        label: "No of Tyres",
-        type: "number",
-        width: 130,
-        section: "Configuration",
-      },
-      {
-        name: "volumn",
+        name: "vehicle_volume",
         label: "Volume (CBM)",
         type: "number",
         width: 130,
         section: "Capacities",
       },
       {
-        name: "weight",
+        name: "vehicle_weight",
         label: "Max Weight (KG)",
         type: "number",
         width: 130,
@@ -275,17 +273,23 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     ],
     customLoad: async () => {
       const res = await tmsApi.getVehicleTypes();
-      const list = res?.data || [];
+      const list = (res?.data || []).map((item: any) => ({
+        ...item,
+        vtype_code: item.VTYPE_CODE || item.vtype_code,
+        vtype_name: item.VTYPE_NAME || item.vtype_name,
+        vehicle_weight: item.VEHICLE_WEIGHT ?? item.vehicle_weight,
+        vehicle_volume: item.VEHICLE_VOLUME ?? item.vehicle_volume,
+        vehicle: item.VEHICLE || item.vehicle || "HEAVY",
+      }));
       return { tableData: list, count: list.length };
     },
     customSave: async (form) => {
       const payload = {
         vtype_code: form.vtype_code,
         vtype_name: form.vtype_name,
-        axle_type: form.axle_type || "",
-        no_of_tyres: form.no_of_tyres ? Number(form.no_of_tyres) : null,
-        volumn: form.volumn ? Number(form.volumn) : null,
-        weight: form.weight ? Number(form.weight) : null,
+        vehicle: form.vehicle || "HEAVY",
+        vehicle_volume: form.vehicle_volume ? Number(form.vehicle_volume) : 0,
+        vehicle_weight: form.vehicle_weight ? Number(form.vehicle_weight) : 0,
       };
       const res = await tmsApi.saveVehicleType(payload);
       if (!res.success) throw new Error(res.message || "Failed to save vehicle type");

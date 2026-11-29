@@ -614,7 +614,7 @@ export const TripTicketPage: React.FC = () => {
   const netFreightAmount = Math.max(0, Number(form.base_amount || 0) - Number(form.advance_amount || 0));
 
   return (
-    <div className="finance-document-ui min-h-screen bg-slate-50 flex flex-col p-3 sm:p-4 space-y-3 font-sans">
+    <div className={`min-h-screen bg-slate-50 flex flex-col p-3 sm:p-4 space-y-3 font-sans ${viewMode === "editor" ? "finance-document-ui" : "freight-ui-standard"}`}>
       {/* Alert message */}
       <AutoDismissAlert notice={notice} onClose={() => setNotice(null)} />
 
