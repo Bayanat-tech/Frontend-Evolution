@@ -485,6 +485,28 @@ export function WmsMasterForm({
       const isPhone = /(^|_)(phone|mobile|tel|telephone|fax)(_|$|[0-9])/i.test(field.name);
       const isEmail = field.type === "email" || /(^|_)(email|e_mail)(_|$)/i.test(field.name);
       const tooLong = field.maxLength && String(value ?? "").length > field.maxLength;
+      const normalizeDateToYMD = (val: unknown): string => {
+        if (!val) return "";
+        if (val instanceof Date) {
+          if (isNaN(val.getTime())) return "";
+          return val.toISOString().slice(0, 10);
+        }
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+        const dmyMatch = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+        if (dmyMatch) {
+          const day = dmyMatch[1].padStart(2, '0');
+          const month = dmyMatch[2].padStart(2, '0');
+          const year = dmyMatch[3];
+          return `${year}-${month}-${day}`;
+        }
+        const parsed = new Date(s);
+        if (!isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+        return "";
+      };
+      const formattedDateVal = field.type === "date"
+        ? normalizeDateToYMD(value)
+        : String(value ?? "");
       control = (
         <TextControl
           {...(characterLimitCards ? { maxBytes: field.maxLength } : {})}
@@ -502,7 +524,7 @@ export function WmsMasterForm({
               ? "date"
               : "text"
           }
-          value={String(value ?? "")}
+          value={formattedDateVal}
           placeholder={isAuto ? "Auto Generated" : field.placeholder}
           onChange={(e) => {
             if (isAuto) return;
