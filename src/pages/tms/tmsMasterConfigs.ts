@@ -502,7 +502,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         disabledOnEdit: true,
         width: 140,
         maxLength: 10,
-        section: "Fuel Definition",
+        section: "Fuel Type Details & Rates",
       },
       {
         name: "fueltype_name",
@@ -510,7 +510,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 250,
         maxLength: 50,
-        section: "Fuel Definition",
+        section: "Fuel Type Details & Rates",
       },
       {
         name: "uom_code",
@@ -521,14 +521,14 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
           { label: "Gallons (GAL)", value: "GAL" },
         ],
         width: 150,
-        section: "Measurement",
+        section: "Fuel Type Details & Rates",
       },
       {
         name: "fuel_rate",
         label: "Standard Fuel Rate",
         type: "number",
         width: 150,
-        section: "Pricing & Currency",
+        section: "Fuel Type Details & Rates",
       },
       {
         name: "curr_code",
@@ -541,7 +541,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
           { label: "USD", value: "USD" },
         ],
         width: 120,
-        section: "Pricing & Currency",
+        section: "Fuel Type Details & Rates",
       },
     ],
     defaults: {
@@ -595,7 +595,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         disabledOnEdit: true,
         width: 120,
-        section: "Route Header",
+        section: "Route Definition & Stages",
       },
       {
         name: "seq_no",
@@ -604,7 +604,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         disabledOnEdit: true,
         width: 120,
-        section: "Route Header",
+        section: "Route Definition & Stages",
       },
       {
         name: "route_name",
@@ -612,7 +612,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 280,
         maxLength: 80,
-        section: "Route Header",
+        section: "Route Definition & Stages",
       },
       {
         name: "from_point",
@@ -620,7 +620,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 160,
         maxLength: 30,
-        section: "Route Stages",
+        section: "Route Definition & Stages",
       },
       {
         name: "to_point",
@@ -628,7 +628,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         required: true,
         width: 160,
         maxLength: 30,
-        section: "Route Stages",
+        section: "Route Definition & Stages",
       },
       {
         name: "kilometer",
@@ -636,7 +636,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         type: "number",
         required: true,
         width: 140,
-        section: "Route Stages",
+        section: "Route Definition & Stages",
       },
     ],
     customLoad: async () => {
