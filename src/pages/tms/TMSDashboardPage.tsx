@@ -55,7 +55,7 @@ export const TMSDashboardPage: React.FC = () => {
 
   return (
     <div className="finance-dashboard">
-      {/* ── Top Header matching BISC Finance ── */}
+      {/* ── Top Header matching BISC Finance Executive Dashboard ── */}
       <header className="finance-dashboard-header">
         <div>
           <h1>
@@ -69,59 +69,77 @@ export const TMSDashboardPage: React.FC = () => {
             type="button"
             onClick={fetchStats}
             disabled={loading}
-            className="finance-dashboard-btn is-primary"
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "0 14px", width: "auto" }}
             title="Refresh Dashboard"
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            Refresh
+            <span>Refresh</span>
           </button>
         </div>
       </header>
 
-      {/* ── Hero Metric Cards (BISC Finance Standard) ── */}
-      <section className="finance-dashboard-hero-grid">
-        <article className="finance-dashboard-hero tone-primary">
+      {/* ── Hero Metric Cards (Executive Dashboard Standard) ── */}
+      <section className="finance-dashboard-hero-kpis">
+        <article className="finance-dashboard-hero-card tone-indigo">
           <div className="finance-dashboard-hero-top">
-            <span>FLEET VEHICLES</span>
-            <Truck size={16} />
+            <span>Fleet Vehicles</span>
+            <div className="finance-dashboard-hero-icon">
+              <Truck size={16} />
+            </div>
           </div>
-          <strong>{stats.totalVehicles}</strong>
+          <div className="finance-dashboard-hero-value">
+            {stats.totalVehicles || 0}
+          </div>
           <div className="finance-dashboard-hero-foot">
-            <b className="is-up">Registered in fleet</b>
+            <b className="is-up">
+              <CheckCircle2 size={11} className="mr-0.5 inline" /> Registered in fleet
+            </b>
           </div>
         </article>
 
-        <article className="finance-dashboard-hero tone-teal">
+        <article className="finance-dashboard-hero-card tone-emerald">
           <div className="finance-dashboard-hero-top">
-            <span>ACTIVE DRIVERS</span>
-            <UserCheck size={16} />
+            <span>Active Drivers</span>
+            <div className="finance-dashboard-hero-icon">
+              <UserCheck size={16} />
+            </div>
           </div>
-          <strong>{stats.totalDrivers}</strong>
+          <div className="finance-dashboard-hero-value">
+            {stats.totalDrivers || 0}
+          </div>
           <div className="finance-dashboard-hero-foot">
-            <b className="is-up">Certified & ready</b>
+            <b className="is-up">
+              <CheckCircle2 size={11} className="mr-0.5 inline" /> Certified &amp; ready
+            </b>
           </div>
         </article>
 
-        <article className="finance-dashboard-hero tone-warning">
+        <article className="finance-dashboard-hero-card tone-amber">
           <div className="finance-dashboard-hero-top">
-            <span>ACTIVE TRIPS</span>
-            <Clock size={16} />
+            <span>Active Trips</span>
+            <div className="finance-dashboard-hero-icon">
+              <Clock size={16} />
+            </div>
           </div>
-          <strong>{stats.activeTrips}</strong>
+          <div className="finance-dashboard-hero-value">
+            {stats.activeTrips || 0}
+          </div>
           <div className="finance-dashboard-hero-foot">
-            <span>{stats.completedTrips} trips completed</span>
+            <span>{stats.completedTrips || 0} trips completed</span>
           </div>
         </article>
 
-        <article className="finance-dashboard-hero tone-indigo">
+        <article className="finance-dashboard-hero-card tone-rose">
           <div className="finance-dashboard-hero-top">
-            <span>TOTAL FUEL CONSUMPTION</span>
-            <Fuel size={16} />
+            <span>Fuel Consumption</span>
+            <div className="finance-dashboard-hero-icon">
+              <Fuel size={16} />
+            </div>
           </div>
-          <strong>
+          <div className="finance-dashboard-hero-value">
             {Number(stats.totalFuelQty || 0).toLocaleString()}{" "}
             <span style={{ fontSize: 13, fontWeight: 500, color: "#64748b" }}>Gal/L</span>
-          </strong>
+          </div>
           <div className="finance-dashboard-hero-foot">
             <span>Cost: {Number(stats.totalFuelCost || 0).toLocaleString()} OMR</span>
           </div>
@@ -129,115 +147,122 @@ export const TMSDashboardPage: React.FC = () => {
       </section>
 
       {/* ── Operations KPI Row ── */}
-      <section className="finance-dashboard-kpi-grid">
-        <article
-          className="finance-dashboard-kpi tone-primary cursor-pointer"
-          onClick={() => navigate("/workspace/tms/tms/operations/trip-tickets")}
-          title="Open Trip Tickets"
-        >
-          <div className="finance-dashboard-kpi-top">
-            <span>Trip Tickets</span>
-            <i>
-              <Route size={14} />
-            </i>
-          </div>
-          <strong>{stats.totalTrips || stats.activeTrips} Total</strong>
-          <div className="finance-dashboard-kpi-foot">
-            <span className="finance-dashboard-kpi-badge">{stats.activeTrips} active</span>
-            <span className="text-[#059669] font-bold flex items-center gap-1">
-              Dispatch <ArrowRight size={12} />
-            </span>
-          </div>
-        </article>
+      <section className="finance-dashboard-section">
+        <div className="finance-dashboard-section-title">
+          <span />
+          <h2>Transport Operations Overview</h2>
+          <span />
+        </div>
+        <div className="finance-dashboard-kpis finance-dashboard-kpis-summary">
+          <article
+            className="finance-dashboard-kpi tone-blue cursor-pointer"
+            onClick={() => navigate("/workspace/tms/tms/operations/trip-tickets")}
+            title="Open Trip Tickets"
+          >
+            <div className="finance-dashboard-kpi-top">
+              <span>Trip Tickets</span>
+              <i>
+                <Route size={14} />
+              </i>
+            </div>
+            <strong>{stats.totalTrips || stats.activeTrips} Total</strong>
+            <div className="finance-dashboard-kpi-foot">
+              <span className="finance-dashboard-kpi-badge">{stats.activeTrips} active</span>
+              <span className="text-[#00378C] font-bold flex items-center gap-1">
+                Dispatch <ArrowRight size={12} />
+              </span>
+            </div>
+          </article>
 
-        <article
-          className="finance-dashboard-kpi tone-teal cursor-pointer"
-          onClick={() => navigate("/workspace/tms/tms/operations/requests")}
-          title="Open Transport Requests"
-        >
-          <div className="finance-dashboard-kpi-top">
-            <span>Transport Requests</span>
-            <i>
-              <ClipboardList size={14} />
-            </i>
-          </div>
-          <strong>Bookings</strong>
-          <div className="finance-dashboard-kpi-foot">
-            <span className="finance-dashboard-kpi-badge">Customer requests</span>
-            <span className="text-[#059669] font-bold flex items-center gap-1">
-              Bookings <ArrowRight size={12} />
-            </span>
-          </div>
-        </article>
+          <article
+            className="finance-dashboard-kpi tone-violet cursor-pointer"
+            onClick={() => navigate("/workspace/tms/tms/operations/requests")}
+            title="Open Transport Requests"
+          >
+            <div className="finance-dashboard-kpi-top">
+              <span>Transport Requests</span>
+              <i>
+                <ClipboardList size={14} />
+              </i>
+            </div>
+            <strong>Bookings</strong>
+            <div className="finance-dashboard-kpi-foot">
+              <span className="finance-dashboard-kpi-badge">Customer requests</span>
+              <span className="text-[#7c3aed] font-bold flex items-center gap-1">
+                Bookings <ArrowRight size={12} />
+              </span>
+            </div>
+          </article>
 
-        <article
-          className="finance-dashboard-kpi tone-warning cursor-pointer"
-          onClick={() => navigate("/workspace/tms/tms/operations/fuel-filling")}
-          title="Open Fuel Filling"
-        >
-          <div className="finance-dashboard-kpi-top">
-            <span>Fuel Filling</span>
-            <i>
-              <Fuel size={14} />
-            </i>
-          </div>
-          <strong>{Number(stats.totalFuelQty || 0).toLocaleString()} L</strong>
-          <div className="finance-dashboard-kpi-foot">
-            <span className="finance-dashboard-kpi-badge">Fuel cards & logs</span>
-            <span className="text-[#d97706] font-bold flex items-center gap-1">
-              Fuel Logs <ArrowRight size={12} />
-            </span>
-          </div>
-        </article>
+          <article
+            className="finance-dashboard-kpi tone-teal cursor-pointer"
+            onClick={() => navigate("/workspace/tms/tms/operations/fuel-filling")}
+            title="Open Fuel Filling"
+          >
+            <div className="finance-dashboard-kpi-top">
+              <span>Fuel Filling</span>
+              <i>
+                <Fuel size={14} />
+              </i>
+            </div>
+            <strong>{Number(stats.totalFuelQty || 0).toLocaleString()} L</strong>
+            <div className="finance-dashboard-kpi-foot">
+              <span className="finance-dashboard-kpi-badge">Fuel cards &amp; logs</span>
+              <span className="text-[#0d9488] font-bold flex items-center gap-1">
+                Fuel Logs <ArrowRight size={12} />
+              </span>
+            </div>
+          </article>
 
-        <article
-          className="finance-dashboard-kpi tone-indigo cursor-pointer"
-          onClick={() => navigate("/workspace/tms/tms/operations/maintenance")}
-          title="Open Maintenance"
-        >
-          <div className="finance-dashboard-kpi-top">
-            <span>Workshop & Service</span>
-            <i>
-              <Wrench size={14} />
-            </i>
-          </div>
-          <strong>Maintenance</strong>
-          <div className="finance-dashboard-kpi-foot">
-            <span className="finance-dashboard-kpi-badge">Work orders & parts</span>
-            <span className="text-[#4f46e5] font-bold flex items-center gap-1">
-              Service <ArrowRight size={12} />
-            </span>
-          </div>
-        </article>
+          <article
+            className="finance-dashboard-kpi tone-amber cursor-pointer"
+            onClick={() => navigate("/workspace/tms/tms/operations/maintenance")}
+            title="Open Maintenance"
+          >
+            <div className="finance-dashboard-kpi-top">
+              <span>Workshop &amp; Service</span>
+              <i>
+                <Wrench size={14} />
+              </i>
+            </div>
+            <strong>Maintenance</strong>
+            <div className="finance-dashboard-kpi-foot">
+              <span className="finance-dashboard-kpi-badge">Work orders &amp; parts</span>
+              <span className="text-[#d97706] font-bold flex items-center gap-1">
+                Service <ArrowRight size={12} />
+              </span>
+            </div>
+          </article>
 
-        <article
-          className="finance-dashboard-kpi tone-danger cursor-pointer"
-          onClick={() => navigate("/workspace/tms/tms/operations/accidents-fines")}
-          title="Open Accidents & Fines"
-        >
-          <div className="finance-dashboard-kpi-top">
-            <span>Accidents & Fines</span>
-            <i>
-              <AlertTriangle size={14} />
-            </i>
-          </div>
-          <strong>Compliance</strong>
-          <div className="finance-dashboard-kpi-foot">
-            <span className="finance-dashboard-kpi-badge">Traffic & claims</span>
-            <span className="text-[#dc2626] font-bold flex items-center gap-1">
-              Incidents <ArrowRight size={12} />
-            </span>
-          </div>
-        </article>
+          <article
+            className="finance-dashboard-kpi tone-red cursor-pointer"
+            onClick={() => navigate("/workspace/tms/tms/operations/accidents-fines")}
+            title="Open Accidents & Fines"
+          >
+            <div className="finance-dashboard-kpi-top">
+              <span>Accidents &amp; Fines</span>
+              <i>
+                <AlertTriangle size={14} />
+              </i>
+            </div>
+            <strong>Compliance</strong>
+            <div className="finance-dashboard-kpi-foot">
+              <span className="finance-dashboard-kpi-badge">Traffic &amp; claims</span>
+              <span className="text-[#dc2626] font-bold flex items-center gap-1">
+                Incidents <ArrowRight size={12} />
+              </span>
+            </div>
+          </article>
+        </div>
       </section>
 
       {/* ── Main Activity Layout: In-Progress Trips & Operational Hub ── */}
-      <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 16, marginTop: 18 }}>
+      <div className="finance-dashboard-panel-grid" style={{ gridTemplateColumns: "1.7fr 1fr", marginTop: 18 }}>
         {/* Left: In-Progress Trips Table */}
         <article className="finance-dashboard-card">
           <div className="finance-dashboard-card-head">
             <h3>
-              <Clock size={16} className="finance-card-icon text-amber-500" />
+              <Clock size={15} className="finance-card-icon text-amber-500" />
               In-Progress Trips
             </h3>
             <span
@@ -349,19 +374,20 @@ export const TMSDashboardPage: React.FC = () => {
         <article className="finance-dashboard-card">
           <div className="finance-dashboard-card-head">
             <h3>
-              <Layers size={16} className="finance-card-icon text-[#00378C]" />
+              <Layers size={15} className="finance-card-icon text-[#00378C]" />
               Operational Hub
             </h3>
+            <span>Quick Navigation</span>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "0 14px 14px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "10px 14px 14px" }}>
             <div
               onClick={() => navigate("/workspace/tms/tms/operations/trip-tickets")}
               style={{
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                padding: "10px 12px",
+                padding: "8px 12px",
                 borderRadius: 8,
                 border: "1px solid #e2e8f0",
                 cursor: "pointer",
@@ -372,9 +398,9 @@ export const TMSDashboardPage: React.FC = () => {
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <div
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 8,
+                    width: 30,
+                    height: 30,
+                    borderRadius: 6,
                     background: "#eff6ff",
                     color: "#00378C",
                     display: "flex",
@@ -382,14 +408,14 @@ export const TMSDashboardPage: React.FC = () => {
                     justifyContent: "center",
                   }}
                 >
-                  <Route size={16} />
+                  <Route size={15} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>Trip Tickets</div>
-                  <div style={{ fontSize: 11, color: "#64748b" }}>Dispatch and monitor trip sheets</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "#1e293b" }}>Trip Tickets</div>
+                  <div style={{ fontSize: 10, color: "#64748b" }}>Dispatch and monitor trip sheets</div>
                 </div>
               </div>
-              <ArrowRight size={14} color="#94a3b8" />
+              <ArrowRight size={13} color="#94a3b8" />
             </div>
 
             <div
@@ -398,7 +424,7 @@ export const TMSDashboardPage: React.FC = () => {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                padding: "10px 12px",
+                padding: "8px 12px",
                 borderRadius: 8,
                 border: "1px solid #e2e8f0",
                 cursor: "pointer",
@@ -409,9 +435,9 @@ export const TMSDashboardPage: React.FC = () => {
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <div
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 8,
+                    width: 30,
+                    height: 30,
+                    borderRadius: 6,
                     background: "#f5f3ff",
                     color: "#7c3aed",
                     display: "flex",
@@ -419,14 +445,14 @@ export const TMSDashboardPage: React.FC = () => {
                     justifyContent: "center",
                   }}
                 >
-                  <PlusCircle size={16} />
+                  <PlusCircle size={15} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>Transport Requests</div>
-                  <div style={{ fontSize: 11, color: "#64748b" }}>Customer booking and scheduling</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "#1e293b" }}>Transport Requests</div>
+                  <div style={{ fontSize: 10, color: "#64748b" }}>Customer booking and scheduling</div>
                 </div>
               </div>
-              <ArrowRight size={14} color="#94a3b8" />
+              <ArrowRight size={13} color="#94a3b8" />
             </div>
 
             <div
@@ -435,7 +461,7 @@ export const TMSDashboardPage: React.FC = () => {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                padding: "10px 12px",
+                padding: "8px 12px",
                 borderRadius: 8,
                 border: "1px solid #e2e8f0",
                 cursor: "pointer",
@@ -446,9 +472,9 @@ export const TMSDashboardPage: React.FC = () => {
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <div
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 8,
+                    width: 30,
+                    height: 30,
+                    borderRadius: 6,
                     background: "#ecfdf5",
                     color: "#059669",
                     display: "flex",
@@ -456,14 +482,14 @@ export const TMSDashboardPage: React.FC = () => {
                     justifyContent: "center",
                   }}
                 >
-                  <Fuel size={16} />
+                  <Fuel size={15} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>Fuel Filling</div>
-                  <div style={{ fontSize: 11, color: "#64748b" }}>Track fuel cards, gallons and bills</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "#1e293b" }}>Fuel Filling</div>
+                  <div style={{ fontSize: 10, color: "#64748b" }}>Track fuel cards, gallons and bills</div>
                 </div>
               </div>
-              <ArrowRight size={14} color="#94a3b8" />
+              <ArrowRight size={13} color="#94a3b8" />
             </div>
 
             <div
@@ -472,7 +498,7 @@ export const TMSDashboardPage: React.FC = () => {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                padding: "10px 12px",
+                padding: "8px 12px",
                 borderRadius: 8,
                 border: "1px solid #e2e8f0",
                 cursor: "pointer",
@@ -483,9 +509,9 @@ export const TMSDashboardPage: React.FC = () => {
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <div
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 8,
+                    width: 30,
+                    height: 30,
+                    borderRadius: 6,
                     background: "#fffbeb",
                     color: "#d97706",
                     display: "flex",
@@ -493,14 +519,14 @@ export const TMSDashboardPage: React.FC = () => {
                     justifyContent: "center",
                   }}
                 >
-                  <Wrench size={16} />
+                  <Wrench size={15} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>Workshop & Service</div>
-                  <div style={{ fontSize: 11, color: "#64748b" }}>Vehicle maintenance and parts</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "#1e293b" }}>Workshop &amp; Service</div>
+                  <div style={{ fontSize: 10, color: "#64748b" }}>Vehicle maintenance and parts</div>
                 </div>
               </div>
-              <ArrowRight size={14} color="#94a3b8" />
+              <ArrowRight size={13} color="#94a3b8" />
             </div>
 
             <div
@@ -509,7 +535,7 @@ export const TMSDashboardPage: React.FC = () => {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                padding: "10px 12px",
+                padding: "8px 12px",
                 borderRadius: 8,
                 border: "1px solid #e2e8f0",
                 cursor: "pointer",
@@ -520,9 +546,9 @@ export const TMSDashboardPage: React.FC = () => {
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <div
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 8,
+                    width: 30,
+                    height: 30,
+                    borderRadius: 6,
                     background: "#fef2f2",
                     color: "#dc2626",
                     display: "flex",
@@ -530,14 +556,14 @@ export const TMSDashboardPage: React.FC = () => {
                     justifyContent: "center",
                   }}
                 >
-                  <AlertTriangle size={16} />
+                  <AlertTriangle size={15} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>Fines & Accidents</div>
-                  <div style={{ fontSize: 11, color: "#64748b" }}>Traffic penalties and claims</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "#1e293b" }}>Fines &amp; Accidents</div>
+                  <div style={{ fontSize: 10, color: "#64748b" }}>Traffic penalties and claims</div>
                 </div>
               </div>
-              <ArrowRight size={14} color="#94a3b8" />
+              <ArrowRight size={13} color="#94a3b8" />
             </div>
           </div>
         </article>
