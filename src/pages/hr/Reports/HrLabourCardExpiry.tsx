@@ -457,10 +457,11 @@ export const HrLabourCardExpiryReport = forwardRef<
     resetMessages();
     setEmployeeId(value);
 
-    const code = val(row, "employee_id", "EMPLOYEE_ID", "employee_code", "EMPLOYEE_CODE");
-    const name = val(row, "employee_name", "EMPLOYEE_NAME", "rpt_name", "RPT_NAME");
-    setEmployeeDisplay(row ? `${code} ${name}`.trim() : "");
+   const code = val(row, "EMPLOYEE_CODE", "employee_code", "EMPLOYEE_ID", "employee_id");
+const name = val(row, "employee_name", "EMPLOYEE_NAME", "rpt_name", "RPT_NAME");
 
+setEmployeeId(row ? code || value : "");
+setEmployeeDisplay(row ? `${code} ${name}`.trim() : "");
     if (row) {
       const empDiv = val(row, "div_code", "DIV_CODE");
       if (empDiv) {
@@ -513,7 +514,17 @@ export const HrLabourCardExpiryReport = forwardRef<
       const res = await api.get(`${LABOUR_CARD_REPORT_URL}?${qs}`, {
         responseType: "text",
       });
-      setReportHtml(res.data);
+      const raw = res.data;
+
+if (typeof raw !== "string" || raw.trim().startsWith("{")) {
+  const json = typeof raw === "string" ? JSON.parse(raw) : raw;
+  const message = json?.message ?? "No data found.";
+  setReportPreviewError(message);
+  setError(message);
+  return;
+}
+
+setReportHtml(raw);
     } catch (e: any) {
       const message =
         e?.response?.data?.message ?? "Failed to load report. Please try again.";
@@ -852,7 +863,7 @@ export const HrLabourCardExpiryReport = forwardRef<
                   { field: "EMPLOYEE_CODE", header: "Code" },
                   { field: "RPT_NAME", header: "Name" },
                 ]}
-                valueField="EMPLOYEE_ID"
+                valueField="EMPLOYEE_CODE"
                 displayFields={["EMPLOYEE_CODE", "RPT_NAME"]}
                 loadOptions={loadEmployees}
                 onChange={handleEmployeeChange}

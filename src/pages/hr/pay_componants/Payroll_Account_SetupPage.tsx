@@ -333,7 +333,7 @@ const PayrollAccountSetupPage = () => {
             </Select>
           </Field>
 
-          <Field label="Department">
+          <Field label="Department" required>
             <Select disabled={!division} value={department} onChange={(e) => handleDepartment(e.target.value)}>
               <option value="">-- Select --</option>
               {departments.map((o) => (
@@ -344,7 +344,7 @@ const PayrollAccountSetupPage = () => {
             </Select>
           </Field>
 
-          <Field label="Section">
+          <Field label="Section" required>
             <Select disabled={!department} value={section} onChange={(e) => setSection(e.target.value)}>
               <option value="">-- Select --</option>
               {sections.map((o) => (
