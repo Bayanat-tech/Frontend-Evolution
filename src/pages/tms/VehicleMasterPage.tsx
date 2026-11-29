@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from "react";
-import { Truck, Plus, Search, Edit2, Trash2, X, Gauge, Box } from "lucide-react";
-import { tmsApi, TMSVehicle } from "../../api/tms";
+import { Truck, Plus, Search, Edit2, Trash2, X, Gauge, Box, RefreshCw } from "lucide-react";
+import { tmsApi, TMSVehicle, TMSTransporter } from "../../api/tms";
+import { AutoDismissAlert } from "../../components/ui/AutoDismissAlert";
 
 export const VehicleMasterPage: React.FC = () => {
   const [vehicles, setVehicles] = useState<TMSVehicle[]>([]);
   const [types, setTypes] = useState<any[]>([]);
+  const [transporters, setTransporters] = useState<TMSTransporter[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<TMSVehicle | null>(null);
+  const [notice, setNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const [formData, setFormData] = useState<any>({
     vehicle_no: "",
@@ -23,13 +26,15 @@ export const VehicleMasterPage: React.FC = () => {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [vRes, tRes] = await Promise.all([
+      const [vRes, tRes, trnspRes] = await Promise.allSettled([
         tmsApi.getVehicles(),
-        tmsApi.getVehicleTypes()
+        tmsApi.getVehicleTypes(),
+        tmsApi.getTransporters()
       ]);
-      if (vRes.success) setVehicles(vRes.data || []);
-      if (tRes.success) setTypes(tRes.data || []);
-    } catch (e) {
+      if (vRes.status === "fulfilled" && vRes.value.success) setVehicles(vRes.value.data || []);
+      if (tRes.status === "fulfilled" && tRes.value.success) setTypes(tRes.value.data || []);
+      if (trnspRes.status === "fulfilled" && trnspRes.value.success) setTransporters(trnspRes.value.data || []);
+    } catch (e: any) {
       console.error(e);
     } finally {
       setLoading(false);
