@@ -738,56 +738,73 @@ export function EmployeeAccrualBalanceReportPage() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   7. Employee Pay Unit List
+   7. Employee Pay Unit List  (report type dropdown)
    ═══════════════════════════════════════════════════════════════════════════ */
 
-const PAYUNIT_FIELDS: ReportFieldConfig[] = [
-  { key: "div_code", label: "Division", type: "multiselect", colSpan: 3 },
-  { key: "dept_code", label: "Department", type: "multiselect", colSpan: 3 },
-  { key: "section_code", label: "Section", type: "multiselect", colSpan: 3 },
-  { key: "grade_code", label: "Grade", type: "multiselect", colSpan: 3 },
-  { key: "desg_code", label: "Designation", type: "multiselect", colSpan: 3 },
-  { key: "employee_code", label: "Employee Code", type: "multiselect", colSpan: 3 },
-  {
-    key: "join_from",
-    label: "Join Date Range",
-    type: "daterange",
-    toKey: "join_to",
-    colSpan: 6,
-  },
-  {
-    key: "emp_status",
-    label: "Employee Status",
-    type: "select",
-    colSpan: 3,
-    options: [
-      { value: "A", label: "Active Employees" },
-      { value: "All", label: "All Employees" },
-    ],
-  },
-  {
-    key: "group_by",
-    label: "Group Criteria",
-    type: "select",
-    colSpan: 3,
-    options: [
-      { value: "DESG", label: "Designation" },
-      { value: "GRADE_DESG", label: "Grade + Designation" },
-      { value: "DIV", label: "Division" },
-      { value: "DEPT", label: "Department" },
-      { value: "EMP", label: "Employee" },
-      { value: "SECT", label: "Section" },
-    ],
-  },
-];
+  const PAYUNIT_FIELDS: ReportFieldConfig[] = [
+    { key: "div_code", label: "Division", type: "multiselect", colSpan: 3 },
+    { key: "dept_code", label: "Department", type: "multiselect", colSpan: 3 },
+    { key: "section_code", label: "Section", type: "multiselect", colSpan: 3 },
+    { key: "grade_code", label: "Grade", type: "multiselect", colSpan: 3 },
+    { key: "desg_code", label: "Designation", type: "multiselect", colSpan: 3 },
+    { key: "employee_code", label: "Employee Code", type: "multiselect", colSpan: 3 },
+    { key: "category_code", label: "Category", type: "multiselect", colSpan: 3 },
+    { key: "pay_comp_id", label: "Pay Component (Detail / Employee list)", type: "text", colSpan: 3 },
+    {
+      key: "join_from",
+      label: "Join Date Range",
+      type: "daterange",
+      toKey: "join_to",
+      colSpan: 6,
+    },
+    {
+      key: "emp_status",
+      label: "Employee Status",
+      type: "select",
+      colSpan: 3,
+      options: [
+        { value: "A", label: "Active Employees" },
+        { value: "All", label: "All Employees" },
+      ],
+    },
+    {
+      key: "pay_unit_type",
+      label: "Report Type",
+      type: "select",
+      colSpan: 3,
+      options: [
+        { value: "LIST", label: "Master Pay Unit List" },
+        { value: "DETAIL", label: "Master Pay Unit Detail" },
+        { value: "GROSS", label: "Master Pay Unit Gross" },
+        { value: "GROSS_TENURE", label: "Master Pay Unit Gross With Tenure" },
+        { value: "BASIC_DOB", label: "Employee Master Basic With DOB" },
+        { value: "EMP_DET", label: "Employee Pay Unit List" },
+      ],
+    },
+    {
+      key: "group_by",
+      label: "Group Criteria",
+      type: "select",
+      colSpan: 3,
+      options: [
+        { value: "DESG", label: "Designation" },
+        { value: "GRADE_DESG", label: "Grade + Designation" },
+        { value: "DIV", label: "Division" },
+        { value: "DEPT", label: "Department" },
+        { value: "EMP", label: "Employee" },
+        { value: "SECT", label: "Section" },
+      ],
+    },
+  ];
 
-export function EmployeePayUnitReportPage() {
-  const r = useHrReport("payunit", "Employee Pay Units List", PAYUNIT_FIELDS, {
-    emp_status: "A",
-    group_by: "DESG",
-  });
-  return <HrReportShell r={r} />;
-}
+  export function EmployeePayUnitReportPage() {
+    const r = useHrReport("payunit", "Employee Pay Units List", PAYUNIT_FIELDS, {
+      emp_status: "A",
+      group_by: "DESG",
+      pay_unit_type: "LIST", // default = the existing report
+    });
+    return <HrReportShell r={r} />;
+  }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    8. Passport Expiry Listing
