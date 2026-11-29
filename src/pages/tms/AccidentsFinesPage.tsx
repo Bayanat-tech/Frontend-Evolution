@@ -593,7 +593,9 @@ export const AccidentsFinesPage: React.FC = () => {
             </Button>
           </>
         }
-      />
+      >
+        <span />
+      </Dialog>
     </section>
   );
 };
