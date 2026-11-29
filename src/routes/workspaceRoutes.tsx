@@ -1705,11 +1705,14 @@ import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
     },
 
     // ----------------------------- HR Pay Componants Routes --------------------------------
-    {
-      name: "HR Pay Units",
-      match: (context) => isHrRoute(context) && isHrPayUnitsRoute(context),
-      element: () => <PayUnitsPage />,
-    },
+   {
+  name: "HR Pay Units",
+  match: (context) =>
+    !context.pathname.toLowerCase().includes("/hcm/hr/masters/gm/") &&
+    isHrRoute(context) &&
+    isHrPayUnitsRoute(context),
+  element: () => <PayUnitsPage />,
+},
 
     {
       name: "HR Pay Units Dependant",
@@ -1889,11 +1892,14 @@ import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
     //   )
     // },
 
-                {
-      name: "HR Category Master",
-      match: (context) => isHrRoute(context) && isHrCategoryMasterRoute(context),
-      element: () => <HrMasterPage config={hrMasterConfigs.categorymaster} />,
-    },
+       {
+  name: "HR Category Master",
+  match: (context) =>
+    !context.pathname.toLowerCase().includes("/hcm/hr/masters/gm/") &&
+    isHrRoute(context) &&
+    isHrCategoryMasterRoute(context),
+  element: () => <HrMasterPage config={hrMasterConfigs.categorymaster} />,
+},
 
     {
       name: "HR Master",
@@ -3579,6 +3585,9 @@ function isPurchaseGrnRegisterRoute(pathname: string) {
   function getHrMasterConfig(context: WorkspaceRouteContext) {
     const matchText = getHrMatchText(context);
     if (!isHrRoute(context)) return null;
+  const path = context.pathname.toLowerCase();
+// Listing ke pages band, sirf Leave Type chalu
+if (path.includes("/hcm/hr/masters/gm/") && !path.includes("/masters/gm/leavetype")) return null;
     const compact = matchText.replace(/[^a-z0-9]/g, "");
     const matches = Object.values(hrMasterConfigs)
       .flatMap((config) => (config.routeKeys || [config.master]).map((key) => ({ config, key: key.toLowerCase() })))
