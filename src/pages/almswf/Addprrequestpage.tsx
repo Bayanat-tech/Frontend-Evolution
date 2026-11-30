@@ -2112,7 +2112,8 @@ const AddPRRequestPage = ({
                                         }
                                       }}
                                       // ← Product is locked for every approver (level ≥ 2) — only level 1 can change it.
-                                      disabled={disabled || userLevelLoading || userApprovalLevel >= 2}
+                                     // disabled={disabled || userLevelLoading || userApprovalLevel >= 2}
+                                     disabled={disabled || userLevelLoading}
                                     />
                                   </div>
                                   <span className="pointer-events-none absolute left-1/2 top-full z-50 -mt-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[10px] font-medium text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100">Unit Per Primary: {item.UPPP || 0}</span>
@@ -2160,7 +2161,7 @@ const AddPRRequestPage = ({
                                 )}
 
                                 <td className="px-1 py-1">
-                                  <Input type="number" step="0.0001" value={item.ITEM_RATE || ""} onChange={(e) => updateItemField(itemId, "ITEM_RATE", Number(e.target.value) || 0)} disabled={disabled || userLevelLoading || userApprovalLevel >= 2} className={`h-7 w-full text-right text-[10px] px-1 [appearance:textfield] ${INPUT_BG}`} placeholder="0" />
+                                  <Input type="number" step="0.0001" value={item.ITEM_RATE || ""} onChange={(e) => updateItemField(itemId, "ITEM_RATE", Number(e.target.value) || 0)} disabled={disabled || userLevelLoading} className={`h-7 w-full text-right text-[10px] px-1 [appearance:textfield] ${INPUT_BG}`} placeholder="0" />
                                 </td>
 
                                 <td className={AMOUNT_CELL}>{fmt3(grossAmount)}</td>

@@ -273,6 +273,7 @@ import SalesOrderListing from "../pages/purchase_sales/Reports/SalesOrderListing
 import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
 import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
+import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
   type WorkspaceRouteContext = {
     pathname: string;
     activeApp?: MenuNode;
@@ -2025,9 +2026,9 @@ import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
     },
 
     {
-  name: "Purchase & Sales Dashboard",
+  name: "Purchase Request Dashboard",
   match: ({ pathname }) => isPnSRoute(pathname),
-  element: () => <PurchaseSalesDashboardWrapper />, 
+  element: () => <PRDashboardPanel />,
 },
 
     {
