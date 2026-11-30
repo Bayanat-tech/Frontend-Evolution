@@ -321,10 +321,10 @@ import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
   const isWmsDev = rawTenant.includes("WMSDEV");
 
   if (rawTenant.includes("WMSDEV")) {
-    return <Purchase_Request_page initialTab={0} />;
-  }
+  return <PRDashboardPanel />;
+}
 
-  return <PurchaseSalesDashboard />;
+return <PurchaseSalesDashboard />;
 };
 
   export const workspaceRoutes: WorkspaceRoute[] = [
@@ -2072,7 +2072,7 @@ import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
     {
   name: "Purchase Request Dashboard",
   match: ({ pathname }) => isPnSRoute(pathname),
-  element: () => <PRDashboardPanel />,
+  element: () => <PurchaseSalesDashboardWrapper />,
 },
 
     {

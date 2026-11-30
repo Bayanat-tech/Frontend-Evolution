@@ -18,6 +18,12 @@ type TLeaveRow = {
   pay_comp_id: string;
   ac_code_db: string;
   ac_code_cr: string;
+  pay_comp_desc: string;
+  pay_comp_name: string;
+  ac_name_db:string;
+  ac_name_cr: string;
+  ac_code_namecr: string;
+  ac_code_namedb: string;
   [key: string]: unknown; 
 };
 
@@ -124,6 +130,12 @@ const PayrollAccountSetupPage = () => {
           pay_comp_id: s(r.pay_comp_id),
           ac_code_db: s(r.ac_code_db),
           ac_code_cr: s(r.ac_code_cr),
+          pay_comp_desc: s(r.pay_comp_desc),
+          pay_comp_name: s(r.pay_comp_name),
+          ac_name_db: s(r.ac_name_db),
+          ac_name_cr: s(r.ac_name_cr),
+          ac_code_namecr: s(r.ac_code_namecr),
+          ac_code_namedb: s(r.ac_code_namedb),
         }),
       ),
     enabled: ready,
@@ -134,7 +146,7 @@ const PayrollAccountSetupPage = () => {
   const filteredRows = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
-    return rows.filter((r) => [r.pay_comp_id, r.ac_code_db, r.ac_code_cr].some((v) => s(v).toLowerCase().includes(q)));
+    return rows.filter((r) => [r.pay_comp_id, r.ac_code_db, r.ac_code_cr, r.pay_comp_desc, r.pay_comp_name, r.ac_name_db, r.ac_name_cr, r.ac_code_namecr, r.ac_code_namedb].some((v) => s(v).toLowerCase().includes(q)));
   }, [rows, query]);
 
   // ── Filter handlers (each level clears everything below it) ──
@@ -193,9 +205,9 @@ const PayrollAccountSetupPage = () => {
   const columns = useMemo<ColumnDef<TLeaveRow>[]>(
     () => [
       { id: "srno", header: "#", size: 50, enableSorting: false, cell: ({ row }) => row.index + 1 },
-      { accessorKey: "pay_comp_id", header: "Pay Component ID", size: 200, enableSorting: false },
-      { accessorKey: "ac_code_db", header: "DB Account Code", size: 200, enableSorting: false },
-      { accessorKey: "ac_code_cr", header: "CR Account Code", size: 200, enableSorting: false },
+      { accessorKey: "pay_comp_name", header: "Pay Component", size: 200, enableSorting: false },
+      { accessorKey: "ac_code_namedb", header: "DB Account Code", size: 200, enableSorting: false },
+      { accessorKey: "ac_code_namecr", header: "CR Account Code", size: 200, enableSorting: false },
       {
         id: "actions",
         header: "Actions",
