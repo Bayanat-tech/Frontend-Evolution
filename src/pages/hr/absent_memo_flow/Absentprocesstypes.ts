@@ -59,6 +59,9 @@ export interface AbsentHeaderData {
   next_action_by: string;
   doc_status: string;
   is_reversed?: boolean;
+  employee_name?: string;
+  last_action?: string;
+  absent_date?: string;
 }
 
 export type AbsentProcessEditorState =

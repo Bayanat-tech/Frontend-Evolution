@@ -1,6 +1,8 @@
-import { Plus, Trash2 } from "lucide-react";
+import { List, Plus, Search, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
+import { Select } from "../../../components/ui/Select";
 import { Badge } from "../../../components/ui/Badge";
 import { AbsentDetailRow } from "./Absentprocesstypes";
 import { calcTotalAmount, calcTotalDeductDays, formatCurrency } from "./Absentprocessutils";
@@ -11,7 +13,33 @@ interface AbsentProcessLinesTableProps {
   readOnly?: boolean;
 }
 
+// Editable inputs: white. Disabled inputs: grayed.
+const INPUT_BG = "!bg-white disabled:!bg-slate-100 disabled:!text-slate-500";
+
+const thClass = "px-2 py-2 text-center";
+const thStyle = (width?: number): React.CSSProperties => ({
+  position: "sticky",
+  top: 0,
+  zIndex: 1,
+  backgroundColor: "var(--primary, #1d4ed8)",
+  width,
+  minWidth: width,
+});
+
+const toDateInput = (value: unknown) => {
+  if (!value) return "";
+  const d = new Date(value as string);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().split("T")[0];
+};
+
+const ACTIVE_BADGE =
+  "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300";
+const CANCELLED_BADGE =
+  "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300";
+
 export function AbsentProcessLinesTable({ rows, onRowsChange, readOnly = false }: AbsentProcessLinesTableProps) {
+  const [lineSearch, setLineSearch] = useState("");
+
   const updateRow = (index: number, patch: Partial<AbsentDetailRow>) => {
     onRowsChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
   };
@@ -27,196 +55,218 @@ export function AbsentProcessLinesTable({ rows, onRowsChange, readOnly = false }
   const totalAmount = calcTotalAmount(rows);
   const totalDeductDays = calcTotalDeductDays(rows);
 
+  // keep the original index so edits / deletes hit the right row while filtered
+  const filteredRows = useMemo(() => {
+    const q = lineSearch.trim().toLowerCase();
+    const indexed = rows.map((row, index) => ({ row, index }));
+    if (!q) return indexed;
+    return indexed.filter(
+      ({ row }) =>
+        String(row.employee_code ?? "").toLowerCase().includes(q) ||
+        String(row.ref_leave_doc_no ?? "").toLowerCase().includes(q) ||
+        String(row.pay_unit ?? "").toLowerCase().includes(q),
+    );
+  }, [rows, lineSearch]);
+
+  const colSpan = readOnly ? 9 : 10;
+
   return (
-    <div className="rounded-lg border bg-card shadow-sm">
-      <div className="flex items-center justify-between border-b px-5 py-3">
-        <h3 className="text-sm font-semibold">Absence Details</h3>
-        {!readOnly && (
-          <Button type="button" size="sm" variant="outline" onClick={addRow}>
-            <Plus size={14} className="mr-1" /> Add Line
-          </Button>
-        )}
+    <div
+      className="commercial-lines-card rounded-md border bg-card min-w-0"
+      style={{ height: "auto", minHeight: 0, maxHeight: "none", overflow: "visible", display: "block" }}
+    >
+      <div className="finance-line-actions">
+        <div className="finance-line-actions-left">
+          <span className="finance-line-actions-icon"><List size={14} /></span>
+          <span className="finance-line-actions-title">Absence Details</span>
+          <span className="finance-line-actions-badge">
+            {lineSearch.trim()
+              ? `${filteredRows.length} of ${rows.length} lines`
+              : `${rows.length} ${rows.length === 1 ? "line" : "lines"}`}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="relative flex h-8 w-64 items-center rounded-full border border-slate-300 bg-white pl-8 pr-3 transition-all duration-300 ease-out focus-within:w-96 focus-within:border-[#00378C] focus-within:ring-2 focus-within:ring-[#00378C]/20">
+            <Search size={13} className="absolute left-3 text-slate-400" />
+            <input
+              className="h-full w-full border-0 bg-transparent text-xs outline-none placeholder:text-slate-400"
+              type="text"
+              value={lineSearch}
+              onChange={(e) => setLineSearch(e.target.value)}
+              placeholder="Search lines..."
+            />
+          </div>
+          {!readOnly && (
+            <Button size="sm" type="button" variant="outline" onClick={addRow} className="commercial-add-line-btn">
+              <Plus size={14} /> Add Line
+            </Button>
+          )}
+        </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[960px] text-sm">
-          <thead>
-            <tr className="border-b bg-muted/50 text-left text-xs font-medium text-muted-foreground">
-              <th className="w-10 px-3 py-2">#</th>
-              <th className="px-3 py-2">Employee Code</th>
-              <th className="px-3 py-2 text-right">Pay unit</th>
-              <th className="px-3 py-2 text-right">Effective Date</th>
-              <th className="px-3 py-2 text-center">Absent From</th>
-              <th className="px-3 py-2 text-center">Absent To</th>
-              <th className="px-3 py-2 text-right">Deduct Days</th>
-              <th className="px-3 py-2 text-right">Amount</th>
-              <th className="px-3 py-2">Ref Leave Doc No</th>
-              {!readOnly && <th className="w-10 px-3 py-2" />}
+      <div className="commercial-lines-scroll max-h-[43vh] overflow-auto min-w-0">
+        <table className="finance-lines-table w-full min-w-full text-xs border-collapse [&_td]:border [&_td]:border-slate-200 [&_th]:border [&_th]:border-slate-300">
+          <thead className="sticky top-0 bg-[#00378C] text-xs font-semibold text-white shadow-sm z-10">
+            <tr>
+              <th className={thClass} style={thStyle(50)}>Sr No</th>
+              <th className={thClass} style={thStyle(160)}>Employee Code</th>
+              <th className={thClass} style={thStyle(140)}>Pay Unit</th>
+              <th className={thClass} style={thStyle(150)}>Effective Date</th>
+              <th className={thClass} style={thStyle(120)}>Deduct From Leave</th>
+              <th className={thClass} style={thStyle(100)}>Deduct Days</th>
+              <th className={thClass} style={thStyle(120)}>Amount</th>
+              <th className={thClass} style={thStyle(150)}>Ref Leave Doc No</th>
+              <th className={thClass} style={thStyle(100)}>Status</th>
+              {!readOnly && <th className={thClass} style={thStyle(60)}>Action</th>}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => (
-              <tr key={row.serial_no} className={`border-b last:border-0 hover:bg-muted/30 ${row.cancel_status ? "opacity-50" : ""}`}>
-                <td className="px-3 py-2 text-muted-foreground">{row.serial_no}</td>
-                <td className="px-3 py-2">
-                  <Input
-                    value={row.employee_code}
-                    disabled={readOnly}
-                    onChange={(e) => updateRow(index, { employee_code: e.target.value })}
-                    className="h-8 min-w-[140px]"
-                  />
+            {rows.length === 0 ? (
+              <tr>
+                <td className="px-3 py-8 text-center text-muted-foreground" colSpan={colSpan}>
+                  No absence lines yet — click "Add Line" to get started
                 </td>
-                <td className="px-3 py-2">
-                  <Input
-                    value={row.pay_unit ?? ""}
-                    disabled={readOnly}
-                    onChange={(e) => updateRow(index, { pay_unit: e.target.value })}
-                    className="h-8 min-w-[140px]"
-                  />
+              </tr>
+            ) : filteredRows.length === 0 ? (
+              <tr>
+                <td className="px-3 py-8 text-center text-muted-foreground" colSpan={colSpan}>
+                  No lines match "<strong>{lineSearch}</strong>"
                 </td>
-
-                <td className="px-3 py-2">
-                  <Input
-                    type="date"
-                    value={
-                      row.recover_from_dt
-                        ? new Date(row.recover_from_dt).toISOString().split("T")[0]
-                        : ""
-                    }
-                    disabled={readOnly}
-                    onChange={(e) =>
-                      updateRow(index, {
-                        recover_from_dt: e.target.value
-                          ? new Date(e.target.value)
-                          : undefined,
-                      })
-                    }
-                    className="h-8"
-                  />
-                </td>
-                <td className="px-3 py-2">
-                  <Input
-                    type="date"
-                    value={
-                      row.recover_from_dt
-                        ? new Date(row.recover_from_dt).toISOString().split("T")[0]
-                        : ""
-                    }
-                    disabled={readOnly}
-                    onChange={(e) =>
-                      updateRow(index, {
-                        recover_from_dt: e.target.value
-                          ? new Date(e.target.value)
-                          : undefined,
-                      })
-                    }
-                    className="h-8"
-                  />
-                </td>
-                <td className="px-3 py-2">
-                  <Input
-                    type="date"
-                    value={
-                      row.recover_from_dt
-                        ? new Date(row.recover_from_dt).toISOString().split("T")[0]
-                        : ""
-                    }
-                    disabled={readOnly}
-                    onChange={(e) =>
-                      updateRow(index, {
-                        recover_from_dt: e.target.value
-                          ? new Date(e.target.value)
-                          : undefined,
-                      })
-                    }
-                    className="h-8"
-                  />
-                </td>
-                <td className="px-3 py-2 text-center">
-                  {readOnly ? (
-                    row.deduct_from_leave
-                  ) : (
-                    <select
-                      value={row.deduct_from_leave}
-                      onChange={(e) => updateRow(index, { deduct_from_leave: e.target.value })}
-                      className="h-8 rounded-md border border-input bg-background px-2 text-sm"
-                    >
-                      <option value="N">N</option>
-                      <option value="Y">Y</option>
-                    </select>
-                  )}
-                </td>
-                <td className="px-3 py-2">
-                  <Input
-                    type="number"
-                    value={row.deduct_noof_leavedays}
-                    disabled={readOnly}
-                    onChange={(e) => updateRow(index, { deduct_noof_leavedays: parseFloat(e.target.value) || 0 })}
-                    className="h-8 text-right"
-                  />
-                </td>
-                <td className="px-3 py-2">
-                  <Input
-                    type="number"
-                    value={row.amount}
-                    disabled={readOnly}
-                    onChange={(e) => updateRow(index, { amount: parseFloat(e.target.value) || 0 })}
-                    className="h-8 text-right"
-                  />
-                </td>
-                <td className="px-3 py-2">
-                  <Input
-                    value={row.ref_leave_doc_no ?? ""}
-                    disabled={readOnly}
-                    onChange={(e) => updateRow(index, { ref_leave_doc_no: e.target.value })}
-                    className="h-8"
-                  />
-                </td>
-                <td className="px-3 py-2 text-center">
-                  {readOnly ? (
-                    <Badge variant={row.cancel_status ? "outline" : "default"} className={row.cancel_status ? "border-destructive text-destructive" : ""}>
-                      {row.cancel_status ? "Cancelled" : "Active"}
-                    </Badge>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => updateRow(index, { cancel_status: row.cancel_status ? null : "C" })}
-                      className="inline-flex"
-                    >
-                      <Badge variant={row.cancel_status ? "outline" : "default"} className={row.cancel_status ? "cursor-pointer border-destructive text-destructive" : "cursor-pointer"}>
+              </tr>
+            ) : (
+              filteredRows.map(({ row, index }) => (
+                <tr
+                  key={row.serial_no}
+                  className={`border-t odd:bg-muted/20 ${row.cancel_status ? "opacity-50" : ""}`}
+                >
+                  <td className="px-2 py-1 text-xs tabular-nums text-center">{row.serial_no}</td>
+                  <td className="px-2 py-1">
+                    <Input
+                      className={`h-7 text-xs ${INPUT_BG}`}
+                      value={row.employee_code}
+                      disabled={readOnly}
+                      onChange={(e) => updateRow(index, { employee_code: e.target.value })}
+                    />
+                  </td>
+                  <td className="px-2 py-1">
+                    <Input
+                      className={`h-7 text-xs ${INPUT_BG}`}
+                      value={row.pay_unit ?? ""}
+                      disabled={readOnly}
+                      onChange={(e) => updateRow(index, { pay_unit: e.target.value })}
+                    />
+                  </td>
+                  <td className="px-2 py-1">
+                    <Input
+                      className={`h-7 text-xs ${INPUT_BG}`}
+                      type="date"
+                      value={toDateInput(row.recover_from_dt)}
+                      disabled={readOnly}
+                      onChange={(e) =>
+                        updateRow(index, { recover_from_dt: e.target.value ? new Date(e.target.value) : undefined })
+                      }
+                    />
+                  </td>
+                  <td className="px-2 py-1 text-center">
+                    {readOnly ? (
+                      row.deduct_from_leave
+                    ) : (
+                      <Select
+                        className="h-7 text-xs"
+                        value={row.deduct_from_leave}
+                        onChange={(e) => updateRow(index, { deduct_from_leave: e.target.value })}
+                      >
+                        <option value="N">N</option>
+                        <option value="Y">Y</option>
+                      </Select>
+                    )}
+                  </td>
+                  <td className="px-2 py-1">
+                    <Input
+                      className={`finance-money-input h-7 text-xs ${INPUT_BG}`}
+                      type="number"
+                      style={{ textAlign: "right" }}
+                      value={row.deduct_noof_leavedays}
+                      disabled={readOnly}
+                      onChange={(e) => updateRow(index, { deduct_noof_leavedays: parseFloat(e.target.value) || 0 })}
+                    />
+                  </td>
+                  <td className="px-2 py-1">
+                    <Input
+                      className={`finance-money-input h-7 text-xs ${INPUT_BG}`}
+                      type="number"
+                      style={{ textAlign: "right" }}
+                      value={row.amount}
+                      disabled={readOnly}
+                      onChange={(e) => updateRow(index, { amount: parseFloat(e.target.value) || 0 })}
+                    />
+                  </td>
+                  <td className="px-2 py-1">
+                    <Input
+                      className={`h-7 text-xs ${INPUT_BG}`}
+                      value={row.ref_leave_doc_no ?? ""}
+                      disabled={readOnly}
+                      onChange={(e) => updateRow(index, { ref_leave_doc_no: e.target.value })}
+                    />
+                  </td>
+                  <td className="px-2 py-1 text-center">
+                    {readOnly ? (
+                      <Badge variant="outline" className={row.cancel_status ? CANCELLED_BADGE : ACTIVE_BADGE}>
                         {row.cancel_status ? "Cancelled" : "Active"}
                       </Badge>
-                    </button>
-                  )}
-                </td>
-                {!readOnly && (
-                  <td className="px-3 py-2 text-center">
-                    <Button size="icon" variant="ghost" onClick={() => removeRow(index)} title="Remove line">
-                      <Trash2 size={14} className="text-destructive" />
-                    </Button>
+                    ) : (
+                      <button
+                        type="button"
+                        title="Toggle cancel"
+                        className="inline-flex"
+                        onClick={() => updateRow(index, { cancel_status: row.cancel_status ? null : "C" })}
+                      >
+                        <Badge
+                          variant="outline"
+                          className={`cursor-pointer ${row.cancel_status ? CANCELLED_BADGE : ACTIVE_BADGE}`}
+                        >
+                          {row.cancel_status ? "Cancelled" : "Active"}
+                        </Badge>
+                      </button>
+                    )}
                   </td>
-                )}
-              </tr>
-            ))}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={readOnly ? 9 : 10} className="px-3 py-8 text-center text-sm text-muted-foreground">
-                  No absence lines added yet.
-                </td>
-              </tr>
+                  {!readOnly && (
+                    <td className="px-1 py-1 text-center">
+                      <button
+                        type="button"
+                        title="Delete row"
+                        className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition-colors cursor-pointer"
+                        onClick={() => removeRow(index)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))
             )}
           </tbody>
         </table>
       </div>
 
-      <div className="flex items-center justify-end gap-8 border-t bg-muted/30 px-5 py-3">
-        <div className="text-sm">
-          <span className="text-muted-foreground">Total Deduct Days: </span>
-          <span className="font-semibold tabular-nums">{totalDeductDays}</span>
+      <div
+        className="commercial-lines-footer flex flex-wrap items-center justify-end border-t border-[#cbd5e1] px-3 py-2 gap-3"
+        style={{
+          position: "sticky",
+          bottom: 0,
+          zIndex: 10,
+          backgroundColor: "#f8fafc",
+          boxShadow: "0 -2px 6px rgba(0,0,0,0.06)",
+          fontSize: 14,
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <span className="text-muted-foreground">Total Deduct Days</span>
+          <strong>{totalDeductDays}</strong>
         </div>
-        <div className="text-sm">
-          <span className="text-muted-foreground">Total Amount: </span>
-          <span className="font-semibold tabular-nums">{formatCurrency(totalAmount)}</span>
+        <div className="flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-1">
+          <span className="font-semibold text-[#00378C]">Total Amount</span>
+          <strong className="text-sm text-emerald-600">{formatCurrency(totalAmount)}</strong>
         </div>
       </div>
     </div>
