@@ -388,15 +388,27 @@ const PayUnitsPage = () => {
         tone="danger"
         onClose={() => setDeleteOpen(false)}
         footer={
-          <>
-            <Button variant="outline" onClick={() => setDeleteOpen(false)}>
-              Cancel
-            </Button>
-            <Button disabled={deleting} variant="destructive" onClick={confirmDelete}>
-              {deleting ? 'Deleting...' : 'Delete'}
-            </Button>
-          </>
-        }
+  <>
+    <Button
+      type="button"
+      variant="outline"
+      onClick={() => setDeleteOpen(false)}
+      disabled={deleting}
+      className="!border !border-slate-300 !bg-white !text-slate-700 hover:!bg-slate-100 hover:!text-slate-900"
+    >
+      Cancel
+    </Button>
+    <Button
+      type="button"
+      variant="destructive"
+      onClick={confirmDelete}
+      disabled={deleting}
+      className="!border !border-red-600 !bg-red-600 !text-white hover:!border-red-700 hover:!bg-red-700 hover:!text-white"
+    >
+      {deleting ? 'Deleting...' : 'Delete'}
+    </Button>
+  </>
+}
       >
         <p className="m-0 text-sm text-muted-foreground">Are you sure you want to delete this record?</p>
       </Dialog>

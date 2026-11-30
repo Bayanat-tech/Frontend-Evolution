@@ -223,7 +223,20 @@ import EmployeeWorkspacePage from "../pages/hr/Employee/EmployeeWorkspacePage";
   import PurchaseSalesDashboard from "../pages/purchase_sales/dashboard/Purchasesalesdashboard";
   import { ProductBrandPage } from "../pages/purchase_sales/Productbrandpage";
   import PostDateCheque from "../pages/finance/PostDateCheque";
-  import { AirTicketRequestReportPage, AttendanceRegisterReportPage, EmployeeAccrualBalanceReportPage, EmployeeAirfareReportPage, EmployeeJoinerReportPage, EmployeeLeaversReportPage, EmployeeListingReportPage, EmployeePayUnitReportPage, EmployeeRegisterReportPage, EmployeeTenureReportPage, PassportExpiryReportPage } from "../pages/hr/Reports/EmployeeReportsPage";
+  import {
+    AirTicketRequestReportPage,
+    AttendanceRegisterReportPage,
+    EmployeeAccrualBalanceReportPage,
+    EmployeeAdvanceDeductionReportPage,
+    EmployeeAirfareReportPage,
+    EmployeeJoinerReportPage,
+    EmployeeLeaversReportPage,
+    EmployeeListingReportPage,
+    EmployeePayUnitReportPage,
+    EmployeeRegisterReportPage,
+    EmployeeTenureReportPage,
+    PassportExpiryReportPage,
+  } from "../pages/hr/Reports/EmployeeReportsPage";
   import HrAbsenceReport from "../pages/hr/Reports/HrAbsenceReport";
   import HREmployeeLeaveEntitlement from "../pages/hr/HREmployeeLeaveEntitlement";
   import { SalesReturnPage } from "../pages/purchase_sales/sales/SalesReturnPage";
@@ -313,10 +326,10 @@ import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
   const isWmsDev = rawTenant.includes("WMSDEV");
 
   if (rawTenant.includes("WMSDEV")) {
-    return <Purchase_Request_page initialTab={0} />;
-  }
+  return <PRDashboardPanel />;
+}
 
-  return <PurchaseSalesDashboard />;
+return <PurchaseSalesDashboard />;
 };
 
   export const workspaceRoutes: WorkspaceRoute[] = [
@@ -481,6 +494,17 @@ import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
       name : 'Employee Listing',
       match : ({pathname}) => pathname.toLowerCase().includes("/hcm/hcm/reports/employee/employee_listing"),
       element : () => <EmployeeListingReportPage />
+    },
+    {
+      name: "Employee Advance/Deduction List",
+      match: ({ pathname }) => {
+        const normalized = pathname.toLowerCase();
+        return (
+          normalized.includes("/hcm/hcm/reports/employee/advance/deduction_list") ||
+          normalized.includes("/hcm/hcm/reports/employee/advance_deduction")
+        );
+      },
+      element: () => <EmployeeAdvanceDeductionReportPage />,
     },
     {
       name : 'Employee airfare report',
@@ -2034,7 +2058,7 @@ import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
     {
   name: "Purchase Request Dashboard",
   match: ({ pathname }) => isPnSRoute(pathname),
-  element: () => <PRDashboardPanel />,
+  element: () => <PurchaseSalesDashboardWrapper />,
 },
 
     {

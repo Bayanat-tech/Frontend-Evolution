@@ -5,6 +5,7 @@ import { useToast } from "../../components/ui/AlertToast";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { Field, SectionPanel } from "../../components/ui/Formblocks";
+import { ParamLookup } from "../../components/ui/HrLookups";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { useAuth } from "../../state/AuthContext";
@@ -37,9 +38,12 @@ export type TApplicantInfo = {
   sign_4?: string;
 };
 
-type DeptOption = {
-  dept_code: string;
-  dept_name: string;
+type ManReqOption = {
+  doc_no: string;
+  doc_ref_no: string;
+  pos_title: string;
+  dept: string;
+  dept_mgr: string;
 };
 
 export type FormMode = "add" | "edit" | "view";
@@ -110,35 +114,58 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
   const [form, setForm] = useState<TApplicantInfo>(() => buildInitial(mode, existingData));
   const [errors, setErrors] = useState<Partial<Record<keyof TApplicantInfo, string>>>({});
   const [saving, setSaving] = useState(false);
-  const [deptList, setDeptList] = useState<DeptOption[]>([]);
+  const [manReqList, setManReqList] = useState<ManReqOption[]>([]);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
 
-  // ── Load departments — parameter "HR_CAM_DEPARTMENT_DEPTCODE" ──────────
-  const loadDepts = useCallback(async () => {
+  // ── Load manpower requisitions — parameter "MSEHR_TRANSACTIONS_HR_MAN_REQ" ──
+  // Used only to autofill pos_appl_for / dept / intvr_name when a Doc Ref No is
+  // picked; the dropdown itself is rendered by ParamLookup.
+  const loadManReqs = useCallback(async () => {
     try {
       const res = await getDynamicLookup({
-        parameter: "HR_CAM_DEPARTMENT_DEPTCODE",
+        parameter: "MSEHR_TRANSACTIONS_HR_MAN_REQ",
         loginid: user?.loginid ?? "",
         code1: user?.company_code ?? "",
       });
-      const list = Array.isArray(res) ? (res as Record<string, unknown>[]) : [];
-      setDeptList(
-        list.map((d) => ({
-          dept_code: String(d.DEPT_CODE ?? d.dept_code ?? ""),
-          dept_name: String(d.DEPT_NAME ?? d.dept_name ?? ""),
+      // handle both `[...]` and `{ success, data: [...] }` response shapes
+      const rows = Array.isArray(res)
+        ? res
+        : Array.isArray((res as { data?: unknown })?.data)
+          ? (res as { data: unknown[] }).data
+          : [];
+      setManReqList(
+        (rows as Record<string, unknown>[]).map((r) => ({
+          doc_no: String(r.doc_no ?? r.DOC_NO ?? ""),
+          doc_ref_no: String(r.doc_ref_no ?? r.DOC_REF_NO ?? ""),
+          pos_title: String(r.pos_title ?? r.POS_TITLE ?? ""),
+          dept: String(r.dept ?? r.DEPT ?? ""),
+          dept_mgr: String(r.dept_mgr ?? r.DEPT_MGR ?? ""),
         })),
       );
     } catch {
-      // non-critical; dropdown will simply be empty
+      // non-critical; autofill simply won't happen
     }
   }, [user?.loginid, user?.company_code]);
 
   useEffect(() => {
-    void loadDepts();
-  }, [loadDepts]);
+    void loadManReqs();
+  }, [loadManReqs]);
 
   const set = (field: keyof TApplicantInfo, value: unknown) =>
     setForm((prev) => ({ ...prev, [field]: value }));
+
+  // Selecting a requisition fills pos_appl_for / dept / intvr_name (employee_id).
+  // Clearing the lookup clears them again.
+  const handleManReqChange = (docNo: string) => {
+    const req = manReqList.find((r) => r.doc_no === String(docNo));
+    setForm((prev) => ({
+      ...prev,
+      doc_ref_no: docNo,
+      pos_appl_for: req?.pos_title ?? "",
+      dept: req?.dept ?? "",
+      intvr_name: req?.dept_mgr ?? "",
+    }));
+  };
 
   // ── Validation ───────────────────────────────────────────────────────────
   const validate = (): string | null => {
@@ -227,6 +254,8 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value),
   });
 
+  const lockClass = readonly ? "pointer-events-none opacity-70" : "";
+
   // ── UI ───────────────────────────────────────────────────────────────────
   return (
     <div className="freight-workspace-ui freight-dense-form freight-ui-standard flex flex-col gap-2">
@@ -236,39 +265,53 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
             <Input {...text("doc_date", "date")} />
           </Field>
           <Field label="Doc Ref No">
-            <Input {...text("doc_ref_no")} />
+            {/* stores the requisition doc_no; the lookup displays its position title */}
+            <div className={lockClass}>
+              <ParamLookup
+                parameter="MSEHR_TRANSACTIONS_HR_MAN_REQ"
+                valueField="doc_no"
+                descField="pos_title"
+                descHeader="Doc Ref No"
+                value={form.doc_ref_no ?? ""}
+                onChange={(v) => handleManReqChange(String(v ?? ""))}
+              />
+            </div>
           </Field>
           <Field label="Candidate Name" required error={errors.cand_name}>
             <Input {...text("cand_name")} />
           </Field>
           <Field label="Department" required error={errors.dept}>
-            <Select
-              disabled={readonly}
-              value={
-                deptList.some((d) => d.dept_code === String(form.dept ?? ""))
-                  ? String(form.dept ?? "")
-                  : ""
-              }
-              onChange={(e) => set("dept", e.target.value)}
-            >
-              <option value="">-- Select Department --</option>
-              {deptList.map((d) => (
-                <option key={d.dept_code} value={d.dept_code}>
-                  {d.dept_code} - {d.dept_name}
-                </option>
-              ))}
-            </Select>
+            <div className={lockClass}>
+              <ParamLookup
+                parameter="HR_CAM_DEPARTMENT_DEPTCODE"
+                valueField="dept_code"
+                descField="dept_name"
+                descHeader="Department"
+                value={form.dept ?? ""}
+                onChange={(v) => set("dept", v)}
+              />
+            </div>
           </Field>
 
           <Field label="Position Applied For">
             <Input {...text("pos_appl_for")} />
           </Field>
           <Field label="Interviewer Name">
-            <Input {...text("intvr_name")} />
+            {/* stores employee_id; the lookup displays the employee name */}
+            <div className={lockClass}>
+              <ParamLookup
+                parameter="HR_DROPDOWN_MS_HR_EMPLOYEE"
+                valueField="employee_id"
+                descField="rpt_name"
+                descHeader="Interviewer Name"
+                value={form.intvr_name ?? ""}
+                onChange={(v) => set("intvr_name", v)}
+              />
+            </div>
           </Field>
           <Field label="Interview Date">
             <Input {...text("intrvw_date", "date")} />
-          </Field>  
+          </Field>
           <Field label="Hiring Recommendation">
             <Select
               disabled={readonly}
@@ -288,25 +331,25 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
           <Field label="Department Head Comments/Telephonic">
             <Input {...text("dept_head_comment1")} />
           </Field>
-          <Field label="Signnature 1">
+          <Field label="Signature 1">
             <Input {...text("sign_1")} />
           </Field>
-          <Field label="Department Head Face to Face  ">
+          <Field label="Department Head Face to Face">
             <Input {...text("dept_head_comment2")} />
           </Field>
-          <Field label="Signnature 2">
+          <Field label="Signature 2">
             <Input {...text("sign_2")} />
           </Field>
           <Field label="Admin Department Comment">
             <Input {...text("admin_hr_comment")} />
           </Field>
-          <Field label="Signnature 3">
+          <Field label="Signature 3">
             <Input {...text("sign_3")} />
           </Field>
           <Field label="CEO Comments Approval">
             <Input {...text("ceo_comment")} />
           </Field>
-          <Field label="Signnature 4">
+          <Field label="Signature 4">
             <Input {...text("sign_4")} />
           </Field>
         </div>

@@ -280,11 +280,11 @@ export function EmployeeWorkspacePage() {
       {/* 0: Employee Master */}
       <div hidden={activeIndex !== 0}>
         <AddEmployeeHrForm
-          key={row?.employee_code ?? "new"}
-          ref={masterRef}
-          isEditMode={!isNew}
-          existingData={row}
-          onSaved={handleMasterSaved}
+          key={isNew ? "new" : `${row?.employee_code}-${JSON.stringify(row)}`}
+            ref={masterRef}
+            isEditMode={!isNew}
+            existingData={row}
+            onSaved={handleMasterSaved}
         />
       </div>
 

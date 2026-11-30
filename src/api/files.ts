@@ -92,7 +92,7 @@ export async function uploadAccountFile(file: File, requestNumber: string, type:
   const response = await api.post<ApiResponse<string>>("/api/files/uploadFileAf", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
-  if (!response.data.success && !response.data.data) throw new Error(response.data.message || "Unable to upload file");
+  if (!response.data.success || !response.data.data) throw new Error(response.data.message || "Unable to upload file");
   return response.data.data || "";
 }
 
@@ -103,7 +103,15 @@ export async function saveAccountFileRows(requestNumber: string, files: Normaliz
     { request_number: requestNumber, files },
   );
   if (!response.data.success) throw new Error(response.data.message || "Unable to save file details");
-  return response.data.data || { successfulRecords: [], duplicateRecords: [] };
+  const result = response.data.data || { successfulRecords: [], duplicateRecords: [] };
+  const confirmed = new Set([
+    ...(result.successfulRecords || []).filter(row => Number(row.sr_no) > 0).map(row => row.org_file_name),
+    ...(result.duplicateRecords || []),
+  ]);
+  if (files.some(file => !confirmed.has(file.org_file_name))) {
+    throw new Error("The file was uploaded, but its attachment record was not saved. Please refresh the attachments and retry.");
+  }
+  return result;
 }
 
 export async function renameAccountFile(requestNumber: string, awsFileLocn: string, userFileName: string) {

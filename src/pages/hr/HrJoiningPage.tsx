@@ -35,6 +35,9 @@ type JoiningRow = {
   cand_no?: string | number;
   cand_name?: string;
   division?: string;
+  dept_code?: string;
+  section_code?:string;
+  grade_code?:string;
   desig?: string;
   join_date?: string;
   bank?: string;
@@ -196,6 +199,9 @@ export function HrJoiningPage() {
         cand_no: pick(r, "cand_no") as string | number,
         cand_name: String(pick(r, "cand_name") ?? ""),
         division: String(pick(r, "division") ?? ""),
+        dept_code: String(pick(r, "dept_code") ?? ""),
+        section_code: String(pick(r, "section_code") ?? ""),
+        grade_code: String(pick(r, "grade_code") ?? ""),
         desig: String(pick(r, "desig") ?? ""),
         join_date: String(pick(r, "join_date") ?? ""),
         bank: String(pick(r, "bank") ?? ""),

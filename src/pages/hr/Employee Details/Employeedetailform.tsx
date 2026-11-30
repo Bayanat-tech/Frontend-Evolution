@@ -65,6 +65,13 @@ const REQUIRED_FIELDS: { key: keyof TEmployeeDetails; message: string }[] = [
   { key: "manager_code", message: "Manager Code is required" },
 ];
 
+/** Reporting-line fields: the employee being edited must never be picked here. */
+const SELF_EXCLUDED_FIELDS: { key: keyof TEmployeeDetails; message: string }[] = [
+  { key: "supervisor_empid", message: "Supervisor cannot be the employee themselves" },
+  { key: "dept_head_emp_id", message: "Dept Head cannot be the employee themselves" },
+  { key: "manager_code", message: "Manager Code cannot be the employee themselves" },
+];
+
 const isBlank = (v: unknown) => String(v ?? "").trim() === "";
 
 /* ── date helpers ─────────────────────────────────────────────── */
@@ -152,6 +159,10 @@ export const EditEmployeeDetailsForm = forwardRef<EmployeeFormHandle, EditEmploy
     const [errors, setErrors] = useState<FormErrors>({});
     const rootRef = useRef<HTMLDivElement | null>(null);
 
+    /** The employee being edited — hidden from the Supervisor / Dept Head / Manager lookups. */
+    const selfId = String(existingData.employee_id ?? "").trim();
+    const selfCode = String(existingData.employee_code ?? "").trim();
+
     const [lookupOptions, setLookupOptions] = useState<Record<LookupKey, LookupRow[]>>({
       title: [], gender: [], blood: [], religion: [], caste: [], marital: [], supervisor: [],
     });
@@ -187,7 +198,18 @@ export const EditEmployeeDetailsForm = forwardRef<EmployeeFormHandle, EditEmploy
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const loadCached = (key: LookupKey) => async () => lookupOptions[key];
+    const loadCached = (key: LookupKey) => async () => {
+      const rows = lookupOptions[key];
+      // Supervisor, Dept Head and Manager Code all use the "supervisor" employee lookup:
+      // drop the employee being edited from it.
+      if (key !== "supervisor") return rows;
+      return rows.filter((r) => {
+        const id = String(r.employee_id ?? "").trim();
+        const code = String(r.employee_code ?? "").trim();
+        const isSelf = (selfId !== "" && id === selfId) || (selfCode !== "" && code === selfCode);
+        return !isSelf;
+      });
+    };
 
     const set = <K extends keyof TEmployeeDetails>(key: K, value: TEmployeeDetails[K]) => {
       setForm((prev) => ({ ...prev, [key]: value }));
@@ -269,6 +291,13 @@ export const EditEmployeeDetailsForm = forwardRef<EmployeeFormHandle, EditEmploy
       const errs: FormErrors = {};
       for (const { key, message } of REQUIRED_FIELDS) {
         if (isBlank(form[key])) errs[key as string] = message;
+      }
+      // safety net: the lookup hides the employee, but an old saved value could still point to self
+      for (const { key, message } of SELF_EXCLUDED_FIELDS) {
+        const v = String(form[key] ?? "").trim();
+        if (v !== "" && !errs[key as string] && ((selfId !== "" && v === selfId) || (selfCode !== "" && v === selfCode))) {
+          errs[key as string] = message;
+        }
       }
       return errs;
     };
