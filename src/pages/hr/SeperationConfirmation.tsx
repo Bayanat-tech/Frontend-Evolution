@@ -83,8 +83,15 @@ const ONLY_SEPARATION_INITIATED = false;
 /** Procs return "STATUS = <n>"; this is the value that means success. */
 const PROC_SUCCESS_STATUS = 1;
 
-/** API parameter name for the Process Separation button (the WHEN '...' in the common proc). */
-const PROCESS_SEPARATION_PARAMETER = "PROC_SEPARATION_FINAL_SETTLEMENT"; // 
+/**
+ * API parameter name for the Process Separation button (the WHEN '...' in the common proc).
+ *
+ * PROC_SEPARATION_FINAL_SETTLEMENT takes SEVEN values (same list Save sends):
+ *   company, division, employee id, separation date (DD/MM/YYYY), notice start, notice end, reason.
+ * If Process Separation is meant to call a DIFFERENT proc (one that also takes the settlement
+ * status), change this name AND the argument list in handleProcessSeparation to match that proc.
+ */
+const PROCESS_SEPARATION_PARAMETER = "PROC_SEPARATION_FINAL_SETTLEMENT";
 
 // TODO: confirm against prod: SELECT DISTINCT STATUS_FLAG / SETTLEMENT_STATUS FROM HR_EMP_SEPARATIONS
 const STATUS_OPTIONS = [
@@ -874,16 +881,18 @@ export default function SeparationConfirmationPage() {
         setDirty(false);
       }
 
-      // ⚠️ match this list to the proc's P_VAL1S1..N, in order
+      // PROC_SEPARATION_FINAL_SETTLEMENT = 7 values, same order as Save.
+      // (Sending the draft-style 8-value list put the settlement status "Y" into the separation-date
+      //  slot → TO_DATE('Y', ...) → ORA-01858.) If PROCESS_SEPARATION_PARAMETER is changed to another
+      //  proc, match this list to that proc's P_VAL1S1..N.
       const out = await callApiParameter(PROCESS_SEPARATION_PARAMETER, loginid, [
-        companyCode, // P_VAL1S1
-        divCode, // P_VAL1S2
-        empId, // P_VAL1S3
-        form.settlementStatus || "N", // P_VAL1S4
-        toDmy(form.actSeparationDate), // P_VAL1S5 (use toDmySlash if the proc expects DD/MM/YYYY)
-        toDmy(form.noticeStart), // P_VAL1S6
-        toDmy(form.noticeEnd), // P_VAL1S7
-        form.separationReasonCode, // P_VAL1S8
+        companyCode, // P_VAL1S1 company
+        divCode, // P_VAL1S2 division
+        empId, // P_VAL1S3 employee id
+        toDmySlash(form.actSeparationDate), // P_VAL1S4 separation date (DD/MM/YYYY)
+        toDmySlash(form.noticeStart), // P_VAL1S5 notice start
+        toDmySlash(form.noticeEnd), // P_VAL1S6 notice end
+        form.separationReasonCode, // P_VAL1S7 separation reason
       ]);
 
       const { status, message } = parseProcOut(out);
