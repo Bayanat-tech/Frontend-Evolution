@@ -15,12 +15,14 @@ export function RegistrationCountryPicker({
   onChange,
   dialing = false,
   disabled = false,
+  required = false,
 }: {
   countries: RegistrationCountry[];
   value: string;
   onChange: (country: RegistrationCountry) => void;
   dialing?: boolean;
   disabled?: boolean;
+  required?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -75,7 +77,9 @@ export function RegistrationCountryPicker({
       <button
         type="button"
         disabled={disabled}
+        name={dialing ? "phoneCountry" : "country"}
         aria-label={dialing ? "Calling country" : "Country"}
+        aria-required={required}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-controls={id}

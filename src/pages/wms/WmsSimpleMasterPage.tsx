@@ -83,6 +83,7 @@ export type WmsSimpleMasterConfig = {
   customLoad?: (user: unknown) => Promise<{ tableData: Record<string, unknown>[]; count?: number }>;
   customSave?: (form: Record<string, unknown>, context: { editMode: boolean; original: Record<string, unknown> | null; user: unknown }) => Promise<void>;
   customDelete?: (row: Record<string, unknown>, user: unknown) => Promise<void>;
+  customRowActions?: (row: Record<string, unknown>, reload: () => Promise<void>) => React.ReactNode;
   rowIdSeparator?: string;
   ediUploadConfig?: {
     open: boolean;
@@ -299,6 +300,7 @@ export function WmsSimpleMasterPage({ config }: { config: WmsSimpleMasterConfig 
         enableSorting: false,
         cell: ({ row }) => (
           <div className="flex items-center justify-center gap-1">
+            {config.customRowActions && config.customRowActions(row.original, () => loadRows(pageIndex, pageSize, false))}
             <Button
               size="icon"
               variant="ghost"
@@ -320,7 +322,7 @@ export function WmsSimpleMasterPage({ config }: { config: WmsSimpleMasterConfig 
             </Button>
           </div>
         ),
-        size: 90,
+        size: config.customRowActions ? 170 : 90,
       },
     ],
     [config, tableFields],
@@ -465,7 +467,7 @@ export function WmsSimpleMasterPage({ config }: { config: WmsSimpleMasterConfig 
     <section className="freight-airline-tariff-screen wms-master-screen wms-simple-master-page freight-ui-standard freight-dense-form grid gap-2 p-1">
       {/* ---------- Top Header (the import page brings its own) ---------- */}
       {!importOpen && (
-        <div className="tariff-page-header flex flex-wrap items-center justify-between gap-2">
+        <div className={`tariff-page-header flex flex-wrap items-center justify-between gap-2 ${editorOpen ? "max-w-5xl mx-auto w-full" : ""}`}>
           <div className="flex min-w-0 items-center gap-3">
             <span className="tariff-page-icon">
               <MasterIcon size={18} />
@@ -518,30 +520,31 @@ export function WmsSimpleMasterPage({ config }: { config: WmsSimpleMasterConfig 
 
       {/* ---------- EDITOR ---------- */}
       {editorOpen && (
-        <WmsMasterForm
-          characterLimitCards={config.master.startsWith("freight-")}
-          key={editMode ? `edit-${getRowDisplayKey(original || {}, config)}` : "add"}
-          formId={FORM_ID}
-          title={config.title}
-          fields={editableFields}
-          tabs={config.formTabs}
-          fieldsPerRow={config.fieldsPerRow}
-          form={form}
-          editMode={editMode}
-          saving={saving}
-          user={user}
-          onChange={(name: any, value: any) =>
-            setForm((prev) => {
-              // const updated = { ...prev, [name]: value };
-              let updated: Record<string, unknown> = { ...prev, [name]: value };
-              const fieldDef = config.fields.find((f) => f.name === name);
-              if (fieldDef?.onValueChange) updated = { ...updated, ...fieldDef.onValueChange(value, updated) };
-              return clearDependentFields(name, value, updated, config);
-            })
-          }
-          onSave={saveRecord}
-          onCancel={handleCloseForm}
-        />
+        <div className="max-w-5xl mx-auto w-full">
+          <WmsMasterForm
+            characterLimitCards={config.master.startsWith("freight-")}
+            key={editMode ? `edit-${getRowDisplayKey(original || {}, config)}` : "add"}
+            formId={FORM_ID}
+            title={config.title}
+            fields={editableFields}
+            tabs={config.formTabs}
+            fieldsPerRow={config.fieldsPerRow}
+            form={form}
+            editMode={editMode}
+            saving={saving}
+            user={user}
+            onChange={(name: any, value: any) =>
+              setForm((prev) => {
+                let updated: Record<string, unknown> = { ...prev, [name]: value };
+                const fieldDef = config.fields.find((f) => f.name === name);
+                if (fieldDef?.onValueChange) updated = { ...updated, ...fieldDef.onValueChange(value, updated) };
+                return clearDependentFields(name, value, updated, config);
+              })
+            }
+            onSave={saveRecord}
+            onCancel={handleCloseForm}
+          />
+        </div>
       )}
 
       {/* ---------- EDI IMPORT ---------- */}
