@@ -6,6 +6,8 @@ import {
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  Building2,
+  MapPin,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -23,8 +25,8 @@ import "./registration-polish.css";
 type Offer = { code: string; label: string };
 type Draft = {
   companyName: string;
-  companyCode: string;
   address: string;
+  address2: string;
   phone: string;
   country: string;
   phoneCountry: string;
@@ -37,8 +39,8 @@ type Draft = {
 
 const blank: Draft = {
   companyName: "",
-  companyCode: "",
   address: "",
+  address2: "",
   phone: "",
   country: "",
   phoneCountry: "",
@@ -110,7 +112,7 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
   useEffect(() => {
     const name = focusField.current;
     formRef.current
-      ?.querySelector<HTMLInputElement>(name ? `input[name="${name}"]` : "input")
+      ?.querySelector<HTMLInputElement>(name ? `[name="${name}"]` : "input")
       ?.focus();
     focusField.current = null;
   }, [step, verify, catalog, error]);
@@ -129,27 +131,7 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
         if (live) {
           const data = r.data.data;
           setCatalog(data);
-          // Default to Saudi Arabia (or first country) if country not yet selected
-          if (data?.countries?.length) {
-            setDraft((prev) => {
-              if (prev.country) return prev;
-              const defaultCountry =
-                data.countries.find(
-                  (c: any) =>
-                    c.code === "KSA" ||
-                    c.code === "SA" ||
-                    c.iso2?.toUpperCase() === "SA"
-                ) || data.countries[0];
-              if (defaultCountry) {
-                return {
-                  ...prev,
-                  country: defaultCountry.code,
-                  phoneCountry: defaultCountry.iso2 || "",
-                };
-              }
-              return prev;
-            });
-          }
+
         }
       })
       .catch((e) => {
@@ -179,10 +161,7 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
         onChange={(e) =>
           setDraft({
             ...draft,
-            [key]:
-              key === "companyCode"
-                ? e.target.value.toUpperCase()
-                : e.target.value,
+            [key]: e.target.value,
           })
         }
         {...extra}
@@ -315,13 +294,14 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
             {verify && (
               <dl>
                 <dt>Company</dt>
-                <dd>{done.company}</dd>
+                <dd>{done.publicCompanyCode || done.company}</dd>
                 <dt>Admin login</dt>
                 <dd>{done.loginid}</dd>
                 <dt>Password</dt>
                 <dd>The password you just chose</dd>
               </dl>
             )}
+            {!verify && done.publicCompanyCode && <p>Your company code: <strong>{done.publicCompanyCode}</strong></p>}
             {!verify && (
               <p>
                 We sent the verification link only to{" "}
@@ -485,120 +465,36 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
               </p>
             )}
 
-            {step === 0 && (
-              <div className="reg-fields">
-                {field("companyName", "Company name", true, {
-                  maxLength: catalog.limits?.companyName || 80,
-                  autoComplete: "organization",
-                  placeholder: "e.g. Al-Bayanat Trading & Contracting Co.",
-                })}
-                {field("companyCode", "Company code", true, {
-                  maxLength: catalog.limits?.companyCode || 8,
-                  minLength: 2,
-                  pattern: "[A-Za-z0-9]{2,8}",
-                  placeholder: "e.g. BIT",
-                  title: "2 to 8 letters or digits",
-                })}
-                {field("address", "Address", false, {
-                  maxLength: 100,
-                  autoComplete: "street-address",
-                  placeholder: "Street, District, Building No., City",
-                })}
-                <div className="reg-field">
-                  <span>Country</span>
-                  <RegistrationCountryPicker
-                    countries={catalog.countries || []}
-                    value={draft.country}
-                    onChange={(country) =>
-                      setDraft({
-                        ...draft,
-                        country: country.code,
-                        phoneCountry: country.iso2 || "",
-                      })
-                    }
-                  />
+            {step === 0 && (<>
+              <section className="reg-detail-section" aria-labelledby="reg-company-heading">
+                <h2 id="reg-company-heading"><Building2 size={18}/> Company details</h2>
+                <div className="reg-fields reg-company-fields">
+                  {field("companyName", "Legal company name", true, {maxLength:catalog.limits?.companyName||80,autoComplete:"organization",placeholder:"e.g. Al Madina Logistics"})}
                 </div>
-                <div className="reg-field">
-                  <label htmlFor="registration-phone">Contact number</label>
-                  <div className="reg-phone-field">
-                    <RegistrationCountryPicker
-                      dialing
-                      countries={catalog.countries || []}
-                      value={draft.phoneCountry}
-                      onChange={(country) =>
-                        setDraft({
-                          ...draft,
-                          phoneCountry: country.iso2 || "",
-                        })
-                      }
-                    />
-                    <input
-                      id="registration-phone"
-                      name="phone"
-                      type="tel"
-                      maxLength={25}
-                      autoComplete="tel-national"
-                      placeholder="e.g. 50 123 4567"
-                      value={draft.phone}
-                      onChange={(event) =>
-                        setDraft({
-                          ...draft,
-                          phone: cleanPhone(
-                            event.target.value,
-                            draft.phoneCountry,
-                            catalog.countries
-                          ),
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {step === 1 && (
-              <>
+              </section>
+              <section className="reg-detail-section contact" aria-labelledby="reg-contact-heading">
+                <h2 id="reg-contact-heading"><MapPin size={18}/> Address & contact details</h2>
                 <div className="reg-fields">
-                  {field("adminName", "Administrator name", true, {
-                    maxLength: 50,
-                    autoComplete: "name",
-                    placeholder: "e.g. Mohammed Al-Otaibi",
-                  })}
-                  {field("loginid", "Admin login ID", true, {
-                    minLength: 3,
-                    maxLength: 15,
-                    pattern: "[A-Za-z0-9_.\\-]{3,15}",
-                    placeholder: "e.g. bitadmin",
-                    title:
-                      "3 to 15 letters, digits, dots, underscores or hyphens; no @ or spaces",
-                    autoComplete: "username",
-                  })}
-                  {field("email", "Admin email", true, {
-                    type: "email",
-                    maxLength: 254,
-                    autoComplete: "email",
-                    placeholder: "admin@company.com",
-                  })}
-                  {field("billingEmail", "Billing contact email", false, {
-                    type: "email",
-                    maxLength: 254,
-                    placeholder: "billing@company.com",
-                  })}
-                  {field("alternateEmail", "Additional contact email", false, {
-                    type: "email",
-                    maxLength: 254,
-                    placeholder: "finance@company.com",
-                  })}
+                  <div className="reg-field"><span>Country *</span><RegistrationCountryPicker required countries={catalog.countries||[]} value={draft.country} onChange={country=>setDraft({...draft,country:country.code,phoneCountry:country.iso2||""})}/><small>Select the country where your company is registered.</small></div>
+                  <div className="reg-field"><label htmlFor="registration-phone">Contact number</label><div className="reg-phone-field"><RegistrationCountryPicker dialing countries={catalog.countries||[]} value={draft.phoneCountry} onChange={country=>setDraft({...draft,phoneCountry:country.iso2||""})}/><input id="registration-phone" name="phone" type="tel" maxLength={25} autoComplete="tel-national" placeholder="Mobile or office number" value={draft.phone} onChange={event=>setDraft({...draft,phone:cleanPhone(event.target.value,draft.phoneCountry,catalog.countries)})}/></div><small>The country calling code is filled when you select a country.</small></div>
+                  {field("address","Address line 1",false,{maxLength:100,autoComplete:"address-line1",placeholder:"Street and building name or number"})}
+                  {field("address2","Address line 2",false,{maxLength:100,autoComplete:"address-line2",placeholder:"Area, city and postal code (optional)"})}
                 </div>
-                <p className="reg-help">
-                  Choose a short admin login ID, such as bitadmin. You can also sign
-                  in using your verified admin email. Only the admin email receives
-                  the verification link. The other contacts receive company and
-                  billing updates. You choose your password after email
-                  verification.
-                </p>
-              </>
-            )}
+              </section>
+            </>)}
+
+            {step === 1 && (<>
+              <section className="reg-detail-section" aria-labelledby="reg-admin-heading"><h2 id="reg-admin-heading"><ShieldCheck size={18}/> Administrator account</h2><div className="reg-fields">
+                {field("adminName","Full name",true,{maxLength:50,autoComplete:"name",placeholder:"Enter your full name"})}
+                <div>{field("loginid","Username",true,{minLength:3,maxLength:15,pattern:"[A-Za-z0-9_.\\-]{3,15}",autoComplete:"username",placeholder:"e.g. dhladmin",title:"3 to 15 letters, digits, dots, underscores or hyphens"})}<small className="reg-field-hint">3?15 characters. You can also sign in with your verified email.</small></div>
+                <div className="reg-wide-field">{field("email","Work email",true,{type:"email",maxLength:254,autoComplete:"email",placeholder:"you@company.com"})}<small className="reg-field-hint">Your verification link and account approval are sent to this address.</small></div>
+              </div></section>
+              <section className="reg-detail-section" aria-labelledby="reg-other-contacts"><h2 id="reg-other-contacts"><Mail size={18}/> Additional contacts <span className="reg-optional-label">Optional</span></h2><div className="reg-fields">
+                {field("billingEmail","Billing contact email",false,{type:"email",maxLength:254,placeholder:"billing@company.com"})}
+                {field("alternateEmail","Additional contact email",false,{type:"email",maxLength:254,placeholder:"operations@company.com"})}
+              </div></section>
+              <p className="reg-help">After email verification, choose your password securely. An administrator will review your company before access is enabled.</p>
+            </>)}
 
             {step === 2 && (
               <>
@@ -657,7 +553,7 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
                   aria-label="Registration review"
                 >
                   <h3>
-                    {draft.companyName} <span>{draft.companyCode}</span>
+                    {draft.companyName}
                   </h3>
                   <p>
                     Administrator: {draft.adminName} ({draft.loginid})<br />

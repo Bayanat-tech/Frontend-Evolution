@@ -546,11 +546,11 @@
 }
 
 /* Listing table thead: clean white header with muted slate text (NOT blue) */
-.freight-workspace-ui .data-table-scroll thead,
-.freight-workspace-ui .data-table-scroll thead tr,
-.freight-workspace-ui .data-table-scroll thead th,
-.freight-workspace-ui .data-table-scroll thead th.sticky,
-.freight-workspace-ui .data-table-scroll thead .bg-white {
+:is(.freight-workspace-ui, .freight-ui-standard) .data-table-scroll thead,
+:is(.freight-workspace-ui, .freight-ui-standard) .data-table-scroll thead tr,
+:is(.freight-workspace-ui, .freight-ui-standard) .data-table-scroll thead th,
+:is(.freight-workspace-ui, .freight-ui-standard) .data-table-scroll thead th.sticky,
+:is(.freight-workspace-ui, .freight-ui-standard) .data-table-scroll thead .bg-white {
   background-color: #ffffff !important;
   color: #64748b !important;
   font-size: 11px !important;
@@ -562,15 +562,15 @@
   border-right: 1px solid var(--freight-bisc-border) !important;
 }
 
-.freight-workspace-ui .data-table-scroll thead th:last-child {
+:is(.freight-workspace-ui, .freight-ui-standard) .data-table-scroll thead th:last-child {
   border-right: 0 !important;
 }
 
-.freight-workspace-ui .data-table-scroll thead th :where(button, svg) {
+:is(.freight-workspace-ui, .freight-ui-standard) .data-table-scroll thead th :where(button, svg) {
   color: #94a3b8 !important;
 }
 
-.freight-workspace-ui .data-table-scroll thead th :where(button:hover, svg:hover) {
+:is(.freight-workspace-ui, .freight-ui-standard) .data-table-scroll thead th :where(button:hover, svg:hover) {
   color: var(--freight-bisc-blue) !important;
 }
 

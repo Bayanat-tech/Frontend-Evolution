@@ -68,6 +68,18 @@ import EmployeeWorkspacePage from "../pages/hr/Employee/EmployeeWorkspacePage";
   import { WmsBillingActPage } from "../pages/wms/Masters/WmsBillingActivityPage";
   import AppraisalWeightageMaster from "../pages/pams/Appraisalweightagemaster";
   import PeriodWisePage from "../pages/accounts_report/Ageing_reports/PeriodWiseReport";
+  import { TMSDashboardPage } from "../pages/tms/TMSDashboardPage";
+  import { DriverMasterPage } from "../pages/tms/DriverMasterPage";
+  import { VehicleMasterPage } from "../pages/tms/VehicleMasterPage";
+  import { VehicleTypesPage } from "../pages/tms/VehicleTypesPage";
+  import { PointMasterPage } from "../pages/tms/PointMasterPage";
+  import { tmsMasterConfigs } from "../pages/tms/tmsMasterConfigs";
+  import { TransportRequestPage } from "../pages/tms/TransportRequestPage";
+  import { TripTicketPage } from "../pages/tms/TripTicketPage";
+  import { FuelFillingPage } from "../pages/tms/FuelFillingPage";
+  import { VehicleMaintenancePage } from "../pages/tms/VehicleMaintenancePage";
+  import { AccidentsFinesPage } from "../pages/tms/AccidentsFinesPage";
+  import { TMSReportsPage } from "../pages/tms/TMSReportsPage";
   import AC_StatementPage from "../pages/accounts_report/detailed_reports/AC_StatementReportPage";
   import OutstandingStatementPage from "../pages/accounts_report/detailed_reports/OutstandingStatementPage";
   import BalanceSheetReportFilter from "../pages/accounts_report/detailed_reports/BalanceSheetReportFilter";
@@ -260,6 +272,9 @@ import PurchaseGrnListing from "../pages/purchase_sales/Reports/PurchaseGrnListi
 import SalesDnListing from "../pages/purchase_sales/Reports/SalesDNListingReport";
 import SalesOrderListing from "../pages/purchase_sales/Reports/SalesOrderListingReport";
 import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
+import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
+import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
+import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
   type WorkspaceRouteContext = {
     pathname: string;
     activeApp?: MenuNode;
@@ -315,6 +330,120 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
     element: () => <KpiItemPage />,
   },
 
+    // ── TMS (Transport Management System) Routes ──
+    {
+      name: "TMS Dashboard",
+      match: ({ pathname }) => /^\/workspace\/tms(?:\/dashboard)?\/?$/i.test(pathname) || pathname.toLowerCase().includes("/tms/dashboard"),
+      element: () => <TMSDashboardPage />,
+    },
+    {
+      name: "TMS Driver Master",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/drivers"),
+      element: () => <DriverMasterPage />,
+    },
+    {
+      name: "TMS Vehicle Master",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/vehicles"),
+      element: () => <VehicleMasterPage />,
+    },
+    {
+      name: "TMS Vehicle Types",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/vehicle-types"),
+      element: () => <VehicleTypesPage />,
+    },
+    {
+      name: "TMS Source & Destination Master",
+      match: ({ pathname }) =>
+        pathname.toLowerCase().includes("/tms/masters/locations") ||
+        pathname.toLowerCase().includes("/tms/masters/points") ||
+        pathname.toLowerCase().includes("/tms/masters/source-destination"),
+      element: () => <PointMasterPage />,
+    },
+    {
+      name: "TMS Fuel Type Master",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/fuel-types") || pathname.toLowerCase().includes("/tms/masters/fuel-type"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.fuelType} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Route Master",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/routes") || pathname.toLowerCase().includes("/tms/masters/route"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.route} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Insurance Policy Types",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/policy-types") || pathname.toLowerCase().includes("/tms/masters/policy-type"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.policyType} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Traffic Fine Types",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/fine-types") || pathname.toLowerCase().includes("/tms/masters/fine-type"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.fineType} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Transport Activities",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/activities") || pathname.toLowerCase().includes("/tms/masters/activity"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.activity} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Fleet Asset Register",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/assets") || pathname.toLowerCase().includes("/tms/masters/asset"),
+      element: () => (
+        <div className="freight-ui-standard">
+          <WmsSimpleMasterPage config={tmsMasterConfigs.asset} />
+        </div>
+      ),
+    },
+    {
+      name: "TMS Transport Requests",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/operations/requests"),
+      element: () => <TransportRequestPage />,
+    },
+    {
+      name: "TMS Trip Tickets",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/operations/trip-tickets") || pathname.toLowerCase().includes("/tms/operations/trip-confirmation"),
+      element: () => <TripTicketPage />,
+    },
+    {
+      name: "TMS Fuel Filling",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/operations/fuel-filling"),
+      element: () => <FuelFillingPage />,
+    },
+    {
+      name: "TMS Vehicle Maintenance",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/operations/maintenance"),
+      element: () => <VehicleMaintenancePage />,
+    },
+    {
+      name: "TMS Accidents & Fines",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/operations/accidents-fines"),
+      element: () => <AccidentsFinesPage />,
+    },
+    {
+      name: "TMS Reports",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/tms/reports"),
+      element: () => <TMSReportsPage />,
+    },
+
     {
       name: "HR Visa and Labour Card Cancel",
       match: (context) => isHrRoute(context) && isHrVisaLabourCardCancelRoute(context),
@@ -333,11 +462,11 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
       element : () => <HrMasterPage config={hrMasterConfigs.skills} />
     },
       {
-      name: "HR Dashboard",
-      // Matches exactly /workspace/hcm/hcm (ignoring trailing slashes)
-      match: ({ pathname }) => pathname.toLowerCase().replace(/\/+$/, "") === "/workspace/hcm/hcm",
-      element: () => <HrDashboard />,
-    },
+  name: "HR Dashboard",
+  // Matches exactly /workspace/hcm/hcm (ignoring trailing slashes)
+  match: ({ pathname }) => pathname.toLowerCase().replace(/\/+$/, "") === "/workspace/hcm/hcm",
+  element: () => <HcmDashboardTabs />,
+},
     {
       name : 'Attendance Register Report',
       match : ({pathname}) => pathname.toLowerCase().includes("/hcm/hcm/reports/employee/attendance_register"),
@@ -1647,11 +1776,14 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
     },
 
     // ----------------------------- HR Pay Componants Routes --------------------------------
-    {
-      name: "HR Pay Units",
-      match: (context) => isHrRoute(context) && isHrPayUnitsRoute(context),
-      element: () => <PayUnitsPage />,
-    },
+   {
+  name: "HR Pay Units",
+  match: (context) =>
+    !context.pathname.toLowerCase().includes("/hcm/hr/masters/gm/") &&
+    isHrRoute(context) &&
+    isHrPayUnitsRoute(context),
+  element: () => <PayUnitsPage />,
+},
 
     {
       name: "HR Pay Units Dependant",
@@ -1730,9 +1862,15 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
     },
 
     {
-      name: "HR Manpower Requisition",
+      name: "HR Review Manpower Requisition Form",
       match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/forms/review_confirm_form"),
       element: () => <HrManpowerPage />,
+    },
+
+    {
+      name: "HR Manpower Requisition",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hr/transactions/memo_and_forms/manpower_requisition"),
+      element: () => <ManReqMasterPage />,
     },
 
     {
@@ -1825,11 +1963,14 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
     //   )
     // },
 
-                {
-      name: "HR Category Master",
-      match: (context) => isHrRoute(context) && isHrCategoryMasterRoute(context),
-      element: () => <HrMasterPage config={hrMasterConfigs.categorymaster} />,
-    },
+       {
+  name: "HR Category Master",
+  match: (context) =>
+    !context.pathname.toLowerCase().includes("/hcm/hr/masters/gm/") &&
+    isHrRoute(context) &&
+    isHrCategoryMasterRoute(context),
+  element: () => <HrMasterPage config={hrMasterConfigs.categorymaster} />,
+},
 
     {
       name: "HR Master",
@@ -1891,9 +2032,9 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
     },
 
     {
-  name: "Purchase & Sales Dashboard",
+  name: "Purchase Request Dashboard",
   match: ({ pathname }) => isPnSRoute(pathname),
-  element: () => <PurchaseSalesDashboardWrapper />, 
+  element: () => <PRDashboardPanel />,
 },
 
     {
@@ -3515,6 +3656,9 @@ function isPurchaseGrnRegisterRoute(pathname: string) {
   function getHrMasterConfig(context: WorkspaceRouteContext) {
     const matchText = getHrMatchText(context);
     if (!isHrRoute(context)) return null;
+  const path = context.pathname.toLowerCase();
+// Listing ke pages band, sirf Leave Type chalu
+if (path.includes("/hcm/hr/masters/gm/") && !path.includes("/masters/gm/leavetype")) return null;
     const compact = matchText.replace(/[^a-z0-9]/g, "");
     const matches = Object.values(hrMasterConfigs)
       .flatMap((config) => (config.routeKeys || [config.master]).map((key) => ({ config, key: key.toLowerCase() })))
