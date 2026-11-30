@@ -7,6 +7,9 @@ export type THrJoinHeader = {
   doc_type?: string;
   doc_no?: number;
   doc_ref_no?: string;
+  dept_code?: string;
+  section_code?: string;
+  grade_code?: string;
   cand_no?: string;
   cand_name?: string;
   basic_sal?: number;

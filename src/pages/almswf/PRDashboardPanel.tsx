@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { almsCommonSelect } from "../../api/alms";
@@ -28,6 +29,7 @@ import { useAuth } from "../../state/AuthContext";
 
 const PR_LIST_ROUTE = "/workspace/alms/purchase-request";
 const SHOW_RETURNED_AND_QUEUE = false;
+const START_YEAR = 2026;
 
 type Row = Record<string, any>;
 type StatusKey = "DRAFT" | "PENDING" | "SENDBACK" | "REJECTED" | "CANCELLED" | "APPROVED" | "PO_GENERATED" | "TOTAL_RAISED";
@@ -68,20 +70,26 @@ export function PRDashboardPanel() {
   const companyCode = String(rec.company_code ?? "").trim();
   const companyName = String(rec.company_name || rec.COMPANY_NAME || companyCode);
   const loginid = String(rec.loginid ?? "").trim();
-  
+
   const rawCurrency = String(rec.base_curr_code || rec.BASE_CURR_CODE || "OMR").toUpperCase();
   const currency = rawCurrency === "SAR" ? "OMR" : rawCurrency;
 
-  const now = new Date();
-  const [year, setYear] = useState<number>(now.getFullYear());
+  const currentYear = Math.max(new Date().getFullYear(), START_YEAR);
+  const [year, setYear] = useState<number>(currentYear);
   const [divCode, setDivCode] = useState("ALL");
   const [month, setMonth] = useState(0);
 
-  const years = useMemo(() => Array.from({ length: 5 }, (_, i) => now.getFullYear() - i), []);
+  // Year list 2026 se start hoti hai
+  const years = useMemo(
+    () => Array.from({ length: currentYear - START_YEAR + 1 }, (_, i) => currentYear - i),
+    [currentYear]
+  );
 
+  // Division dropdown: sirf user ke apne divisions (COO/CEO ko sab)
   const { data: divisionList = [] } = useQuery<Row[]>({
-    queryKey: ["pr-division-lookup", companyCode],
-    queryFn: () => almsCommonSelect({ parameter: "PS_PREQUEST_ENTRY_DIVISION", loginid, code1: companyCode, code2: loginid, code3: "", code4: "" }),
+    queryKey: ["pr-dash-division-lookup", companyCode, loginid],
+    queryFn: () =>
+      almsCommonSelect({ parameter: "PS_PREQUEST_ENTRY_DASH_DIVISION_LIST", loginid, code1: companyCode, code2: "ALL", code3: "0", code4: "0" }),
     enabled: !!companyCode,
     staleTime: 10 * 60 * 1000,
   });
@@ -117,7 +125,6 @@ export function PRDashboardPanel() {
   const loading = isFetching && !data;
   const d: DashData = data || { summary: [], monthly: [], divisions: [], items: [], queue: [], recent: [] };
 
-  // Yahan hum Summary se saara data nikal rahe hain, including naya TOTAL_RAISED
   const byStatus = useMemo(() => {
     const m = {} as Record<StatusKey, { count: number; amount: number }>;
     STATUS_ORDER.forEach((s) => (m[s] = { count: 0, amount: 0 }));
@@ -130,17 +137,11 @@ export function PRDashboardPanel() {
     return m;
   }, [d.summary]);
 
-  // Directly using the values fetched from the new SQL logic
   const raised = byStatus["TOTAL_RAISED"];
-  const approved = {
-    count: byStatus.APPROVED.count + byStatus.PO_GENERATED.count,
-    amount: byStatus.APPROVED.amount + byStatus.PO_GENERATED.amount,
-  };
   const returned = {
     count: byStatus.SENDBACK.count + byStatus.REJECTED.count,
     amount: byStatus.SENDBACK.amount + byStatus.REJECTED.amount,
   };
-  const approvalRate = raised.count > 0 ? (approved.count / raised.count) * 100 : 0;
   const myPending = d.queue.length > 0 ? toNum(pick(d.queue[0], "TOTAL_PENDING")) : 0;
 
   const monthly = useMemo(
@@ -233,9 +234,9 @@ export function PRDashboardPanel() {
         <HeroCard title="Total PRs Raised" value={raised.count.toLocaleString()} icon={ShoppingCart} tone="indigo" loading={loading}
           caption={`${currency} ${fmtAmt(raised.amount)} total value`} />
         <HeroCard title="Pending Approval" value={byStatus.PENDING.count.toLocaleString()} icon={Clock} tone="amber" loading={loading}
-          caption={`${currency} ${fmtAmt(byStatus.PENDING.amount)} in workflow`} />
-        <HeroCard title="Approved" value={approved.count.toLocaleString()} icon={CheckCircle2} tone="emerald" loading={loading}
-          caption={`${approvalRate.toFixed(1)}% approval rate`} />
+          caption={`${currency} ${fmtAmt(byStatus.PENDING.amount)} awaiting action`} />
+        <HeroCard title="Approved" value={byStatus.APPROVED.count.toLocaleString()} icon={CheckCircle2} tone="emerald" loading={loading}
+          caption={`PO pending · ${currency} ${fmtAmt(byStatus.APPROVED.amount)}`} />
         <HeroCard title="PO Generated" value={byStatus.PO_GENERATED.count.toLocaleString()} icon={FileCheck2} tone="emerald" loading={loading}
           caption={`${currency} ${fmtAmt(byStatus.PO_GENERATED.amount)} converted`} />
         {SHOW_RETURNED_AND_QUEUE && (
@@ -249,7 +250,7 @@ export function PRDashboardPanel() {
       </section>
 
       {/* Charts */}
-      <div className="finance-dashboard-chart-grid" style={{ gap: '10px', marginBottom: '2px' }}>
+      <div className="finance-dashboard-chart-grid" style={{ gap: '10px', marginTop: '2px' }}>
         <TrendChart
           title={`Monthly PRs Raised vs Approved (${year})`}
           icon={Layers}
@@ -276,7 +277,7 @@ export function PRDashboardPanel() {
       </div>
 
       {/* Rankings */}
-      <div className="finance-dashboard-panel-grid finance-dashboard-exposure-grid" style={{ gap: '10px', marginBottom: '2px' }}>
+      <div className="finance-dashboard-panel-grid finance-dashboard-exposure-grid" style={{ gap: '10px', marginTop: '2px' }}>
         <RankPanel
           title="Top Divisions by PR Value"
           subtitle="Excludes drafts & cancelled"
@@ -299,12 +300,16 @@ export function PRDashboardPanel() {
           tone="supplier"
           loading={loading}
           emptyText="No items found"
-          rows={d.items.map((r) => ({
-            key: String(pick(r, "ITEM_CODE")),
-            name: `${pick(r, "ITEM_CODE")} - ${pick(r, "ITEM_NAME") || ""}`,
-            amount: toNum(pick(r, "TOTAL_AMOUNT")),
-            note: `in ${toNum(pick(r, "PR_COUNT"))} PRs`,
-          }))}
+          rows={d.items.map((r) => {
+            const code = String(pick(r, "ITEM_CODE") || "");
+            const nm = String(pick(r, "ITEM_NAME") || "").trim();
+            return {
+              key: code,
+              name: nm && nm !== code ? `${code} - ${nm}` : code,
+              amount: toNum(pick(r, "TOTAL_AMOUNT")),
+              note: `in ${toNum(pick(r, "PR_COUNT"))} PRs`,
+            };
+          })}
           currency={currency}
         />
       </div>
@@ -327,7 +332,7 @@ export function PRDashboardPanel() {
             />
           </div>
         )}
-        
+
         <PRListPanel
           title="Recent Purchase Requests"
           subtitle="Latest 10 for selected filters"
@@ -369,7 +374,7 @@ type Series = { key: string; label: string; color: string };
 
 function TrendChart({ title, icon: Icon, rows, series, loading, fmt, axisFmt }: { title: string; icon: LucideIcon; rows: Array<Record<string, any>>; series: Series[]; loading: boolean; fmt: (v: number) => string; axisFmt?: (v: number) => string; }) {
   const [hover, setHover] = useState<number | null>(null);
-  const width = 640, height = 150, left = 50, right = 20, top = 15, bottom = 25;
+  const width = 640, height = 175, left = 50, right = 20, top = 18, bottom = 30;
   const maxVal = Math.max(5, ...rows.flatMap((r) => series.map((s) => toNum(r[s.key]))));
   const getX = (i: number) => left + i * ((width - left - right) / 11);
   const getY = (v: number) => top + (height - top - bottom) * (1 - Math.min(1, Math.max(0, v / maxVal)));
@@ -390,7 +395,7 @@ function TrendChart({ title, icon: Icon, rows, series, loading, fmt, axisFmt }: 
       </div>
 
       {loading ? (
-        <div className="finance-dashboard-empty" style={{ padding: '10px', height: '150px' }}>
+        <div className="finance-dashboard-empty" style={{ padding: '10px', height: '175px' }}>
           <Loader2 className="animate-spin" size={16} />
         </div>
       ) : (
@@ -407,8 +412,10 @@ function TrendChart({ title, icon: Icon, rows, series, loading, fmt, axisFmt }: 
             })}
 
             {rows.map((r, i) => (
-              <text key={i} x={getX(i)} y={height - 8} textAnchor="middle" className="chart-axis" style={{ fontSize: '9px' }} fontWeight={hover === i ? "700" : "500"} fill={hover === i ? "#00378C" : "#64748b"}>{r.label}</text>
+              <text key={i} x={getX(i)} y={height - 10} textAnchor="middle" className="chart-axis" style={{ fontSize: '9px' }} fontWeight={hover === i ? "700" : "500"} fill={hover === i ? "#00378C" : "#64748b"}>{r.label}</text>
             ))}
+
+            {hover !== null && <line x1={getX(hover)} x2={getX(hover)} y1={top} y2={height - bottom} stroke="#00378C" strokeWidth="1" strokeDasharray="3 3" />}
 
             {series.map((s) => (
               <g key={s.key}>
@@ -419,7 +426,31 @@ function TrendChart({ title, icon: Icon, rows, series, loading, fmt, axisFmt }: 
               </g>
             ))}
 
-            {hover !== null && <line x1={getX(hover)} x2={getX(hover)} y1={top} y2={height - bottom} stroke="#00378C" strokeWidth="1" strokeDasharray="3 3" />}
+            {/* Value labels - hamesha visible (cursor ki zaroorat nahi). Pehli series upar, doosri neeche */}
+            {series.map((s, si) => (
+              <g key={`lbl-${s.key}`} style={{ pointerEvents: "none" }}>
+                {rows.map((r, i) => {
+                  const v = toNum(r[s.key]);
+                  if (v <= 0) return null;
+                  return (
+                    <text
+                      key={i}
+                      x={getX(i)}
+                      y={getY(v) + (si === 0 ? -7 : 14)}
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="700"
+                      fill={s.color}
+                      stroke="#fff"
+                      strokeWidth="2.5"
+                      paintOrder="stroke"
+                    >
+                      {axisFmt ? axisFmt(v) : String(Math.round(v))}
+                    </text>
+                  );
+                })}
+              </g>
+            ))}
 
             {rows.map((_, i) => (
               <rect key={i} x={getX(i) - 20} y={top} width="40" height={height - top - bottom} fill="transparent" onMouseEnter={() => setHover(i)} style={{ cursor: "pointer" }} />
@@ -450,20 +481,25 @@ function RankPanel({ title, subtitle, icon: Icon, tone, rows, loading, emptyText
         <h3 style={{ fontSize: '12px', margin: 0 }}><Icon size={14} className="finance-card-icon" />{title}</h3>
         <span style={{ fontSize: '10px' }}>{subtitle}</span>
       </div>
-      
-      <div className="finance-dashboard-ranking" style={{ height: '180px', overflowY: 'auto' }}>
+
+      <div className="finance-dashboard-ranking" style={{ minHeight: '180px', maxHeight: '340px', overflowY: 'auto' }}>
         {loading ? (
           <div className="finance-dashboard-empty" style={{ padding: '10px' }}><Loader2 className="animate-spin" size={16} /></div>
         ) : rows.length > 0 ? (
           rows.map((r, idx) => (
-            <div className="finance-dashboard-rank" key={`${r.key}-${idx}`} style={{ padding: '4px 0', fontSize: '11px' }}>
+            <div className="finance-dashboard-rank" key={`${r.key}-${idx}`} style={{ padding: '5px 0', fontSize: '11px' }}>
               <b>{idx + 1}</b>
-              <div>
-                <div>
-                  <strong title={r.name} style={{ fontSize: '11px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}>{r.name}</strong>
-                  <span style={{ fontSize: '10px' }}>{currency} {fmtAmt(r.amount)}</span>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                  <strong
+                    title={r.name}
+                    style={{ fontSize: '11px', flex: 1, minWidth: 0, whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.3 }}
+                  >
+                    {r.name}
+                  </strong>
+                  <span style={{ fontSize: '10px', whiteSpace: 'nowrap', flexShrink: 0 }}>{currency} {fmtAmt(r.amount)}</span>
                 </div>
-                <i style={{ marginTop: '2px', marginBottom: '2px', height: '3px' }}>
+                <i style={{ marginTop: '3px', marginBottom: '2px', height: '3px' }}>
                   <span style={{ width: `${Math.min(100, (r.amount / largest) * 100)}%` }} />
                 </i>
                 <small style={{ fontSize: '9px' }}>{r.note}</small>
@@ -484,7 +520,19 @@ function statusKeyOf(raw: unknown): StatusKey | null {
   return null;
 }
 
+const headCell: CSSProperties = {
+  fontSize: 10,
+  fontWeight: 700,
+  color: "#475569",
+  textTransform: "uppercase",
+  letterSpacing: "0.04em",
+};
+
 function PRListPanel({ title, subtitle, icon: Icon, rows, loading, emptyText, currency, showAge, onOpen, hideStatusAndAction }: { title: string; subtitle: string; icon: LucideIcon; rows: Row[]; loading: boolean; emptyText: string; currency: string; showAge?: boolean; onOpen: () => void; hideStatusAndAction?: boolean; }) {
+  const cols = hideStatusAndAction
+    ? "120px 170px minmax(0, 1fr) 220px 150px"
+    : "120px 170px minmax(0, 1fr) 220px 150px 90px 84px";
+
   return (
     <article className="finance-dashboard-card" style={{ width: '100%' }}>
       <div className="finance-dashboard-card-head" style={{ paddingBottom: '4px' }}>
@@ -492,55 +540,118 @@ function PRListPanel({ title, subtitle, icon: Icon, rows, loading, emptyText, cu
         <span style={{ fontSize: '10px' }}>{subtitle}</span>
       </div>
 
-      <div className="finance-dashboard-attention">
-        {loading ? (
-          <div className="finance-dashboard-empty" style={{ padding: '10px' }}><Loader2 className="animate-spin" size={16} /></div>
-        ) : rows.length > 0 ? (
-          rows.map((r, idx) => {
-            const reqNo = String(pick(r, "REQUEST_NUMBER") || "");
-            const age = toNum(pick(r, "AGE_DAYS"));
-            const key = statusKeyOf(pick(r, "STATUS"));
-            const meta = key ? STATUS_META[key] : null;
+      {loading ? (
+        <div className="finance-dashboard-empty" style={{ padding: '10px' }}><Loader2 className="animate-spin" size={16} /></div>
+      ) : rows.length > 0 ? (
+        <div style={{ overflowX: 'auto' }}>
+          <div style={{ minWidth: hideStatusAndAction ? 820 : 1000, border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}>
+            {/* Header row */}
+            <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, padding: '8px 12px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', alignItems: 'center' }}>
+              <span style={headCell}>{showAge ? 'Age' : 'Status'}</span>
+              <span style={headCell}>Request</span>
+              <span style={headCell}>Description</span>
+              <span style={headCell}>Requested By</span>
+              <span style={{ ...headCell, textAlign: 'right' }}>Amount</span>
+              {!hideStatusAndAction && (
+                <>
+                  <span style={{ ...headCell, textAlign: 'center' }}>State</span>
+                  <span />
+                </>
+              )}
+            </div>
 
-            return (
-              <div className="finance-dashboard-attention-row" key={`${reqNo}-${idx}`} style={{ padding: '5px 0', fontSize: '11px', minHeight: 'auto', display: 'flex', alignItems: 'center', width: '100%' }}>
-                <span className="finance-dashboard-type-pill" style={{ background: meta ? `${meta.color}1a` : "#e2e8f0", color: meta?.color || "#334155", whiteSpace: "nowrap", fontSize: '9px', padding: '2px 5px', minWidth: '70px', textAlign: 'center' }}>
-                  {showAge ? `${age}d` : meta?.label || String(pick(r, "STATUS") || "")}
-                </span>
+            {rows.map((r, idx) => {
+              const reqNo = String(pick(r, "REQUEST_NUMBER") || "");
+              const age = toNum(pick(r, "AGE_DAYS"));
+              const key = statusKeyOf(pick(r, "STATUS"));
+              const meta = key ? STATUS_META[key] : null;
+              const desc = String(pick(r, "DESCRIPTION") || "") || "No description";
+              const who = String(pick(r, "CREATE_USER_NAME") || "") || "-";
+              const divName = String(pick(r, "DIV_NAME") || "");
 
-                <div className="finance-dashboard-attention-doc" style={{ flex: 1, marginLeft: '10px' }}>
-                  <strong style={{ fontSize: '11px' }}>{reqNo}</strong>
-                  <small title={pick(r, "DESCRIPTION") || ""} style={{ fontSize: '9px', display: 'block' }}>
-                    {pick(r, "REQUEST_DATE")} · {pick(r, "DESCRIPTION") || "No description"}
-                  </small>
+              return (
+                <div
+                  key={`${reqNo}-${idx}`}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: cols,
+                    gap: 12,
+                    padding: '9px 12px',
+                    alignItems: 'center',
+                    background: idx % 2 === 0 ? '#ffffff' : '#f8fafc',
+                    borderBottom: idx === rows.length - 1 ? 'none' : '1px solid #eef2f7',
+                    fontSize: 11,
+                  }}
+                >
+                  <span
+                    style={{
+                      justifySelf: 'start',
+                      background: meta ? `${meta.color}1a` : "#e2e8f0",
+                      color: meta?.color || "#334155",
+                      whiteSpace: "nowrap",
+                      fontSize: 10,
+                      fontWeight: 600,
+                      padding: '3px 9px',
+                      borderRadius: 999,
+                    }}
+                  >
+                    {showAge ? `${age}d` : meta?.label || String(pick(r, "STATUS") || "")}
+                  </span>
+
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ display: 'block', fontSize: 12, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{reqNo}</strong>
+                    <small style={{ display: 'block', fontSize: 10, color: '#64748b' }}>{pick(r, "REQUEST_DATE")}</small>
+                  </div>
+
+                  <div
+                    title={desc}
+                    style={{
+                      color: '#334155',
+                      fontSize: 11,
+                      lineHeight: 1.35,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    {desc}
+                  </div>
+
+                  <div style={{ minWidth: 0 }} title={who}>
+                    <strong style={{ display: 'block', fontSize: 11, color: '#1e293b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{who}</strong>
+                    <small style={{ display: 'block', fontSize: 10, color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{divName}</small>
+                  </div>
+
+                  <div style={{ textAlign: 'right', fontSize: 12, fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                    {currency} {fmtAmt(toNum(pick(r, "AMOUNT")))}
+                  </div>
+
+                  {!hideStatusAndAction && (
+                    <>
+                      <span style={{ fontSize: 10, textAlign: 'center', color: showAge && age > 3 ? '#dc2626' : '#475569', fontWeight: 600 }}>
+                        {showAge ? (age > 3 ? "Overdue" : "On time") : meta?.label || "-"}
+                      </span>
+                      <button
+                        type="button"
+                        className="finance-dashboard-view-btn"
+                        onClick={onOpen}
+                        title="Open Purchase Requests"
+                        style={{ fontSize: 10, padding: '3px 8px', justifySelf: 'end' }}
+                      >
+                        Open <ArrowRight size={10} />
+                      </button>
+                    </>
+                  )}
                 </div>
-
-                <div className="finance-dashboard-attention-party" title={pick(r, "CREATE_USER_NAME") || ""} style={{ fontSize: '10px', width: '180px' }}>
-                  {pick(r, "CREATE_USER_NAME") || "-"}
-                  <small style={{ display: "block", opacity: 0.7, fontSize: '9px' }}>{pick(r, "DIV_NAME") || ""}</small>
-                </div>
-
-                <div className="finance-dashboard-attention-amount" style={{ fontSize: '11px', width: '140px', textAlign: 'right', paddingRight: '10px' }}>
-                  {currency} {fmtAmt(toNum(pick(r, "AMOUNT")))}
-                </div>
-
-                {!hideStatusAndAction && (
-                  <>
-                    <span className="finance-dashboard-status-tag" style={{ fontSize: '9px', padding: '2px 4px', width: '80px', textAlign: 'center' }}>
-                      {showAge ? (age > 3 ? "Overdue" : "On time") : meta?.label || "-"}
-                    </span>
-                    <button type="button" className="finance-dashboard-view-btn" onClick={onOpen} title="Open Purchase Requests" style={{ fontSize: '9px', padding: '2px 6px', marginLeft: '10px' }}>
-                      Open <ArrowRight size={10} />
-                    </button>
-                  </>
-                )}
-              </div>
-            );
-          })
-        ) : (
-          <div className="finance-dashboard-empty" style={{ padding: '10px' }}><CheckCircle2 size={16} /><span>{emptyText}</span></div>
-        )}
-      </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="finance-dashboard-empty" style={{ padding: '10px' }}><CheckCircle2 size={16} /><span>{emptyText}</span></div>
+      )}
     </article>
   );
 }

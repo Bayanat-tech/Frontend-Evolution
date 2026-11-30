@@ -1,13 +1,3 @@
-// AddHrJoiningForm.tsx
-//
-// HR Joining form — Freight-style:
-//  • forwardRef + useImperativeHandle → parent header "Save" button calls save()
-//  • SectionPanel / Field from shared Formblocks
-//  • Dropdowns use MultiSelectField (same UI as Employee Ticket Eligibility),
-//    behaving as single-select
-//  • toast for validation / API feedback (no inline notice banners)
-//  • No bottom Cancel/Submit row — Close / Save live in the page header
-
 import { Briefcase, FileText, ListChecks, Plus, Trash2, X } from "lucide-react";
 import {
   forwardRef,
@@ -22,6 +12,7 @@ import { useToast } from "../../components/ui/AlertToast";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { Field, SectionPanel } from "../../components/ui/Formblocks";
+import { ParamLookup } from "../../components/ui/HrLookups";
 import { Input } from "../../components/ui/Input";
 import {
   MultiSelectField,
@@ -51,6 +42,9 @@ export type THrJoining = {
   doc_ref_no?: string;
   cand_no?: string | number;
   cand_name?: string;
+  dept_code?: string;
+  section_code?:string;
+  grade_code?:string;
   division?: string;
   desig?: string;
   join_date?: string;
@@ -70,9 +64,8 @@ type Props = {
   onClose: (shouldRefetch?: boolean) => void;
 };
 
-type DivisionOption = { div_code: string; div_name: string };
-type DesigOption = { desg_code: string; desg_name: string };
 type PayCompOption = { pay_comp_id: string; pay_comp_desc: string; pay_comp_short_desc?: string };
+type ApplicantOption = { cand_no: string; cand_name: string; dept: string };
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -91,6 +84,7 @@ const EMPTY: THrJoining = {
   doc_ref_no: "",
   cand_no: "",
   cand_name: "",
+  dept_code: "",
   division: "",
   desig: "",
   join_date: "",
@@ -137,20 +131,10 @@ const dedupe = (opts: (MultiSelectOption | null)[]): MultiSelectOption[] => {
   return out;
 };
 
-/**
- * MultiSelectField is multi-select; the joining form stores ONE value.
- * Picking a new item replaces the old one, clicking the selected one clears it.
- */
 const pickSingle = (prev: string, next: string[]): string => {
   const cleaned = next.filter((v) => v !== ALL_SENTINEL);
   if (cleaned.length === 0) return "";
   return cleaned.find((v) => v !== prev) ?? prev;
-};
-
-/** Read-only text for a selected option (used in view mode). */
-const labelOf = (options: MultiSelectOption[], value?: string): string => {
-  if (!value) return "";
-  return options.find((o) => o.value === value)?.label ?? value;
 };
 
 // ── Add Pay Component Modal ───────────────────────────────────────────────────
@@ -276,11 +260,8 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
   const [errors, setErrors] = useState<{ doc_date?: string; cand_no?: string; cand_name?: string }>({});
   const [modalOpen, setModalOpen] = useState(false);
 
-  const [divOptions, setDivOptions] = useState<DivisionOption[]>([]);
-  const [desigOptions, setDesigOptions] = useState<DesigOption[]>([]);
   const [payCompOptions, setPayCompOptions] = useState<PayCompOption[]>([]);
-  const [divLoading, setDivLoading] = useState(false);
-  const [desigLoading, setDesigLoading] = useState(false);
+  const [applicantList, setApplicantList] = useState<ApplicantOption[]>([]);
   const [payCompLoading, setPayCompLoading] = useState(false);
 
   // ── Load dropdowns ───────────────────────────────────────────────────────
@@ -304,43 +285,70 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
     [loginid, companyCode],
   );
 
+  // Pay components (still used by the Add Pay Component modal)
   useEffect(() => {
-    const fetchAll = async () => {
-      setDivLoading(true);
-      setDesigLoading(true);
+    const fetchPayComps = async () => {
       setPayCompLoading(true);
       try {
-        const [divs, desigs, payComps] = await Promise.all([
-          getDynamicLookup(baseParams("AC_ASSETS_DEPRECIATION_DIVISION_LIST")),
-          getDynamicLookup(baseParams("MST_HR_MS_HR_DESIGNATION_LIST")),
-          getDynamicLookup(baseParams("PAY_COMPONENT_PAYUNIT_DependPayUnit")),
-        ]);
-        setDivOptions(Array.isArray(divs) ? (divs as DivisionOption[]) : []);
-        setDesigOptions(Array.isArray(desigs) ? (desigs as DesigOption[]) : []);
+        const payComps = await getDynamicLookup(baseParams("PAY_COMPONENT_PAYUNIT_DependPayUnit"));
         setPayCompOptions(Array.isArray(payComps) ? (payComps as PayCompOption[]) : []);
       } catch {
-        // silent — dropdowns degrade gracefully
+        // silent — dropdown degrades gracefully
       } finally {
-        setDivLoading(false);
-        setDesigLoading(false);
         setPayCompLoading(false);
       }
     };
-    void fetchAll();
+    void fetchPayComps();
   }, [baseParams]);
 
-  // MultiSelect options ("CODE - Name")
-  const divSelectOptions = useMemo(
-    () => dedupe(divOptions.map((d) => toOption(d.div_code, d.div_name))),
-    [divOptions],
-  );
-  const desigSelectOptions = useMemo(
-    () => dedupe(desigOptions.map((d) => toOption(d.desg_code, d.desg_name))),
-    [desigOptions],
-  );
+
+  useEffect(() => {
+    const loadApplicants = async () => {
+      try {
+        const res = await getDynamicLookup(baseParams("HR_CAM_INT_EVAL_FORM"));
+        const rows = Array.isArray(res)
+          ? res
+          : Array.isArray((res as { data?: unknown })?.data)
+            ? (res as { data: unknown[] }).data
+            : [];
+        setApplicantList(
+          (rows as Record<string, unknown>[]).map((r) => ({
+            cand_no: String(r.cand_no ?? r.CAND_NO ?? ""),
+            cand_name: String(r.cand_name ?? r.CAND_NAME ?? ""),
+            dept: String(r.dept ?? r.DEPT ?? ""),
+          })),
+        );
+      } catch {
+      }
+    };
+    void loadApplicants();
+  }, [baseParams]);
 
   const set = (field: keyof THrJoining, value: unknown) =>
     setForm((prev) => ({ ...prev, [field]: value }));
+
+
+  const handleCandidateChange = (candNo: string) => {
+    const a = applicantList.find((r) => r.cand_no === String(candNo));
+    setForm((prev) => ({
+      ...prev,
+      cand_no: candNo,
+      cand_name: a?.cand_name ?? "",
+      dept_code: a?.dept ?? "",
+      division: a?.dept === prev.dept_code ? prev.division : "",
+    }));
+    setErrors((p) => ({ ...p, cand_no: undefined, cand_name: undefined }));
+  };
+
+  const handleDeptChange = (deptCode: string) => {
+    setForm((prev) => ({
+      ...prev,
+      dept_code: deptCode,
+      division: deptCode === prev.dept_code ? prev.division : "",
+    }));
+  };
+
+  const lockClass = readonly ? "pointer-events-none opacity-70" : "";
 
   const text = (key: keyof THrJoining, type: "text" | "date" = "text") => ({
     type,
@@ -349,7 +357,6 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value),
   });
 
-  // ── Pay component row helpers ────────────────────────────────────────────
   const handleModalAdd = (data: Omit<PayComponentRow, "_rowId">) =>
     setPayComponents((prev) => [...prev, { ...data, _rowId: makeRowId() }]);
 
@@ -382,11 +389,14 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
           company_code: companyCode,
           doc_no: form.doc_no ? Number(form.doc_no) : undefined,
           doc_date: form.doc_date || undefined,
-          doc_type: form.doc_type || "MRF", // preserve existing doc_type on edit, default only on add
+          doc_type: form.doc_type || "MRF", 
           doc_ref_no: form.doc_ref_no || undefined,
           cand_no:
             form.cand_no !== undefined && form.cand_no !== "" ? String(form.cand_no) : undefined,
           cand_name: form.cand_name || undefined,
+          dept_code: form.dept_code || undefined, 
+          section_code: form.section_code || undefined,
+          grade_code: form.grade_code || undefined,
           division: form.division || undefined,
           desig: form.desig || undefined,
           join_date: form.join_date || undefined,
@@ -432,7 +442,17 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
             <Input {...text("doc_ref_no")} />
           </Field>
           <Field label="Candidate No" required error={errors.cand_no}>
-            <Input {...text("cand_no")} />
+            {/* stores cand_no; the lookup displays the candidate name */}
+            <div className={lockClass}>
+              <ParamLookup
+                parameter="HR_CAM_INT_EVAL_FORM"
+                valueField="cand_no"
+                descField="cand_name"
+                descHeader="Candidate No"
+                value={String(form.cand_no ?? "")}
+                onChange={(v) => handleCandidateChange(String(v ?? ""))}
+              />
+            </div>
           </Field>
           <Field label="Candidate Name" required error={errors.cand_name} className="md:col-span-2">
             <Input {...text("cand_name")} />
@@ -443,32 +463,69 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
       <SectionPanel title="Employment & Bank Details" icon={Briefcase}>
         <div className="grid gap-3 md:grid-cols-4">
           <Field label="Division">
-            {readonly ? (
-              <Input disabled value={labelOf(divSelectOptions, form.division)} />
-            ) : (
-              <MultiSelectField
-                className="freight-report-multi-select"
-                label=""
-                options={divSelectOptions}
-                loading={divLoading}
-                value={form.division ? [form.division] : []}
-                onChange={(v) => set("division", pickSingle(form.division ?? "", v))}
+            <div className={lockClass}>
+              <ParamLookup
+                key={`division-${form.dept_code ?? ""}`}
+                parameter="AC_ASSETS_DIVISION_LIST"
+                valueField="div_code"
+                descField="div_name"
+                descHeader="Division"
+                code2={form.dept_code ?? ""}
+                value={form.division ?? ""}
+                onChange={(v) => set("division", String(v ?? ""))}
               />
-            )}
+            </div>
+          </Field>
+          <Field label="Department">
+            <div className={lockClass}>
+              <ParamLookup
+                parameter="HR_CAM_DEPARTMENT_DEPTCODE"
+                valueField="dept_code"
+                descField="dept_name"
+                descHeader="Department"
+                value={form.dept_code ?? ""}
+                onChange={(v) => handleDeptChange(String(v ?? ""))}
+              />
+            </div>
+          </Field>
+          <Field label="Section">
+            <div className={lockClass}>
+              <ParamLookup
+                key={`section-${form.division ?? ""}-${form.dept_code ?? ""}`}
+                parameter="HR_DROPDOWN_MS_SECTION"
+                valueField="section_code"
+                descField="section_name"
+                descHeader="Section"
+                code2={form.division ?? ""}
+                code3={form.dept_code ?? ""}
+                value={form.section_code ?? ""}
+                onChange={(v) => set("section_code", String(v ?? ""))}
+              />
+            </div>
+          </Field>
+          <Field label="Grade">
+            <div className={lockClass}>
+              <ParamLookup
+                parameter="MS_EMP_HR_EMPLOYEE_GRADE"
+                valueField="grade_code"
+                descField="grade_name"
+                descHeader="Grade"
+                value={form.grade_code ?? ""}
+                onChange={(v) => set("grade_code", String(v ?? ""))}
+              />
+            </div>
           </Field>
           <Field label="Designation">
-            {readonly ? (
-              <Input disabled value={labelOf(desigSelectOptions, form.desig)} />
-            ) : (
-              <MultiSelectField
-                className="freight-report-multi-select"
-                label=""
-                options={desigSelectOptions}
-                loading={desigLoading}
-                value={form.desig ? [form.desig] : []}
-                onChange={(v) => set("desig", pickSingle(form.desig ?? "", v))}
+            <div className={lockClass}>
+              <ParamLookup
+                parameter="MST_HR_MS_HR_DESIGNATION_LIST"
+                valueField="desg_code"
+                descField="desg_name"
+                descHeader="Designation"
+                value={form.desig ?? ""}
+                onChange={(v) => set("desig", String(v ?? ""))}
               />
-            )}
+            </div>
           </Field>
           <Field label="Joining Date">
             <Input {...text("join_date", "date")} />
