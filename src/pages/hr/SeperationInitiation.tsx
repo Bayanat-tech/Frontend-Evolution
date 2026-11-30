@@ -15,6 +15,7 @@
 //    no row = new record with Request Date / Notice Start defaulted to today
 //  • Pay Month / Year are system-derived (see fetchPayMonthYear)
 //  • Separation Reason lookup is blocked until an Employee is chosen (uof_chk_criteria)
+//  • Reason Category is a LookupField on MS_HR_REASON_CATEGORY (REASON_CODE / REASON_NAME), blocked until an Employee is chosen
 
 import { useCallback, useState } from "react";
 import { CalendarClock, ClipboardList, RotateCcw, Save, UserMinus, Users, X } from "lucide-react";
@@ -40,7 +41,8 @@ type SeparationForm = {
   payYear: string;
   separationReason: string; // SEPARATION_REASON (code)
   separationReasonDisplay: string;
-  reasonCategory: string;
+  reasonCategory: string; // REASON_CATEGORY (MS_HR_REASON_CATEGORY.REASON_CODE)
+  reasonCategoryDisplay: string; // MS_HR_REASON_CATEGORY.REASON_NAME
   inNoticePeriod: "Y" | "N";
   noticePeriod: string; // days
   noticeStart: string;
@@ -51,15 +53,7 @@ type SeparationForm = {
   statusFlag: string;
 };
 
-// TODO: confirm against prod: SELECT DISTINCT REASON_CATEGORY / STATUS_FLAG FROM HR_EMP_SEPARATIONS
-const REASON_CATEGORIES = [
-  { code: "RESIGNATION", label: "Resignation" },
-  { code: "TERMINATION", label: "Termination" },
-  { code: "RETIREMENT", label: "Retirement" },
-  { code: "END_OF_CONTRACT", label: "End of Contract" },
-  { code: "OTHER", label: "Other" },
-];
-
+// TODO: confirm against prod: SELECT DISTINCT STATUS_FLAG FROM HR_EMP_SEPARATIONS
 const STATUS_OPTIONS = [
   { code: "N", label: "New" },
   { code: "A", label: "Approved" },
@@ -73,6 +67,7 @@ const emptyForm = (): SeparationForm => ({
   separationReason: "",
   separationReasonDisplay: "",
   reasonCategory: "",
+  reasonCategoryDisplay: "",
   inNoticePeriod: "Y",
   noticePeriod: "",
   noticeStart: "",
@@ -119,6 +114,7 @@ async function runSql(sql: string): Promise<Row[]> {
 const likeValue = (v: string) => (v && v.trim() ? sqlEscape(v.trim()) : "%");
 
 /* ── queries ── */
+
 function buildSeparationQuery(companyCode: string, employeeId: string) {
   return `
     SELECT
@@ -135,7 +131,10 @@ function buildSeparationQuery(companyCode: string, employeeId: string) {
       (SELECT r."SEP_REASON_DESC" FROM "MS_HR_SEPARATION_REASONS" r
         WHERE r."COMPANY_CODE" = s."COMPANY_CODE"
           AND r."SEP_REASON_CODE" = s."SEPARATION_REASON"
-          AND ROWNUM = 1) AS "SEP_REASON_DESC"
+          AND ROWNUM = 1) AS "SEP_REASON_DESC",
+      (SELECT c."REASON_NAME" FROM "MS_HR_REASON_CATEGORY" c
+        WHERE c."REASON_CODE" = s."REASON_CATEGORY"
+          AND ROWNUM = 1) AS "REASON_CATEGORY_NAME"
     FROM "HR_EMP_SEPARATIONS" s
     WHERE s."COMPANY_CODE" = '${sqlEscape(companyCode)}'
       AND s."EMPLOYEE_ID" = '${sqlEscape(employeeId)}'
@@ -208,6 +207,7 @@ function mapRowToForm(row: Row): SeparationForm {
     separationReason: pick(row, "SEPARATION_REASON"),
     separationReasonDisplay: pick(row, "SEP_REASON_DESC"),
     reasonCategory: pick(row, "REASON_CATEGORY"),
+    reasonCategoryDisplay: pick(row, "REASON_CATEGORY_NAME"),
     inNoticePeriod: pick(row, "IN_NOTICE_PERIOD") === "N" ? "N" : "Y",
     noticePeriod: pick(row, "NOTICE_PERIOD"),
     noticeStart: pick(row, "NOTICE_PERIOD_START_DATE"),
@@ -300,6 +300,7 @@ export default function SeparationInitiationPage() {
   const [dirty, setDirty] = useState(false);
   const [loadingRecord, setLoadingRecord] = useState(false);
   const [saving, setSaving] = useState(false);
+
   const navigate = useNavigate();
   const busy = loadingRecord || saving;
   const hasEmployee = Boolean(empId);
@@ -434,6 +435,24 @@ export default function SeparationInitiationPage() {
       `);
     },
     [companyCode, empId, toast],
+  );
+
+  const loadReasonCategories = useCallback(
+    async (query?: string) => {
+      if (!empId) {
+        toast.warning("Select an Employee first");
+        return [];
+      }
+      const term = query
+        ? `WHERE (UPPER(REASON_NAME) LIKE UPPER('%${sqlEscape(query)}%') OR REASON_CODE LIKE '%${sqlEscape(query)}%')`
+        : "";
+      return runSql(`
+        SELECT REASON_CODE, REASON_NAME
+        FROM MS_HR_REASON_CATEGORY ${term}
+        ORDER BY REASON_CODE
+      `);
+    },
+    [empId, toast],
   );
 
   /* ── cascade handlers ── */
@@ -740,18 +759,27 @@ export default function SeparationInitiationPage() {
           </Field>
 
           <Field label="Reason Category" required>
-            <Select
+            <LookupField
+              compact
+              label=""
               value={form.reasonCategory}
-              disabled={!hasEmployee}
-              onChange={(e) => setField("reasonCategory", e.target.value)}
-            >
-              <option value="">Select category</option>
-              {REASON_CATEGORIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.label}
-                </option>
-              ))}
-            </Select>
+              displayValue={form.reasonCategoryDisplay}
+              columns={[
+                { field: "REASON_CODE", header: "Code" },
+                { field: "REASON_NAME", header: "Description" },
+              ]}
+              valueField="REASON_CODE"
+              displayFields={["REASON_NAME"]}
+              loadOptions={loadReasonCategories}
+              onChange={(value, row) => {
+                setForm((prev) => ({
+                  ...prev,
+                  reasonCategory: value,
+                  reasonCategoryDisplay: row ? lv(row, "REASON_NAME") : "",
+                }));
+                setDirty(true);
+              }}
+            />
           </Field>
 
           <Field label="Separation Reason" required>

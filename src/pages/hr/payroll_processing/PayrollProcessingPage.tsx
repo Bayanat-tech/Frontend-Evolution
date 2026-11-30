@@ -1,7 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ColumnDef } from "@tanstack/react-table";
+import type { ComponentType } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, Play, Users, Lock, X, Download, Layers, Save } from "lucide-react";
+import {
+  AlertCircle,
+  BadgeCheck,
+  CheckCircle2,
+  Clock,
+  Download,
+  Info,
+  Layers,
+  Loader2,
+  Lock,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  SlidersHorizontal,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
 
 import { DataTable } from "../../../components/ui/DataTable";
 import { Button } from "../../../components/ui/Button";
@@ -13,62 +32,11 @@ import { DynamicQueryParams, getDynamicLookup } from "../../../api/lookups";
 import { api } from "../../../api/client";
 
 /* -------------------------------------------------------------------------- */
-/* Helpers                                                                    */
-/* -------------------------------------------------------------------------- */
-
-function formatDateForInput(d: Date | string | null | undefined): string {
-  if (!d) return "";
-  const date = typeof d === "string" ? new Date(d) : d;
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toISOString().slice(0, 10);
-}
-
-function formatDateDMY(d: Date | string | null | undefined): string {
-  const iso = formatDateForInput(d);
-  return iso ? iso.split("-").reverse().join("/") : "";
-}
-
-function todayISO(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-/** Reads a value from an Oracle row regardless of key casing. */
-function pick(row: any, key: string): any {
-  if (!row) return undefined;
-  return row[key] ?? row[key.toLowerCase()] ?? row[key.toUpperCase()];
-}
-
-function pickAny(row: any, ...keys: string[]): any {
-  if (!row) return undefined;
-  const squash = (s: string) => s.replace(/[^a-z0-9]/gi, "").toLowerCase();
-  const map = new Map<string, any>();
-  for (const k of Object.keys(row)) map.set(squash(k), row[k]);
-  for (const k of keys) {
-    const v = map.get(squash(k));
-    if (v !== undefined && v !== null && v !== "") return v;
-  }
-  return undefined;
-}
-
-const norm = (v: unknown) => String(v ?? "").trim().toUpperCase();
-
-/** Every identifier a lookup row might carry for an employee. */
-function employeeIdCandidates(row: any, fallback: string): string[] {
-  const keys = ["employee_id", "employee_code", "emp_code", "emp_id", "code", "value", "id"];
-  const list = [fallback, ...keys.map((k) => pick(row, k))].map(norm).filter(Boolean);
-  return Array.from(new Set(list));
-}
-
-/** Employee name: the main grid returns rpt_name, the employee lookup returns emp_name. */
-function nameOf(row: any): string {
-  return String(
-    pick(row, "rpt_name") || pick(row, "emp_name") || pick(row, "employee_name") || ""
-  ).trim();
-}
-
-/* -------------------------------------------------------------------------- */
 /* Types                                                                      */
 /* -------------------------------------------------------------------------- */
+
+/** A raw row coming back from the dynamic lookup / proc APIs (Oracle key casing varies). */
+type LookupRow = Record<string, unknown>;
 
 export interface PayrollEmployeeRow {
   select_emp?: number | boolean;
@@ -133,16 +101,100 @@ export interface AddDedRow {
 
 type TxnType = "E" | "D" | "ALL";
 
+type NoticeType = "success" | "error" | "info";
+interface Notice {
+  type: NoticeType;
+  message: string;
+}
+
+interface EmployeeOption {
+  value: string;
+  code: string;
+  label: string;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function formatDateForInput(d: Date | string | null | undefined): string {
+  if (!d) return "";
+  const date = typeof d === "string" ? new Date(d) : d;
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toISOString().slice(0, 10);
+}
+
+function formatDateDMY(d: Date | string | null | undefined): string {
+  const iso = formatDateForInput(d);
+  return iso ? iso.split("-").reverse().join("/") : "";
+}
+
+function todayISO(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** Reads a value from an Oracle row regardless of key casing. */
+function pickRaw(row: LookupRow | null | undefined, key: string): unknown {
+  if (!row) return undefined;
+  return row[key] ?? row[key.toLowerCase()] ?? row[key.toUpperCase()];
+}
+
+/** Same as pickRaw, but always a trimmed string ("" when missing). */
+function pickStr(row: LookupRow | null | undefined, key: string): string {
+  return String(pickRaw(row, key) ?? "").trim();
+}
+
+/** Looks a value up by any of several column names, ignoring case and punctuation. */
+function pickAny(row: LookupRow | null | undefined, ...keys: string[]): unknown {
+  if (!row) return undefined;
+  const squash = (s: string) => s.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  const map = new Map<string, unknown>();
+  for (const k of Object.keys(row)) map.set(squash(k), row[k]);
+  for (const k of keys) {
+    const v = map.get(squash(k));
+    if (v !== undefined && v !== null && v !== "") return v;
+  }
+  return undefined;
+}
+
+const norm = (v: unknown) => String(v ?? "").trim().toUpperCase();
+
+/** Every identifier a lookup row might carry for an employee. */
+function employeeIdCandidates(row: LookupRow | null, fallback: string): string[] {
+  const keys = ["employee_id", "employee_code", "emp_code", "emp_id", "code", "value", "id"];
+  const list = [fallback, ...keys.map((k) => pickRaw(row, k))].map(norm).filter(Boolean);
+  return Array.from(new Set(list));
+}
+
+/** Employee name: the main grid returns rpt_name, the employee lookup returns emp_name. */
+function nameOf(row: LookupRow | null | undefined): string {
+  return (
+    pickStr(row, "rpt_name") || pickStr(row, "emp_name") || pickStr(row, "employee_name") || ""
+  );
+}
+
+/** Pulls the backend's message out of an axios error (axios hides it inside e.response). */
+function apiErrorMessage(e: unknown, fallback: string): string {
+  const err = e as {
+    response?: { data?: { details?: string; message?: string } };
+    message?: string;
+  } | null;
+  const d = err?.response?.data;
+  return d?.details || d?.message || err?.message || fallback;
+}
+
+const fmtAmount = (n: number) =>
+  n.toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+
 /* -------------------------------------------------------------------------- */
 /* API                                                                        */
 /* -------------------------------------------------------------------------- */
 
 /**
  * Sync employee pay components before salary is processed.
- * Runs PROC_SYNC_HR_EMP_COMPONENTS through the dynamic SQL common proc
- * (same getDynamicLookup path as the other lookups on this page).
- *   code1 = company code                    (P_CODE1)
- *   code2 = employee ids, comma separated   (P_CODE2)  e.g. "101,102,103"
+ * Runs PROC_SYNC_HR_EMP_COMPONENTS through the dynamic SQL common proc.
+ *   val1s1 = company code
+ *   val1s2 = employee ids, comma separated   e.g. "101,102,103"
  */
 async function syncEmpComponents(
   companyCode: string,
@@ -160,12 +212,8 @@ async function syncEmpComponents(
     if (!res.data?.success) {
       throw new Error(res.data?.message || "Failed to sync employee components");
     }
-  } catch (e: any) {
-    // surface the backend's message (axios hides it inside e.response)
-    const d = e?.response?.data;
-    throw new Error(
-      d?.details || d?.message || e?.message || "Failed to sync employee components"
-    );
+  } catch (e) {
+    throw new Error(apiErrorMessage(e, "Failed to sync employee components"));
   }
 }
 
@@ -235,33 +283,24 @@ async function fetchAddDedData(params: {
     code4: params.txnType,
   };
 
-  const rows = (await getDynamicLookup(queryParams)) ?? [];
+  const rows = ((await getDynamicLookup(queryParams)) ?? []) as unknown as LookupRow[];
 
-  // DEBUG: shows what the backend really returns. Remove once fixed.
-  if (rows.length > 0) {
-    console.log("[AddDed] columns returned:", Object.keys(rows[0] as any));
-    console.log("[AddDed] first row:", rows[0]);
-  }
-
-  return (rows as any[]).map((r, i) => ({
-    doc_type: pickAny(r, "DOC_TYPE", "DOCTYPE", "DOC_TYPE_CODE", "TXN_TYPE") ?? null,
-    doc_no: pickAny(r, "DOC_NO", "DOCNO", "DOC_NUMBER") ?? null,
-    doc_date: pickAny(r, "DOC_DATE", "DOCDATE") ?? null,
+  return rows.map((r, i) => ({
+    doc_type: (pickAny(r, "DOC_TYPE", "DOCTYPE", "DOC_TYPE_CODE", "TXN_TYPE") as string) ?? null,
+    doc_no: (pickAny(r, "DOC_NO", "DOCNO", "DOC_NUMBER") as string | number) ?? null,
+    doc_date: (pickAny(r, "DOC_DATE", "DOCDATE") as string) ?? null,
     employee_code: String(pickAny(r, "EMPLOYEE_CODE", "EMP_CODE") ?? ""),
-    employee_name: String(
-      pickAny(r, "EMPLOYEE_NAME", "EMP_NAME", "RPT_NAME") ?? ""
-    ),
-    pay_comp_code: pickAny(r, "PAY_COMP_CODE") ?? null,
-    pay_comp_id: pickAny(r, "PAY_COMP_ID", "PAY_COMP_CODE") ?? null,
-    pay_comp_desc: pickAny(r, "PAY_COMP_DESC") ?? null,
-    pay_comp_earn_ded: pickAny(r, "PAY_COMP_EARN_DED") ?? null,
+    employee_name: String(pickAny(r, "EMPLOYEE_NAME", "EMP_NAME", "RPT_NAME") ?? ""),
+    pay_comp_code: (pickAny(r, "PAY_COMP_CODE") as string) ?? null,
+    pay_comp_id: (pickAny(r, "PAY_COMP_ID", "PAY_COMP_CODE") as string | number) ?? null,
+    pay_comp_desc: (pickAny(r, "PAY_COMP_DESC") as string) ?? null,
+    pay_comp_earn_ded: (pickAny(r, "PAY_COMP_EARN_DED") as string) ?? null,
     recover_mth_amt: Number(pickAny(r, "RECOVER_MTH_AMT") ?? 0) || 0,
-    serial_no:   pickAny(r, "SR_NO") ?? null,
+    serial_no: (pickAny(r, "SR_NO") as string | number) ?? null,
     cancel_status: "N" as const,
-    _rowKey: `adv-${pickAny(r, "DOC_NO") ?? i}-${i}`,
+    _rowKey: `adv-${String(pickAny(r, "DOC_NO") ?? i)}-${i}`,
   }));
 }
-
 
 /**
  * Save the ticked rows in ONE request (PUT /api/hr/consolidate/cancel).
@@ -283,10 +322,7 @@ async function saveConsolidation(params: {
     if (r.serial_no == null) missing.add("SERIAL_NO");
   }
   if (missing.size > 0) {
-    console.error("[AddDed] rows failing validation:", params.rows);
-    throw new Error(
-      `Populate query is not returning: ${Array.from(missing).join(", ")}`
-    );
+    throw new Error(`Populate query is not returning: ${Array.from(missing).join(", ")}`);
   }
 
   try {
@@ -306,10 +342,8 @@ async function saveConsolidation(params: {
     if (!res.data?.success) {
       throw new Error(res.data?.message || "Failed to save");
     }
-  } catch (e: any) {
-    // surface the backend's message (axios hides it inside e.response)
-    const d = e?.response?.data;
-    throw new Error(d?.details || d?.message || e?.message || "Failed to save");
+  } catch (e) {
+    throw new Error(apiErrorMessage(e, "Failed to save"));
   }
 }
 
@@ -385,6 +419,95 @@ async function calcEmployeeSalary(
 //   return res.data;
 // }
 
+// kept for the upcoming bulk-process wiring (see the commented calls in handleProcessPayroll)
+void processEmployeePayroll;
+void calcEmployeeSalary;
+
+/* -------------------------------------------------------------------------- */
+/* Small UI building blocks                                                   */
+/* -------------------------------------------------------------------------- */
+
+const SELECT_CLS =
+  "h-7 w-full rounded-md border border-[#E3E6EB] bg-white px-1.5 text-xs text-[#101828] outline-none transition-colors focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15";
+
+const LABEL_CLS = "grid gap-1.5 text-[12px] font-medium text-[#344054]";
+
+/** Page-level field label: small, bold, uppercase (matches the standard form screens). */
+const FIELD_LABEL_CLS =
+  "grid content-start gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-[#101828]";
+
+/** Floating, auto-dismissing notification (replaces window.alert). */
+function Toast({ notice, onClose }: { notice: Notice | null; onClose: () => void }) {
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(onClose, 5000);
+    return () => window.clearTimeout(t);
+  }, [notice, onClose]);
+
+  if (!notice) return null;
+
+  const tone = {
+    success: { box: "border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]", Icon: CheckCircle2 },
+    error: { box: "border-[#FECDCA] bg-[#FEF3F2] text-[#B42318]", Icon: AlertCircle },
+    info: { box: "border-[#C7D7FE] bg-[#EEF4FF] text-[#3538CD]", Icon: Info },
+  }[notice.type];
+
+  return (
+    <div className="pointer-events-none fixed right-5 top-5 z-[60] flex max-w-[420px]">
+      <div
+        role="status"
+        className={`pointer-events-auto flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-[13px] shadow-[0_8px_24px_rgba(16,24,40,0.12)] ${tone.box}`}
+      >
+        <tone.Icon className="mt-0.5 h-4 w-4 shrink-0" />
+        <span className="leading-snug">{notice.message}</span>
+        <button
+          type="button"
+          onClick={onClose}
+          className="ml-1 shrink-0 rounded p-0.5 opacity-60 transition-opacity hover:opacity-100"
+          aria-label="Dismiss"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  icon: Icon,
+  tone,
+}: {
+  label: string;
+  value: number;
+  icon: ComponentType<{ className?: string }>;
+  tone: "indigo" | "emerald" | "amber" | "slate";
+}) {
+  const tones = {
+    indigo: "bg-[#EEF0FF] text-[#4338CA]",
+    emerald: "bg-[#ECFDF3] text-[#067647]",
+    amber: "bg-[#FFFAEB] text-[#B54708]",
+    slate: "bg-[#F2F4F7] text-[#475467]",
+  } as const;
+
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-[#E3E6EB] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${tones[tone]}`}>
+        <Icon className="h-[18px] w-[18px]" />
+      </span>
+      <div className="min-w-0">
+        <div className="text-[11.5px] font-medium uppercase tracking-wide text-[#667085]">
+          {label}
+        </div>
+        <div className="text-[20px] font-semibold leading-tight tabular-nums text-[#101828]">
+          {value.toLocaleString()}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Populate Addition / Deductions modal                                       */
 /* -------------------------------------------------------------------------- */
@@ -438,11 +561,11 @@ function PopulateAddDedModal({
     staleTime: 0,
   });
 
-  const empOptions = useMemo(
+  const empOptions = useMemo<EmployeeOption[]>(
     () =>
-      ((empQuery.data ?? []) as any[])
+      ((empQuery.data ?? []) as unknown as LookupRow[])
         .map((r) => {
-          const code = String(pick(r, "employee_code") ?? "").trim();
+          const code = pickStr(r, "employee_code");
           return { value: code, code, label: nameOf(r) };
         })
         .filter((o) => o.value),
@@ -574,12 +697,12 @@ function PopulateAddDedModal({
   if (!open) return null;
 
   const th =
-    "sticky top-0 z-10 whitespace-nowrap border-b border-[#E3E6EB] bg-[#F9FAFB] px-3 py-2 text-left text-[12px] font-semibold text-[#344054]";
+    "sticky top-0 z-10 whitespace-nowrap border-b border-[#E3E6EB] bg-[#F9FAFB] px-3 py-2 text-left text-[11.5px] font-semibold uppercase tracking-wide text-[#475467]";
   const td = "whitespace-nowrap border-b border-[#EDEFF2] px-3 py-1.5 text-[13px] text-[#101828]";
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#101828]/50 p-4 backdrop-blur-[1px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -590,13 +713,18 @@ function PopulateAddDedModal({
       <div className="flex max-h-[90vh] w-full max-w-[1100px] flex-col overflow-hidden rounded-xl border border-[#E3E6EB] bg-white shadow-[0_20px_40px_rgba(16,24,40,0.25)]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#EDEFF2] px-5 py-3.5">
-          <div>
-            <h2 className="text-[15px] font-semibold tracking-tight text-[#101828]">
-              Populate Addition / Deductions
-            </h2>
-            <p className="text-[12px] text-[#667085]">
-              Select division, employees and transaction type, populate, tick the rows and save.
-            </p>
+          <div className="flex items-center gap-3">
+            <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#EEF0FF] text-[#4338CA]">
+              <Layers className="h-[18px] w-[18px]" />
+            </span>
+            <div>
+              <h2 className="text-[19px] font-semibold tracking-tight text-[#101828]">
+                Populate Addition / Deductions
+              </h2>
+              <p className="text-[14px] text-[#667085]">
+                Select division, employees and transaction type, populate, tick the rows and save.
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -611,7 +739,7 @@ function PopulateAddDedModal({
         {/* Filters */}
         <div className="border-b border-[#EDEFF2] bg-[#F7F8FA] px-5 py-4">
           <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <label className="grid gap-1.5 text-[12px] font-medium text-[#344054]">
+            <label className={LABEL_CLS}>
               <span>
                 Division <span className="text-[#DC2626]">*</span>
               </span>
@@ -619,9 +747,9 @@ function PopulateAddDedModal({
                 type="division"
                 value={mDivCode}
                 displayName={mDivName}
-                onChange={(value: string, row: any) => {
+                onChange={(value: string, row: LookupRow | null) => {
                   setMDivCode(value);
-                  setMDivName(row?.div_name ?? row?.name ?? "");
+                  setMDivName(pickStr(row, "div_name") || pickStr(row, "name"));
                   // employees depend on division
                   setMEmpCodes([]);
                   setData([]);
@@ -633,7 +761,7 @@ function PopulateAddDedModal({
             </label>
 
             {/* div (not label) so the click is not forwarded to the trigger twice */}
-            <div className="grid gap-1.5 text-[12px] font-medium text-[#344054]">
+            <div className={LABEL_CLS}>
               <span className="flex items-center gap-1.5">
                 <Users className="h-3.5 w-3.5 text-[#98A2B3]" />
                 Employee <span className="text-[#DC2626]">*</span>
@@ -650,7 +778,7 @@ function PopulateAddDedModal({
                 placeholder="Select employees…"
                 codeColumnLabel="Code"
                 labelColumnLabel="Name"
-                onChange={(v) => {
+                onChange={(v: string[]) => {
                   setMEmpCodes(v);
                   setData([]);
                   setPopulated(false);
@@ -659,7 +787,7 @@ function PopulateAddDedModal({
               />
             </div>
 
-            <label className="grid gap-1.5 text-[12px] font-medium text-[#344054]">
+            <label className={LABEL_CLS}>
               <span>
                 Type of Transaction <span className="text-[#DC2626]">*</span>
               </span>
@@ -697,13 +825,15 @@ function PopulateAddDedModal({
           </div>
 
           {success && (
-            <div className="mt-3 rounded-md bg-[#ECFDF3] px-2.5 py-1.5 text-[12px] text-[#067647]">
+            <div className="mt-3 flex items-center gap-1.5 rounded-md bg-[#ECFDF3] px-2.5 py-1.5 text-[12px] text-[#067647]">
+              <CheckCircle2 className="h-3.5 w-3.5" />
               {success}
             </div>
           )}
 
           {error && (
-            <div className="mt-3 rounded-md bg-[#FEF3F2] px-2.5 py-1.5 text-[12px] text-[#B42318]">
+            <div className="mt-3 flex items-center gap-1.5 rounded-md bg-[#FEF3F2] px-2.5 py-1.5 text-[12px] text-[#B42318]">
+              <AlertCircle className="h-3.5 w-3.5" />
               {error}
             </div>
           )}
@@ -756,52 +886,58 @@ function PopulateAddDedModal({
                   </td>
                 </tr>
               ) : (
-                data.map((r) => (
-                  <tr
-                    key={r._rowKey}
-                    className={
-                      selectedKeys.has(r._rowKey) ? "bg-[#F5F6FF]" : "hover:bg-[#F9FAFB]"
-                    }
-                  >
-                    <td className={td}>
-                      <input
-                        type="checkbox"
-                        className="accent-[#4F46E5]"
-                        aria-label="Select row"
-                        checked={selectedKeys.has(r._rowKey)}
-                        onChange={() => toggleRow(r._rowKey)}
-                      />
-                    </td>
-                    <td className={td}>{r.doc_no ?? ""}</td>
-                    <td className={td}>{formatDateDMY(r.doc_date)}</td>
-                    <td className={td}>{r.employee_code}</td>
-                    <td className={td}>{r.employee_name}</td>
-                    <td className={td}>{r.pay_comp_desc ?? ""}</td>
-                    <td className={td}>
-                      {String(r.pay_comp_earn_ded).toUpperCase() === "E"
-                        ? "Addition"
-                        : "Deduction"}
-                    </td>
-                    <td className={`${td} text-right tabular-nums`}>
-                      {r.recover_mth_amt.toLocaleString(undefined, {
-                        minimumFractionDigits: 3,
-                        maximumFractionDigits: 3,
-                      })}
-                    </td>
-                    <td className={td}>
-                      <select
-                        className="h-7 w-20 rounded-md border border-[#E3E6EB] bg-white px-1.5 text-xs text-[#101828] outline-none transition-colors focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
-                        value={r.cancel_status}
-                        onChange={(e) =>
-                          updateCancelStatus(r._rowKey, e.target.value as "Y" | "N")
-                        }
-                      >
-                        <option value="N">No</option>
-                        <option value="Y">Yes</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))
+                data.map((r) => {
+                  const isEarning = String(r.pay_comp_earn_ded).toUpperCase() === "E";
+                  return (
+                    <tr
+                      key={r._rowKey}
+                      className={
+                        selectedKeys.has(r._rowKey) ? "bg-[#F5F6FF]" : "hover:bg-[#F9FAFB]"
+                      }
+                    >
+                      <td className={td}>
+                        <input
+                          type="checkbox"
+                          className="accent-[#4F46E5]"
+                          aria-label="Select row"
+                          checked={selectedKeys.has(r._rowKey)}
+                          onChange={() => toggleRow(r._rowKey)}
+                        />
+                      </td>
+                      <td className={td}>{r.doc_no ?? ""}</td>
+                      <td className={td}>{formatDateDMY(r.doc_date)}</td>
+                      <td className={td}>{r.employee_code}</td>
+                      <td className={td}>{r.employee_name}</td>
+                      <td className={td}>{r.pay_comp_desc ?? ""}</td>
+                      <td className={td}>
+                        <span
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            isEarning
+                              ? "bg-[#ECFDF3] text-[#067647]"
+                              : "bg-[#FFFAEB] text-[#B54708]"
+                          }`}
+                        >
+                          {isEarning ? "Addition" : "Deduction"}
+                        </span>
+                      </td>
+                      <td className={`${td} text-right tabular-nums`}>
+                        {fmtAmount(r.recover_mth_amt)}
+                      </td>
+                      <td className={td}>
+                        <select
+                          className={`${SELECT_CLS} w-20`}
+                          value={r.cancel_status}
+                          onChange={(e) =>
+                            updateCancelStatus(r._rowKey, e.target.value as "Y" | "N")
+                          }
+                        >
+                          <option value="N">No</option>
+                          <option value="Y">Yes</option>
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -819,23 +955,14 @@ function PopulateAddDedModal({
           <span>
             Total:{" "}
             <strong className="font-semibold tabular-nums text-[#101828]">
-              {total.toLocaleString(undefined, {
-                minimumFractionDigits: 3,
-                maximumFractionDigits: 3,
-              })}
+              {fmtAmount(total)}
             </strong>
           </span>
         </div>
 
         {/* Footer */}
         <div className="flex items-center justify-end gap-2 border-t border-[#EDEFF2] px-5 py-3">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={onClose}
-            disabled={saving}
-          >
+          <Button type="button" size="sm" variant="outline" onClick={onClose} disabled={saving}>
             Close
           </Button>
           <Button
@@ -864,7 +991,7 @@ function PopulateAddDedModal({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Component                                                                  */
+/* Page                                                                       */
 /* -------------------------------------------------------------------------- */
 
 export default function PayrollProcessingPage() {
@@ -882,16 +1009,19 @@ export default function PayrollProcessingPage() {
   const [sectionName, setSectionName] = useState("");
   const [empId, setEmpId] = useState("");
   const [empName, setEmpName] = useState("");
-  const [empRow, setEmpRow] = useState<any | null>(null);
+  const [empRow, setEmpRow] = useState<LookupRow | null>(null);
   const [payDate, setPayDate] = useState(todayISO());
 
   // Table state
   const [rows, setRows] = useState<PayrollEmployeeRow[]>([]);
   const [selectedRows, setSelectedRows] = useState<PayrollEmployeeRow[]>([]);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const [processing, setProcessing] = useState(false);
 
-  // Modal
+  // UI
   const [addDedOpen, setAddDedOpen] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const closeNotice = useCallback(() => setNotice(null), []);
 
   const filtersReady = Boolean(companyCode && payDate);
   const hasHeaderEmployee = Boolean(empId && empRow);
@@ -923,10 +1053,10 @@ export default function PayrollProcessingPage() {
   useEffect(() => {
     if (!loadQuery.data) return;
 
-    let list = loadQuery.data.map((r, i) => ({
+    let list: PayrollEmployeeRow[] = loadQuery.data.map((r, i) => ({
       ...r,
-      rpt_name: nameOf(r),
-      emp_name: nameOf(r),
+      rpt_name: nameOf(r as unknown as LookupRow),
+      emp_name: nameOf(r as unknown as LookupRow),
       select_emp: r.select_emp ?? 0,
       processed: r.processed ?? 0,
       _rowKey: `db-${r.employee_id ?? i}-${i}`,
@@ -952,25 +1082,27 @@ export default function PayrollProcessingPage() {
   /* ── Process Payroll (runs directly) ───────────────────────────────────── */
   const handleProcessPayroll = useCallback(async () => {
     if (!divCode) {
-      alert("Division is required.");
+      setNotice({ type: "error", message: "Division is required." });
       return;
     }
     if (selectedRows.length === 0) return;
 
+    setProcessing(true);
     try {
       // await deleteAccrualTempData(companyCode, divCode, loginid);
 
-      const checkRows = await getDynamicLookup({
+      const checkRows = (await getDynamicLookup({
         parameter: "PAYROLL_Process",
         code1: companyCode,
-      });
+      })) as unknown as LookupRow[] | undefined;
 
-      const checkValue = Number(
-        (checkRows?.[0] as any)?.check_value ?? (checkRows?.[0] as any)?.CHECK_VALUE ?? 0
-      );
+      const checkValue = Number(pickRaw(checkRows?.[0], "check_value") ?? 0);
 
       if (checkValue !== 0) {
-        alert("Memo mismatch found. Please resolve before processing payroll.");
+        setNotice({
+          type: "error",
+          message: "Memo mismatch found. Please resolve before processing payroll.",
+        });
         return;
       }
 
@@ -1002,16 +1134,24 @@ export default function PayrollProcessingPage() {
         )
       );
 
-      alert(`${selectedRows.length} employee(s) marked for process.`);
+      setNotice({
+        type: "success",
+        message: `${selectedRows.length} employee(s) marked for process.`,
+      });
     } catch (err) {
-      alert((err as Error).message || "Failed to process payroll.");
+      setNotice({
+        type: "error",
+        message: (err as Error).message || "Failed to process payroll.",
+      });
+    } finally {
+      setProcessing(false);
     }
   }, [divCode, companyCode, loginid, selectedRows]);
 
   /* ── Cascade handlers ──────────────────────────────────────────────────── */
-  const onDivChange = (value: string, row: any) => {
+  const onDivChange = (value: string, row: LookupRow | null) => {
     setDivCode(value);
-    setDivName(row?.div_name ?? row?.name ?? "");
+    setDivName(pickStr(row, "div_name") || pickStr(row, "name"));
     setDeptCode("");
     setDeptName("");
     setSectionCode("");
@@ -1021,9 +1161,9 @@ export default function PayrollProcessingPage() {
     setEmpRow(null);
   };
 
-  const onDeptChange = (value: string, row: any) => {
+  const onDeptChange = (value: string, row: LookupRow | null) => {
     setDeptCode(value);
-    setDeptName(row?.dept_name ?? row?.name ?? "");
+    setDeptName(pickStr(row, "dept_name") || pickStr(row, "name"));
     setSectionCode("");
     setSectionName("");
     setEmpId("");
@@ -1031,17 +1171,19 @@ export default function PayrollProcessingPage() {
     setEmpRow(null);
   };
 
-  const onSectionChange = (value: string, row: any) => {
+  const onSectionChange = (value: string, row: LookupRow | null) => {
     setSectionCode(value);
-    setSectionName(row?.section_name ?? row?.name ?? "");
+    setSectionName(pickStr(row, "section_name") || pickStr(row, "name"));
 
-    if (row?.div_code) {
-      setDivCode(row.div_code);
-      setDivName(row.div_name ?? row.div_code);
+    const rowDiv = pickStr(row, "div_code");
+    if (rowDiv) {
+      setDivCode(rowDiv);
+      setDivName(pickStr(row, "div_name") || rowDiv);
     }
-    if (row?.dept_code) {
-      setDeptCode(row.dept_code);
-      setDeptName(row.dept_name ?? row.dept_code);
+    const rowDept = pickStr(row, "dept_code");
+    if (rowDept) {
+      setDeptCode(rowDept);
+      setDeptName(pickStr(row, "dept_name") || rowDept);
     }
 
     setEmpId("");
@@ -1049,22 +1191,25 @@ export default function PayrollProcessingPage() {
     setEmpRow(null);
   };
 
-  const onEmpChange = (value: string, row: any) => {
+  const onEmpChange = (value: string, row: LookupRow | null) => {
     setEmpId(value);
-    setEmpName(row?.emp_name ?? row?.rpt_name ?? row?.name ?? "");
+    setEmpName(pickStr(row, "emp_name") || pickStr(row, "rpt_name") || pickStr(row, "name"));
     setEmpRow(row ?? null);
 
-    if (row?.div_code) {
-      setDivCode(row.div_code);
-      setDivName(row.div_name ?? "");
+    const rowDiv = pickStr(row, "div_code");
+    if (rowDiv) {
+      setDivCode(rowDiv);
+      setDivName(pickStr(row, "div_name"));
     }
-    if (row?.dept_code) {
-      setDeptCode(row.dept_code);
-      setDeptName(row.dept_name ?? "");
+    const rowDept = pickStr(row, "dept_code");
+    if (rowDept) {
+      setDeptCode(rowDept);
+      setDeptName(pickStr(row, "dept_name"));
     }
-    if (row?.section_code) {
-      setSectionCode(row.section_code);
-      setSectionName(row.section_name ?? "");
+    const rowSection = pickStr(row, "section_code");
+    if (rowSection) {
+      setSectionCode(rowSection);
+      setSectionName(pickStr(row, "section_name"));
     }
   };
 
@@ -1074,37 +1219,51 @@ export default function PayrollProcessingPage() {
     setEmpRow(null);
   }, []);
 
+  const resetFilters = useCallback(() => {
+    setDivCode("");
+    setDivName("");
+    setDeptCode("");
+    setDeptName("");
+    setSectionCode("");
+    setSectionName("");
+    clearHeaderEmployee();
+    setPayDate(todayISO());
+  }, [clearHeaderEmployee]);
+
+  const filtersDirty = Boolean(divCode || deptCode || sectionCode || empId || payDate !== todayISO());
+
   /* ── Inline updates ────────────────────────────────────────────────────── */
   const updateRow = useCallback((rowKey: string, patch: Partial<PayrollEmployeeRow>) => {
     setRows((prev) => prev.map((r) => (r._rowKey === rowKey ? { ...r, ...patch } : r)));
   }, []);
 
-  const updateNewRowEmployee = useCallback((rowKey: string, empRow: any) => {
+  const updateNewRowEmployee = useCallback((rowKey: string, emp: LookupRow) => {
+    const s = (key: string) => pickStr(emp, key) || null;
     setRows((prev) =>
       prev.map((r) =>
         r._rowKey === rowKey
           ? {
               ...r,
-              employee_id: empRow?.employee_id ?? empRow?.value ?? "",
-              employee_code: empRow?.employee_code ?? "",
-              rpt_name: empRow?.rpt_name ?? empRow?.emp_name ?? "",
-              grade_name: empRow?.grade_name ?? null,
-              grade_code: empRow?.grade_code ?? null,
-              desg_name: empRow?.desg_name ?? null,
-              desg_code: empRow?.desg_code ?? null,
-              div_code: empRow?.div_code ?? r.div_code,
-              div_name: empRow?.div_name ?? r.div_name,
-              dept_code: empRow?.dept_code ?? r.dept_code,
-              dept_name: empRow?.dept_name ?? r.dept_name,
-              section_code: empRow?.section_code ?? r.section_code,
-              section_name: empRow?.section_name ?? r.section_name,
-              company_code: empRow?.company_code ?? r.company_code,
-              join_date: empRow?.join_date ?? null,
-              emp_status: empRow?.emp_status ?? null,
-              include_in_payroll: empRow?.include_in_payroll ?? "Y",
-              gender: empRow?.gender ?? null,
-              nationality: empRow?.nationality ?? null,
-              mobile_no: empRow?.mobile_no ?? null,
+              employee_id: pickStr(emp, "employee_id") || pickStr(emp, "value"),
+              employee_code: pickStr(emp, "employee_code"),
+              rpt_name: pickStr(emp, "rpt_name") || pickStr(emp, "emp_name"),
+              grade_name: s("grade_name"),
+              grade_code: s("grade_code"),
+              desg_name: s("desg_name"),
+              desg_code: s("desg_code"),
+              div_code: s("div_code") ?? r.div_code,
+              div_name: s("div_name") ?? r.div_name,
+              dept_code: s("dept_code") ?? r.dept_code,
+              dept_name: s("dept_name") ?? r.dept_name,
+              section_code: s("section_code") ?? r.section_code,
+              section_name: s("section_name") ?? r.section_name,
+              company_code: pickStr(emp, "company_code") || r.company_code,
+              join_date: (pickRaw(emp, "join_date") as string | Date | null) ?? null,
+              emp_status: s("emp_status"),
+              include_in_payroll: pickStr(emp, "include_in_payroll") || "Y",
+              gender: s("gender"),
+              nationality: s("nationality"),
+              mobile_no: s("mobile_no"),
             }
           : r
       )
@@ -1112,7 +1271,7 @@ export default function PayrollProcessingPage() {
   }, []);
 
   /* ── Columns (editable) ────────────────────────────────────────────────── */
-  const columns = useMemo<ColumnDef<PayrollEmployeeRow, any>[]>(
+  const columns = useMemo<ColumnDef<PayrollEmployeeRow, unknown>[]>(
     () => [
       {
         id: "select",
@@ -1165,15 +1324,15 @@ export default function PayrollProcessingPage() {
                   code2={deptCode || ""}
                   code3={sectionCode || ""}
                   code4={companyCode}
-                  onChange={(_val, empRow) => {
-                    if (empRow) updateNewRowEmployee(r._rowKey!, empRow);
+                  onChange={(_val: string, emp: LookupRow | null) => {
+                    if (emp) updateNewRowEmployee(r._rowKey!, emp);
                   }}
                   label=""
                 />
               </div>
             );
           }
-          return r.employee_code ?? "";
+          return <span className="font-medium text-[#101828]">{r.employee_code ?? ""}</span>;
         },
         size: 160,
       },
@@ -1216,15 +1375,7 @@ export default function PayrollProcessingPage() {
       {
         accessorKey: "join_date",
         header: "Join Date",
-        cell: ({ row }) => {
-          const v = row.original.join_date;
-          if (!v) return "";
-          try {
-            return formatDateForInput(v).split("-").reverse().join("/");
-          } catch {
-            return String(v);
-          }
-        },
+        cell: ({ row }) => formatDateDMY(row.original.join_date),
         size: 100,
       },
       {
@@ -1234,7 +1385,7 @@ export default function PayrollProcessingPage() {
           const r = row.original;
           return (
             <select
-              className="h-7 w-full rounded-md border border-[#E3E6EB] bg-white px-1.5 text-xs text-[#101828] outline-none transition-colors focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
+              className={SELECT_CLS}
               value={r.include_in_payroll ?? "Y"}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => updateRow(r._rowKey!, { include_in_payroll: e.target.value })}
@@ -1249,7 +1400,18 @@ export default function PayrollProcessingPage() {
       {
         accessorKey: "sal_processed",
         header: "Sal Processed",
-        cell: ({ row }) => String(row.original.sal_processed ?? 0),
+        cell: ({ row }) => {
+          const n = Number(row.original.sal_processed ?? 0);
+          return (
+            <span
+              className={`inline-flex min-w-[28px] justify-center rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                n > 0 ? "bg-[#ECFDF3] text-[#067647]" : "bg-[#F2F4F7] text-[#667085]"
+              }`}
+            >
+              {String(row.original.sal_processed ?? 0)}
+            </span>
+          );
+        },
         size: 90,
       },
       {
@@ -1259,7 +1421,7 @@ export default function PayrollProcessingPage() {
           const r = row.original;
           return (
             <select
-              className="h-7 w-full rounded-md border border-[#E3E6EB] bg-white px-1.5 text-xs text-[#101828] outline-none transition-colors focus:border-[#4F46E5] focus:ring-2 focus:ring-[#4F46E5]/15"
+              className={SELECT_CLS}
               value={String(r.adv_paid ?? "N")}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => updateRow(r._rowKey!, { adv_paid: e.target.value })}
@@ -1278,21 +1440,32 @@ export default function PayrollProcessingPage() {
           const r = row.original;
           const checked = Boolean(Number(r.processed));
           return (
-            <input
-              type="checkbox"
-              className="accent-[#4F46E5]"
-              checked={checked}
+            <label
+              className="inline-flex cursor-pointer items-center gap-1.5"
               onClick={(e) => e.stopPropagation()}
-              onChange={(e) =>
-                updateRow(r._rowKey!, {
-                  processed: e.target.checked ? 1 : 0,
-                  select_emp: e.target.checked ? 1 : 0,
-                })
-              }
-            />
+            >
+              <input
+                type="checkbox"
+                className="accent-[#4F46E5]"
+                checked={checked}
+                onChange={(e) =>
+                  updateRow(r._rowKey!, {
+                    processed: e.target.checked ? 1 : 0,
+                    select_emp: e.target.checked ? 1 : 0,
+                  })
+                }
+              />
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  checked ? "bg-[#ECFDF3] text-[#067647]" : "bg-[#F2F4F7] text-[#667085]"
+                }`}
+              >
+                {checked ? "Done" : "Pending"}
+              </span>
+            </label>
           );
         },
-        size: 80,
+        size: 110,
       },
     ],
     [companyCode, divCode, deptCode, sectionCode, updateNewRowEmployee, updateRow]
@@ -1300,25 +1473,88 @@ export default function PayrollProcessingPage() {
 
   const loading = loadQuery.isFetching;
   const employeeCount = rows.length;
+  const processedCount = useMemo(
+    () => rows.filter((r) => Boolean(Number(r.processed))).length,
+    [rows]
+  );
+  const pendingCount = employeeCount - processedCount;
+
+  const lastRefreshed = loadQuery.dataUpdatedAt
+    ? new Date(loadQuery.dataUpdatedAt).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })
+    : "";
 
   return (
     <div className="flex min-h-full flex-col gap-4 bg-[#F7F8FA] p-4">
-      {/* Page header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-[15px] font-semibold tracking-tight text-[#101828]">
-            Payroll Processing
-          </h1>
-          <p className="text-[13px] text-[#667085]">
-            Review, adjust, and process payroll for a selected period.
-          </p>
+      <Toast notice={notice} onClose={closeNotice} />
+
+      {/* Page header (standard) */}
+      <div className="overflow-hidden rounded-xl border border-[#E3E6EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <div className="h-1 w-full bg-gradient-to-r from-[#0B3B8C] via-[#1D6FD8] to-[#38BDF8]" />
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+          <div className="flex items-center gap-3">
+            <span className="grid h-8 w-8 place-items-center rounded-lg border border-[#C7D7FE] bg-[#EEF4FF] text-[#0B3B8C]">
+              <Wallet className="h-[18px] w-[18px]" />
+            </span>
+            <h1 className="text-[18px] font-semibold tracking-tight text-[#101828]">
+              Payroll Processing
+            </h1>
+            <span
+              className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                divCode
+                  ? "border-[#ABEFC6] bg-[#ECFDF3] text-[#067647]"
+                  : "border-[#FEDF89] bg-[#FFFAEB] text-[#B54708]"
+              }`}
+            >
+              {divCode ? "Employee Selected" : "Select Employee"}
+            </span>
+          </div>
+
+          {lastRefreshed && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E3E6EB] bg-white px-2.5 py-1 text-[12px] text-[#667085]">
+              <Clock className="h-3.5 w-3.5 text-[#98A2B3]" />
+              Updated {lastRefreshed}
+            </span>
+          )}
+          {/* <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!filtersReady || loading}
+            onClick={() => void loadQuery.refetch()}
+          >
+            <RefreshCw className={`mr-1.5 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button> */}
         </div>
       </div>
 
       {/* Filters */}
-      <div className="rounded-lg border border-[#E3E6EB] bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
-          <label className="grid gap-1.5 text-[12px] font-medium text-[#344054]">
+      <div className="overflow-hidden rounded-xl border border-[#E3E6EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <div className="flex items-center justify-between border-b border-[#EDEFF2] bg-[#F9FAFB] px-3 py-2">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#0B3B8C] text-white">
+              <SlidersHorizontal className="h-4 w-4" />
+            </span>
+            <h2 className="text-[13px] font-semibold tracking-tight text-[#101828]">Filters</h2>
+          </div>
+          {filtersDirty && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 text-[12px] font-medium text-[#4F46E5] transition-colors hover:text-[#4338CA]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-x-4 gap-y-3 p-3 md:grid-cols-2 xl:grid-cols-5">
+          <label className={FIELD_LABEL_CLS}>
             <span>
               Division <span className="text-[#DC2626]">*</span>
             </span>
@@ -1332,7 +1568,7 @@ export default function PayrollProcessingPage() {
             />
           </label>
 
-          <label className="grid gap-1.5 text-[12px] font-medium text-[#344054]">
+          <label className={FIELD_LABEL_CLS}>
             <span>
               Department <span className="text-[#DC2626]">*</span>
             </span>
@@ -1347,7 +1583,7 @@ export default function PayrollProcessingPage() {
             />
           </label>
 
-          <label className="grid gap-1.5 text-[12px] font-medium text-[#344054]">
+          <label className={FIELD_LABEL_CLS}>
             <span>
               Section <span className="text-[#DC2626]">*</span>
             </span>
@@ -1363,11 +1599,8 @@ export default function PayrollProcessingPage() {
             />
           </label>
 
-          <label className="grid gap-1.5 text-[12px] font-medium text-[#344054]">
-            <span className="flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5 text-[#98A2B3]" />
-              Emp Code
-            </span>
+          <label className={FIELD_LABEL_CLS}>
+            <span>Emp Code</span>
             <div className="flex items-center gap-1.5">
               <div className="flex-1">
                 <DynamicDropDown
@@ -1385,7 +1618,7 @@ export default function PayrollProcessingPage() {
                 <button
                   type="button"
                   onClick={clearHeaderEmployee}
-                  className="h-8 shrink-0 rounded-md border border-[#E3E6EB] px-2 text-[11px] font-medium text-[#667085] transition-colors hover:bg-[#F2F4F7]"
+                  className="h-[38px] shrink-0 rounded-md border border-[#E3E6EB] px-2 text-[11px] font-medium text-[#667085] transition-colors hover:bg-[#F2F4F7]"
                   title="Clear selected employee"
                 >
                   Clear
@@ -1394,13 +1627,13 @@ export default function PayrollProcessingPage() {
             </div>
           </label>
 
-          <label className="grid gap-1.5 text-[12px] font-medium text-[#344054]">
+          <label className={FIELD_LABEL_CLS}>
             <span>
               Payroll Date <span className="text-[#DC2626]">*</span>
             </span>
             <Input
               type="date"
-              className="h-8 rounded-md border-[#E3E6EB] text-[13px] focus-visible:ring-[#4F46E5]/15"
+              className="h-[38px] rounded-md border-[#E3E6EB] bg-white text-[13px] focus-visible:ring-[#4F46E5]/15"
               value={payDate}
               onChange={(e) => setPayDate(e.target.value)}
             />
@@ -1408,55 +1641,79 @@ export default function PayrollProcessingPage() {
         </div>
 
         {hasHeaderEmployee && (
-          <div className="mt-3 flex items-center gap-1.5 rounded-md bg-[#EEF0FF] px-2.5 py-1.5 text-[12px] text-[#4338CA]">
+          <div className="mx-3 mb-3 flex items-center gap-1.5 rounded-md bg-[#EEF0FF] px-2.5 py-1.5 text-[12px] text-[#4338CA]">
             <Lock className="h-3 w-3" />
             New rows will use <strong className="font-semibold">{empName}</strong>{" "}
             automatically — no need to select an employee per row.
           </div>
         )}
-
-        {/* Actions */}
-        <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#EDEFF2] pt-4">
-          {loading && (
-            <span className="mr-auto flex items-center gap-1.5 text-[12px] text-[#667085]">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Loading…
-            </span>
-          )}
-
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={loading || !companyCode}
-            onClick={() => setAddDedOpen(true)}
-          >
-            <Layers className="mr-1.5 h-4 w-4" />
-            Consolidate
-          </Button>
-
-          <Button
-            type="button"
-            size="sm"
-            className="bg-[#101828] text-white hover:bg-[#1D2939]"
-            disabled={!hasLoaded || loading || selectedRows.length === 0}
-            onClick={handleProcessPayroll}
-          >
-            <Play className="mr-1.5 h-4 w-4" />
-            Process Payroll
-          </Button>
-        </div>
       </div>
 
-      {/* Table */}
-      <div className="overflow-hidden rounded-lg border border-[#E3E6EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard label="Employees" value={employeeCount} icon={Users} tone="indigo" />
+        <StatCard label="Selected" value={selectedRows.length} icon={BadgeCheck} tone="slate" />
+        <StatCard label="Processed" value={processedCount} icon={CheckCircle2} tone="emerald" />
+        <StatCard label="Pending" value={pendingCount} icon={Clock} tone="amber" />
+      </div>
+
+      {/* Table card with action bar */}
+      <div className="overflow-hidden rounded-xl border border-[#E3E6EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EDEFF2] bg-[#F9FAFB] px-4 py-2.5">
+          <div className="flex items-center gap-2 text-[13px] text-[#667085]">
+            {loading ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Loading employees…
+              </span>
+            ) : selectedRows.length > 0 ? (
+              <span>
+                <strong className="font-semibold text-[#101828]">{selectedRows.length}</strong>{" "}
+                employee(s) selected
+              </span>
+            ) : (
+              <span>Tick employees in the grid to process payroll.</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={loading || processing || !companyCode}
+              onClick={() => setAddDedOpen(true)}
+            >
+              <Layers className="mr-1.5 h-4 w-4" />
+              Consolidate
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              className="bg-[#0B3B8C] text-white hover:bg-[#09306F]"
+              disabled={!hasLoaded || loading || processing || selectedRows.length === 0}
+              onClick={() => void handleProcessPayroll()}
+            >
+              {processing ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <Play className="mr-1.5 h-4 w-4" />
+              )}
+              {processing
+                ? "Processing…"
+                : `Process Payroll${selectedRows.length > 0 ? ` (${selectedRows.length})` : ""}`}
+            </Button>
+          </div>
+        </div>
+
         <DataTable
           columns={columns}
           data={rows}
           loading={loadQuery.isFetching}
           loaderType="circle"
           density="compact"
-          height={420}
+          height={460}
           stickyFirstColumn
           stickyLastColumn={false}
           enablePagination
@@ -1474,20 +1731,6 @@ export default function PayrollProcessingPage() {
         />
       </div>
 
-      {/* Footer */}
-      <div className="flex items-center justify-between rounded-lg border border-[#E3E6EB] bg-white px-4 py-2.5 text-[13px] text-[#667085]">
-        <span>
-          Employee Payroll Count:{" "}
-          <strong className="font-semibold text-[#101828]">{employeeCount}</strong>
-        </span>
-        {selectedRows.length > 0 && (
-          <span>
-            Selected:{" "}
-            <strong className="font-semibold text-[#101828]">{selectedRows.length}</strong>
-          </span>
-        )}
-      </div>
-
       {/* Populate Addition / Deductions modal */}
       <PopulateAddDedModal
         open={addDedOpen}
@@ -1498,8 +1741,8 @@ export default function PayrollProcessingPage() {
         initialEmployees={
           selectedRows.length > 0
             ? selectedRows.map((r) => ({ employee_code: r.employee_code, rpt_name: r.rpt_name }))
-            : empRow?.employee_code
-            ? [{ employee_code: empRow.employee_code, rpt_name: empName }]
+            : pickStr(empRow, "employee_code")
+            ? [{ employee_code: pickStr(empRow, "employee_code"), rpt_name: empName }]
             : []
         }
         onClose={() => setAddDedOpen(false)}
