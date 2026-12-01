@@ -292,6 +292,7 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
 import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
+import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
   type WorkspaceRouteContext = {
     pathname: string;
     activeApp?: MenuNode;
@@ -1817,8 +1818,6 @@ return <PurchaseSalesDashboard />;
       element: () => <AppraisalWeightageMaster />,
     },
 
-    
-
     {
       name: "Application Progress",
       match: (context) => isApplicationProgressRoute(context),
@@ -1836,7 +1835,11 @@ return <PurchaseSalesDashboard />;
         isHrRoute(context) && isHrEmployeePayUnitsRoute(context),
       element: () => <HrEmployeePayUnits />,
     },
-
+    {
+      name: "Quotation Comparison",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hr/transactions/memo_and_forms/appoinment_letter"),
+      element: () => <HrAppointmentLetterPage />
+    },
     // ----------------------------- HR Pay Componants Routes --------------------------------
    {
   name: "HR Pay Units",
