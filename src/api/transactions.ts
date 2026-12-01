@@ -2445,6 +2445,28 @@ export async function getApplicantInfoReportHtml(params: ReportParams): Promise<
   return response.data as string;
 }
 
+
+//-------JOINING FORM----------------------------------------------
+export async function getJoiningReportHtml(params:ReportParams):Promise<string>{
+  const response = await api.post(
+    `/api/finance/transactions/reports/getJoiningReport/html?print=false`,
+    params,
+    {responseType:"text"}
+  );
+  return response.data as string;
+}
+
+// ----------Interview Evaluation Report — HTML (inline preview)----------------
+export async function getInterviewEvalReportHtml(params: ReportParams): Promise<string> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/getInterviewEvalReport/html?print=false`,
+    params,
+    { responseType: "text" }
+  );
+  return response.data as string;
+}
+
+
 // ----------Employee Assessment Report — HTML (inline preview)----------------
 export async function getEmployeeAssessmentReportHtml(params: ReportParams): Promise<string> {
   const response = await api.post(

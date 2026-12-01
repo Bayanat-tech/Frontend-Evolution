@@ -20,10 +20,13 @@ import {
 } from "../../components/ui/MultiSelectField";
 import { useAuth } from "../../state/AuthContext";
 import hrJoinServiceInstance from "./insUpdHrJoinRpt";
+import { getJoiningReportHtml } from "../../api/transactions";
+import { NewReportDialog } from "../../components/new_report_format";
 
 /* ✅ Expose save() to the parent (header Save button) */
 export type HrJoiningFormHandle = {
   save: () => Promise<void>;
+  print: () => void;
 };
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -136,6 +139,132 @@ const pickSingle = (prev: string, next: string[]): string => {
   if (cleaned.length === 0) return "";
   return cleaned.find((v) => v !== prev) ?? prev;
 };
+
+// ── Report (form aur list page dono isko use karte hain) ─────────────────────
+
+type LookupRow = Record<string, unknown>;
+
+const clean = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
+
+// code ke badle naam; lookup fail ho ya match na mile to code wapas
+async function lookupName(
+  params: { parameter: string; loginid: string; code1: string; code2?: string },
+  code: unknown,
+  codeKey: string,
+  nameKey: string,
+): Promise<string> {
+  const wanted = clean(code);
+  if (!wanted) return "";
+  const pickKey = (row: LookupRow, key: string) => clean(row[key] ?? row[key.toUpperCase()]);
+  try {
+    const res: unknown = await getDynamicLookup(params);
+    const data = Array.isArray(res) ? res : (res as { data?: unknown } | null)?.data;
+    const rows = Array.isArray(data) ? (data as LookupRow[]) : [];
+    const match = rows.find((r) => pickKey(r, codeKey) === wanted);
+    return (match && pickKey(match, nameKey)) || wanted;
+  } catch {
+    return wanted;
+  }
+}
+
+/**
+ * openReport(data, true)  -> saved record, backend DB se padhega (Actions column / View)
+ * openReport(data)        -> screen ka data print hoga (Add / Edit)
+ * reportDialog ko component ke JSX mein render karna zaroori hai.
+ */
+export function useJoiningReport(loginid: string, companyCode: string) {
+  const [open, setOpen] = useState(false);
+  const [html, setHtml] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const openReport = useCallback(
+    async (data: Record<string, unknown>, saved = false) => {
+      setOpen(true);
+      setHtml(null);
+      setError("");
+      setLoading(true);
+      try {
+        const base = { loginid, code1: companyCode };
+        const [divisionName, designationName] = await Promise.all([
+          lookupName(
+            { ...base, parameter: "AC_ASSETS_DIVISION_LIST", code2: clean(data.dept_code) },
+            data.division, "div_code", "div_name",
+          ),
+          lookupName(
+            { ...base, parameter: "MST_HR_MS_HR_DESIGNATION_LIST" },
+            data.desig, "desg_code", "desg_name",
+          ),
+        ]);
+        setHtml(
+          await getJoiningReportHtml({
+            parameter: "HR_JOIN_RPT_REPORT",
+            loginid,
+            company_code: companyCode,
+            division_name: divisionName,
+            designation_name: designationName,
+            ...(saved ? { doc_no: data.doc_no } : { record: data }),
+          }),
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load report. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loginid, companyCode],
+  );
+
+  const openInNewWindow = () => {
+    if (!html) return;
+    const url = window.URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    const win = window.open(url, "_blank");
+    if (win) setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+    else window.URL.revokeObjectURL(url);
+  };
+
+  const downloadPdf = () => {
+    if (!html) return;
+    document.getElementById("joining-print-iframe")?.remove();
+    const frame = document.createElement("iframe");
+    frame.id = "joining-print-iframe";
+    frame.setAttribute("sandbox", "allow-same-origin allow-scripts allow-modals");
+    frame.style.cssText =
+      "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+    frame.onload = () =>
+      setTimeout(() => {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      }, 300);
+    frame.srcdoc = html;
+    document.body.appendChild(frame);
+  };
+
+  const reportDialog = (
+    <NewReportDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+        setHtml(null);
+      }}
+      title="Joining Report"
+      htmlContent={html}
+      loading={loading}
+      error={error || null}
+      meta={{
+        companyName: companyCode,
+        user: loginid,
+        period: "-",
+        status: "Joining",
+        generatedAt: new Date().toLocaleString(),
+      }}
+      onOpenInNewWindow={openInNewWindow}
+      onDownloadPdf={downloadPdf}
+    />
+  );
+
+  return { openReport, reportDialog };
+}
 
 // ── Add Pay Component Modal ───────────────────────────────────────────────────
 
@@ -422,9 +551,13 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
     }
   };
 
-  /* ✅ Expose save() to parent */
+  // Print — View mein saved record, Add / Edit mein screen ka data
+  const { openReport, reportDialog } = useJoiningReport(loginid, companyCode);
+
+  /* ✅ Expose save() / print() to parent */
   useImperativeHandle(ref, () => ({
     save: handleSubmit,
+    print: () => void openReport({ ...form, payComponents }, readonly),
   }));
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -631,6 +764,8 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
         onClose={() => setModalOpen(false)}
         onAdd={handleModalAdd}
       />
+
+      {reportDialog}
     </div>
   );
 });
