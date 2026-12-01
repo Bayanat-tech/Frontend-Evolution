@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import {
-  Edit2, Eye, Loader2, Plus, RefreshCw, Save, Send, Trash2, UserPlus, X,
+  Edit2, Eye, Loader2, Plus, Printer, RefreshCw, Save, Send, Trash2, UserPlus, X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { executeDynamicDelete, getDynamicLookup } from "../../api/lookups";
@@ -11,6 +11,7 @@ import { Dialog } from "../../components/ui/Dialog";
 import { useAuth } from "../../state/AuthContext";
 import {
   AddApplicantForm,
+  useApplicantReport,
   type ApplicantFormHandle,
   type FormMode,
 } from "./Addapplicantform";
@@ -176,6 +177,9 @@ export function ApplicantInfoPage() {
     if (shouldRefetch) void loadRows();
   };
 
+  /* ── Print (Actions column) ── */
+  const { openReport, reportDialog } = useApplicantReport(loginid, companyCode);
+
   /* ── Delete ── */
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -240,7 +244,7 @@ export function ApplicantInfoPage() {
       {
         id: "actions",
         header: "Actions",
-        size: 110,
+        size: 140,
         enableSorting: false,
         enableColumnFilter: false,
         cell: ({ row }) => (
@@ -263,6 +267,14 @@ export function ApplicantInfoPage() {
             </button>
             <button
               type="button"
+              className="h-6 w-6 grid place-items-center text-slate-500 hover:text-[#00378C] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+              onClick={() => void openReport(row.original, true)}
+              title="Print"
+            >
+              <Printer size={13} />
+            </button>
+            <button
+              type="button"
               className="h-6 w-6 grid place-items-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
               onClick={() => setDeleteTarget(row.original)}
               title="Delete"
@@ -273,7 +285,7 @@ export function ApplicantInfoPage() {
         ),
       },
     ],
-    [],
+    [openReport],
   );
 
   const formBadge = formMode === "add" ? "Draft" : editing ? "Editing" : "View only";
@@ -321,6 +333,16 @@ export function ApplicantInfoPage() {
           <>
             <Button type="button" size="sm" variant="outline" onClick={closeForm} disabled={saving}>
               <X size={14} /> Close
+            </Button>
+            {/* Print — Add, Edit aur View teeno mein */}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => formRef.current?.print()}
+              disabled={saving}
+            >
+              <Printer size={14} /> Print
             </Button>
             {!readonly && (
               <>
@@ -400,6 +422,8 @@ export function ApplicantInfoPage() {
           Confirm delete for document <strong>{deleteTarget?.doc_no}</strong>?
         </p>
       </Dialog>
+
+      {reportDialog}
     </section>
   );
 }
