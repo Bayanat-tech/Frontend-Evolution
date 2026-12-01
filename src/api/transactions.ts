@@ -2281,6 +2281,60 @@ export async function exportPurchaseRegisterExcel(params: ReportParams): Promise
   window.URL.revokeObjectURL(url);
 }
 
+// ── Debit Note Register Report & Excel ──
+export async function openDebitNoteRegisterReport(params: ReportParams) {
+  return await openReportInTab(
+    `/api/finance/transactions/reports/debit-note-register/html`,
+    params
+  );
+}
+
+export async function exportDebitNoteRegisterExcel(params: ReportParams): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/debit-note-register/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Debit_Note_Register.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+// ── Credit Note Register Report & Excel ──
+export async function openCreditNoteRegisterReport(params: ReportParams) {
+  return await openReportInTab(
+    `/api/finance/transactions/reports/credit-note-register/html`,
+    params
+  );
+}
+
+export async function exportCreditNoteRegisterExcel(params: ReportParams): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/credit-note-register/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Credit_Note_Register.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 // ── Day Book Report & Excel ──
 export async function openDayBookReport(params: ReportParams) {
   return await openReportInTab(
