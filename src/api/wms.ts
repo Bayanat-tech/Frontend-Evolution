@@ -1494,12 +1494,6 @@ export type THrEmpComponentSaveResult = {
   details?: string;
 };
 
-/**
- * POSTs a single HR_EMP_COMPONENTS row. The backend reads req.body?.component
- * (singular), so the row is wrapped as { component } here — sending the raw
- * payload directly (as the previous version of this function did) means
- * `component` arrives as undefined and the backend 400s.
- */
 export async function insUpdHrEmpComponentApi<TPayload extends Record<string, unknown>>(component: TPayload) {
   const response = await api.post<THrEmpComponentSaveResult>(
     `/api/hr/employee/pay-components/upsert`,
@@ -1509,13 +1503,20 @@ export async function insUpdHrEmpComponentApi<TPayload extends Record<string, un
   return response.data;
 }
 
-/**
- * Bulk-style helper: saves multiple HR_EMP_COMPONENTS rows by issuing one
- * insUpdHrEmpComponentApi call per row (the backend proc is single-row).
- * Returns per-row results in the same order as the input array; rejected
- * rows carry an `error` string instead of throwing, so one bad row doesn't
- * abort the rest.
- */
+  export async function insUpdHrApptLetter<TPayload extends Record<string, unknown>>(
+    component: TPayload,
+  ) {
+    const response = await api.post<THrEmpComponentSaveResult>(
+      `/api/finance/hr-appointment-letter`,
+      component, // <-- send flat, do NOT wrap in { component }
+    );
+    if (!response.data.success)
+      throw new Error(
+        response.data.details || response.data.message || `Unable to save`,
+      );
+    return response.data;
+  }
+
 export async function upsertHrEmpComponentsApi<TPayload extends Record<string, unknown>>(
   components: TPayload[],
 ) {

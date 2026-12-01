@@ -2281,6 +2281,60 @@ export async function exportPurchaseRegisterExcel(params: ReportParams): Promise
   window.URL.revokeObjectURL(url);
 }
 
+// ── Debit Note Register Report & Excel ──
+export async function openDebitNoteRegisterReport(params: ReportParams) {
+  return await openReportInTab(
+    `/api/finance/transactions/reports/debit-note-register/html`,
+    params
+  );
+}
+
+export async function exportDebitNoteRegisterExcel(params: ReportParams): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/debit-note-register/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Debit_Note_Register.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+// ── Credit Note Register Report & Excel ──
+export async function openCreditNoteRegisterReport(params: ReportParams) {
+  return await openReportInTab(
+    `/api/finance/transactions/reports/credit-note-register/html`,
+    params
+  );
+}
+
+export async function exportCreditNoteRegisterExcel(params: ReportParams): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/credit-note-register/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Credit_Note_Register.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 // ── Day Book Report & Excel ──
 export async function openDayBookReport(params: ReportParams) {
   return await openReportInTab(
@@ -2432,6 +2486,38 @@ export async function getVisaExpiryReportExcelDownload(params: ReportParams): Pr
   link.click();
   link.remove();
   window.URL.revokeObjectURL(url);
+}
+
+
+// ----------Applicant Info (Interview Evaluation Form II) — HTML (inline preview)----------------
+export async function getApplicantInfoReportHtml(params: ReportParams): Promise<string> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/getApplicantInfoReport/html?print=false`,
+    params,
+    { responseType: "text" }
+  );
+  return response.data as string;
+}
+
+
+//-------JOINING FORM----------------------------------------------
+export async function getJoiningReportHtml(params:ReportParams):Promise<string>{
+  const response = await api.post(
+    `/api/finance/transactions/reports/getJoiningReport/html?print=false`,
+    params,
+    {responseType:"text"}
+  );
+  return response.data as string;
+}
+
+// ----------Interview Evaluation Report — HTML (inline preview)----------------
+export async function getInterviewEvalReportHtml(params: ReportParams): Promise<string> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/getInterviewEvalReport/html?print=false`,
+    params,
+    { responseType: "text" }
+  );
+  return response.data as string;
 }
 
 
