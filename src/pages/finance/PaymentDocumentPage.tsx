@@ -1174,23 +1174,25 @@ function PaymentDocumentEditor({
         mapped = await Promise.all(
           mapped.map(async (m) => {
             try {
-              const invNo = text((m as Record<string, unknown>).inv_no);
+              const invNo = text((m as Record<string, unknown>).inv_no).trim();
               if (!invNo) return m;
               const resp = await getFinanceOutstanding(divCode, invNo, detail.ac_code, docType, editMode ? form.doc_no : undefined);
               const balance = resp?.balances?.[0];
               if (balance && !balance.error && !(balance as any).is_cancelled && balance.original_amount > 0) {
                 return {
                   ...m,
-                  inv_no: balance.inv_no || (m as Record<string, unknown>).inv_no,
+                  inv_no: (balance.inv_no || (m as Record<string, unknown>).inv_no || "").toString().trim(),
                   ref_no: balance.doc_no || (balance as any).ref_no || (m as Record<string, unknown>).ref_no || "",
                   inv_amt: balance.original_amount,
                   c_bal_amt_org: balance.outstanding_amount,
+                  is_fully_paid: (balance as any).is_fully_paid || balance.outstanding_amount <= 0.01,
                 } as TransactionChildRow;
               }
               return {
                 ...m,
                 inv_amt: 0,
                 c_bal_amt_org: 0,
+                is_fully_paid: true,
               } as TransactionChildRow;
             } catch {
               return m;
@@ -1198,10 +1200,11 @@ function PaymentDocumentEditor({
           }),
         );
 
-        // Filter out fully paid or cancelled invoices (outstanding <= 0 and not allocated)
+        // Filter out fully paid or cancelled invoices (outstanding <= 0.01 and not allocated)
         mapped = mapped.filter((m) => {
           const bal = Number(m.c_bal_amt_org != null ? m.c_bal_amt_org : m.inv_amt ?? 0);
-          return bal > 0.001 || (editMode && Number(m.amount || 0) > 0.001);
+          const isFullyPaid = (m as any).is_fully_paid === true || bal <= 0.01;
+          return !isFullyPaid || (editMode && Number(m.amount || 0) > 0.01);
         });
 
         // Auto-allocate if detail line already has an amount

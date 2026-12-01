@@ -238,6 +238,7 @@ const PayUnitHeaderForm = ({ formik, disabled = false }: TProps) => {
               onBlur={handleBlur}
               disabled={disabled}
             >
+               <option value="">Select</option>
               {YES_NO_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
@@ -254,6 +255,7 @@ const PayUnitHeaderForm = ({ formik, disabled = false }: TProps) => {
               onBlur={handleBlur}
               disabled={disabled}
             >
+               <option value="">Select</option>
               {YES_NO_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}

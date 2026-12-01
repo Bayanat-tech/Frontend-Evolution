@@ -1,6 +1,6 @@
 /**
  * HR Reports – complete single file
- * Pages: Joiner | Register | Leavers | Tenure | Attendance Register | Accrual Balance | Pay Unit List | Passport Expiry | Air Ticket Request | Employee Listing | Airfare
+ * Pages: Joiner | Register | Leavers | Tenure | Attendance Register | Accrual Balance (Leave / Gratuity) | Pay Unit List | Passport Expiry | Air Ticket Request | Employee Listing | Airfare
  * Endpoint: POST /api/hr/reports/:type/:report   (type = html | excel)
  * LOV: getDynamicLookup → /api/wms/common/proc_build_dynamic_sql_common
  * Company Code: from useAuth()
@@ -29,7 +29,8 @@ export type ReportKey =
   | "passport"
   | "airticket"
   | "listing"
-  | "airfare";
+  | "airfare"
+  | "advance_deduction";
 export type FilterValues = Record<string, string | string[] | boolean>;
 
 const ALL = "All";
@@ -45,6 +46,7 @@ const EMP_LOV_REPORTS: ReportKey[] = [
   "airticket",
   "listing",
   "airfare",
+  "advance_deduction",
 ];
 
 function toApiValue(v: string | string[] | boolean | undefined): string {
@@ -96,6 +98,9 @@ function buildPayload(values: FilterValues): Record<string, string> {
     if (DATE_KEY.test(k) && !NON_DATE_KEYS.has(k)) {
       // dates are sent as 'YYYY-MM-DD' (or "" when not set) – never "All"
       out[k] = toDateString(v);
+    } else if (k === "pay_units" && Array.isArray(v)) {
+      const selected = v.map(String).filter((x) => x && x !== ALL);
+      out[k] = selected.length ? selected.join(",") : ALL;
     } else if (typeof v === "boolean") {
       out[k] = v ? "Y" : "N";
     } else {
@@ -129,13 +134,15 @@ interface DynamicQueryParams {
 async function fetchHrLov(
   parameter: string,
   companyCode: string,
-  filters: { div_code?: string; dept_code?: string; section_code?: string } = {}
+  filters: { div_code?: string; dept_code?: string; section_code?: string } = {},
+  loginid = ""
 ): Promise<LovOption[]> {
   if (!companyCode) return [];
 
   try {
     const params: DynamicQueryParams = {
       parameter,
+      loginid: loginid || undefined,
       code1: companyCode,                       // P_COMPANY_CODE / P_CODE1
       code2: filters.div_code || undefined,     // P_DIV_CODE / P_CODE2
       code3: filters.dept_code || undefined,    // P_DEPT_CODE / P_CODE3
@@ -148,12 +155,15 @@ async function fetchHrLov(
       value: String(
         r.VALUE ?? r.value ?? r.CODE ?? r.code ??
         r.DIV_CODE ?? r.DEPT_CODE ?? r.SECTION_CODE ??
-        r.EMPLOYEE_ID ?? r.GRADE_CODE ?? r.DESG_CODE ?? ""
+        r.EMPLOYEE_ID ?? r.GRADE_CODE ?? r.DESG_CODE ?? r.PAY_COMP_ID ??
+        r.pay_comp_id ?? ""
       ),
       label: String(
         r.LABEL ?? r.label ?? r.NAME ?? r.name ??
         r.DIV_NAME ?? r.DEPT_NAME ?? r.SECTION_NAME ??
-        r.RPT_NAME ?? r.GRADE_NAME ?? r.DESG_NAME ?? r.VALUE ?? ""
+        r.RPT_NAME ?? r.GRADE_NAME ?? r.DESG_NAME ?? r.PAY_COMP_DESC ??
+        r.pay_comp_desc ?? r.PAY_COMP_SHORT_DESC ?? r.pay_comp_short_desc ??
+        r.VALUE ?? ""
       ),
       code: r.CODE ?? r.code,
     }));
@@ -183,6 +193,7 @@ function useHrReport(
 ) {
   const { user } = useAuth();
   const companyCode = user?.company_code ?? "";
+  const loginid = user?.loginid ?? "";
 
   const [values, setValues] = useState<FilterValues>(() => {
     const init: FilterValues = { ...(initialExtra || {}) };
@@ -214,13 +225,16 @@ function useHrReport(
     (async () => {
       setOptionsLoading(true);
       try {
-        const [divs, grades, desgs,formalDesgs, cats] = await Promise.all([
+        const [divs, grades, desgs, formalDesgs, cats, payUnits] = await Promise.all([
           fetchHrLov("HR_REPORT_DIVISION", companyCode),
           fetchHrLov("HR_REPORT_GRADE", companyCode),
           fetchHrLov("HR_REPORT_DESIGNATION", companyCode),
           fetchHrLov("HR_REPORT_FORMAL_DESIGNATION", companyCode),
           // fetchHrLov swallows errors → stays empty if this LOV is not defined yet
           fetchHrLov("HR_REPORT_CATEGORY", companyCode),
+          reportKey === "advance_deduction"
+            ? fetchHrLov("PAY_COMPONENT_PAYUNIT_Dep_UnitId", companyCode, {}, loginid)
+            : Promise.resolve([]),
         ]);
         if (cancelled) return;
         setFieldOptions((prev) => ({
@@ -230,6 +244,7 @@ function useHrReport(
           desg_code: withAllOption(desgs),
           labour_desg_code: withAllOption(formalDesgs),
           category_code: withAllOption(cats),
+          pay_units: withAllOption(payUnits),
         }));
       } finally {
         if (!cancelled) setOptionsLoading(false);
@@ -239,7 +254,7 @@ function useHrReport(
     return () => {
       cancelled = true;
     };
-  }, [companyCode]);
+  }, [companyCode, loginid, reportKey]);
 
   // ── Cascading: Department depends on Division ──
   useEffect(() => {
@@ -377,6 +392,7 @@ function useHrReport(
     setHtmlContent(null);
     try {
       const payload = buildPayload(values);
+      if (reportKey === "advance_deduction") payload.company_code = companyCode;
       const res = await api.post(`/api/hr/reports/html/${reportKey}`, payload, {
         responseType: "text",
         headers: { Accept: "text/html" },
@@ -407,12 +423,13 @@ function useHrReport(
     } finally {
       setLoading(false);
     }
-  }, [values, reportKey]);
+  }, [values, reportKey, companyCode]);
 
   const onExportExcel = useCallback(async () => {
     setExportingExcel(true);
     try {
       const payload = buildPayload(values);
+      if (reportKey === "advance_deduction") payload.company_code = companyCode;
       const res = await api.post(`/api/hr/reports/excel/${reportKey}`, payload, {
         responseType: "blob",
       });
@@ -430,7 +447,7 @@ function useHrReport(
     } finally {
       setExportingExcel(false);
     }
-  }, [values, reportKey]);
+  }, [values, reportKey, companyCode]);
 
   const onOpenInNewWindow = useCallback(() => {
     if (!htmlContent) return;
@@ -719,10 +736,20 @@ export function AttendanceRegisterReportPage() {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   6. Employee Accrual Balance (Leave Accruals)
+   6. Employee Accrual Balance (Leave Accrual / Gratuity – dropdown)
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const ACCRUAL_FIELDS: ReportFieldConfig[] = [
+  {
+    key: "accrual_type",
+    label: "Accrual Type",
+    type: "select",
+    colSpan: 3,
+    options: [
+      { value: "LEAVE", label: "Leave Accrual" },
+      { value: "GRATUITY", label: "Gratuity" },
+    ],
+  },
   { key: "div_code", label: "Division", type: "multiselect", colSpan: 3 },
   { key: "dept_code", label: "Department", type: "multiselect", colSpan: 3 },
   { key: "section_code", label: "Section", type: "multiselect", colSpan: 3 },
@@ -732,6 +759,7 @@ const ACCRUAL_FIELDS: ReportFieldConfig[] = [
 
 export function EmployeeAccrualBalanceReportPage() {
   const r = useHrReport("accrual", "Employee Accrual Balance", ACCRUAL_FIELDS, {
+    accrual_type: "LEAVE", // default = existing leave accrual report
     as_of_date: todayIso(),
   });
   return <HrReportShell r={r} />;
@@ -741,70 +769,70 @@ export function EmployeeAccrualBalanceReportPage() {
    7. Employee Pay Unit List  (report type dropdown)
    ═══════════════════════════════════════════════════════════════════════════ */
 
-  const PAYUNIT_FIELDS: ReportFieldConfig[] = [
-    { key: "div_code", label: "Division", type: "multiselect", colSpan: 3 },
-    { key: "dept_code", label: "Department", type: "multiselect", colSpan: 3 },
-    { key: "section_code", label: "Section", type: "multiselect", colSpan: 3 },
-    { key: "grade_code", label: "Grade", type: "multiselect", colSpan: 3 },
-    { key: "desg_code", label: "Designation", type: "multiselect", colSpan: 3 },
-    { key: "employee_code", label: "Employee Code", type: "multiselect", colSpan: 3 },
-    { key: "category_code", label: "Category", type: "multiselect", colSpan: 3 },
-    { key: "pay_comp_id", label: "Pay Component (Detail / Employee list)", type: "text", colSpan: 3 },
-    {
-      key: "join_from",
-      label: "Join Date Range",
-      type: "daterange",
-      toKey: "join_to",
-      colSpan: 6,
-    },
-    {
-      key: "emp_status",
-      label: "Employee Status",
-      type: "select",
-      colSpan: 3,
-      options: [
-        { value: "A", label: "Active Employees" },
-        { value: "All", label: "All Employees" },
-      ],
-    },
-    {
-      key: "pay_unit_type",
-      label: "Report Type",
-      type: "select",
-      colSpan: 3,
-      options: [
-        { value: "LIST", label: "Master Pay Unit List" },
-        { value: "DETAIL", label: "Master Pay Unit Detail" },
-        { value: "GROSS", label: "Master Pay Unit Gross" },
-        { value: "GROSS_TENURE", label: "Master Pay Unit Gross With Tenure" },
-        { value: "BASIC_DOB", label: "Employee Master Basic With DOB" },
-        { value: "EMP_DET", label: "Employee Pay Unit List" },
-      ],
-    },
-    {
-      key: "group_by",
-      label: "Group Criteria",
-      type: "select",
-      colSpan: 3,
-      options: [
-        { value: "DESG", label: "Designation" },
-        { value: "GRADE_DESG", label: "Grade + Designation" },
-        { value: "DIV", label: "Division" },
-        { value: "DEPT", label: "Department" },
-        { value: "EMP", label: "Employee" },
-        { value: "SECT", label: "Section" },
-      ],
-    },
-  ];
+const PAYUNIT_FIELDS: ReportFieldConfig[] = [
+  { key: "div_code", label: "Division", type: "multiselect", colSpan: 3 },
+  { key: "dept_code", label: "Department", type: "multiselect", colSpan: 3 },
+  { key: "section_code", label: "Section", type: "multiselect", colSpan: 3 },
+  { key: "grade_code", label: "Grade", type: "multiselect", colSpan: 3 },
+  { key: "desg_code", label: "Designation", type: "multiselect", colSpan: 3 },
+  { key: "employee_code", label: "Employee Code", type: "multiselect", colSpan: 3 },
+  { key: "category_code", label: "Category", type: "multiselect", colSpan: 3 },
+  { key: "pay_comp_id", label: "Pay Component (Detail / Employee list)", type: "text", colSpan: 3 },
+  {
+    key: "join_from",
+    label: "Join Date Range",
+    type: "daterange",
+    toKey: "join_to",
+    colSpan: 6,
+  },
+  {
+    key: "emp_status",
+    label: "Employee Status",
+    type: "select",
+    colSpan: 3,
+    options: [
+      { value: "A", label: "Active Employees" },
+      { value: "All", label: "All Employees" },
+    ],
+  },
+  {
+    key: "pay_unit_type",
+    label: "Report Type",
+    type: "select",
+    colSpan: 3,
+    options: [
+      { value: "LIST", label: "Master Pay Unit List" },
+      { value: "DETAIL", label: "Master Pay Unit Detail" },
+      { value: "GROSS", label: "Master Pay Unit Gross" },
+      { value: "GROSS_TENURE", label: "Master Pay Unit Gross With Tenure" },
+      { value: "BASIC_DOB", label: "Employee Master Basic With DOB" },
+      { value: "EMP_DET", label: "Employee Pay Unit List" },
+    ],
+  },
+  {
+    key: "group_by",
+    label: "Group Criteria",
+    type: "select",
+    colSpan: 3,
+    options: [
+      { value: "DESG", label: "Designation" },
+      { value: "GRADE_DESG", label: "Grade + Designation" },
+      { value: "DIV", label: "Division" },
+      { value: "DEPT", label: "Department" },
+      { value: "EMP", label: "Employee" },
+      { value: "SECT", label: "Section" },
+    ],
+  },
+];
 
-  export function EmployeePayUnitReportPage() {
-    const r = useHrReport("payunit", "Employee Pay Units List", PAYUNIT_FIELDS, {
-      emp_status: "A",
-      group_by: "DESG",
-      pay_unit_type: "LIST", // default = the existing report
-    });
-    return <HrReportShell r={r} />;
-  }
+export function EmployeePayUnitReportPage() {
+  const r = useHrReport("payunit", "Employee Pay Units List", PAYUNIT_FIELDS, {
+    emp_status: "A",
+    group_by: "DESG",
+    pay_unit_type: "LIST", // default = the existing report
+  });
+  return <HrReportShell r={r} />;
+}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    8. Passport Expiry Listing
@@ -986,6 +1014,135 @@ export function EmployeeAirfareReportPage() {
   return <HrReportShell r={r} />;
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   12. Employee Advance / Deduction List
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+const ADVANCE_DEDUCTION_FIELDS: ReportFieldConfig[] = [
+  { key: "div_code", label: "Division", type: "multiselect", colSpan: 3 },
+  { key: "dept_code", label: "Department", type: "multiselect", colSpan: 3 },
+  { key: "section_code", label: "Section", type: "multiselect", colSpan: 3 },
+  { key: "grade_code", label: "Grade", type: "multiselect", colSpan: 3 },
+  { key: "employee_id", label: "Employee Code", type: "multiselect", colSpan: 3 },
+  { key: "desg_code", label: "Designation", type: "multiselect", colSpan: 3 },
+  { key: "labour_desg_code", label: "Formal Designation", type: "multiselect", colSpan: 3 },
+  {
+    key: "adt_join_from",
+    label: "Document Date Range",
+    type: "daterange",
+    toKey: "adt_join_to",
+    colSpan: 3,
+  },
+  {
+    key: "adt_recover_from",
+    label: "Recover Date Range",
+    type: "daterange",
+    toKey: "adt_recover_to",
+    colSpan: 3,
+  },
+  {
+    key: "emp_status",
+    label: "Employee Status",
+    type: "select",
+    colSpan: 3,
+    options: [
+      { value: "A", label: "Active Employees" },
+      { value: "All", label: "All Employees" },
+    ],
+  },
+  {
+    key: "pay_month",
+    label: "Pay Month",
+    type: "select",
+    colSpan: 3,
+    options: [
+      { value: "All", label: "All" },
+      { value: "1", label: "January" },
+      { value: "2", label: "February" },
+      { value: "3", label: "March" },
+      { value: "4", label: "April" },
+      { value: "5", label: "May" },
+      { value: "6", label: "June" },
+      { value: "7", label: "July" },
+      { value: "8", label: "August" },
+      { value: "9", label: "September" },
+      { value: "10", label: "October" },
+      { value: "11", label: "November" },
+      { value: "12", label: "December" },
+    ],
+  },
+  { key: "pay_year", label: "Pay Year", type: "text", colSpan: 3 },
+  {
+    key: "memo_type",
+    label: "Memo Type",
+    type: "select",
+    colSpan: 3,
+    options: [
+      { value: "All", label: "All" },
+      { value: "ADD", label: "Addition" },
+      { value: "DED", label: "Deduction" },
+    ],
+  },
+  {
+    key: "description_required",
+    label: "Description Required",
+    type: "select",
+    colSpan: 3,
+    options: [
+      { value: "N", label: "No" },
+      { value: "Y", label: "Yes" },
+    ],
+  },
+  {
+    key: "pay_units",
+    label: "Pay Components (Pay Unit List)",
+    type: "multiselect",
+    colSpan: 6,
+  },
+  {
+    key: "group_by",
+    label: "Group Criteria",
+    type: "select",
+    colSpan: 3,
+    options: [
+      { value: "DESG", label: "Designation" },
+      { value: "GRADE_DESG", label: "Grade + Designation" },
+      { value: "DIV", label: "Division" },
+      { value: "DEPT", label: "Department" },
+      { value: "SECT", label: "Section" },
+      { value: "FORMAL_DESG", label: "Formal Designation" },
+    ],
+  },
+  {
+    key: "report_variant",
+    label: "Report Type",
+    type: "select",
+    colSpan: 3,
+    options: [
+      { value: "CURRENT_MONTH_MEMOS", label: "Current Month Memos" },
+      { value: "PREVIOUS_MONTH_MEMOS", label: "Previous Month Memos" },
+      { value: "MONTH_RECOVERY", label: "Month Recovery" },
+      { value: "ADVANCE_DEDUCTION_LIST", label: "Advance/Deduction List" },
+      { value: "ADVANCE_DEDUCTION_PAY_UNIT_LIST", label: "Advance/Deduction Pay Unit List" },
+      { value: "WARNING_LETTER", label: "Warning Letter" },
+    ],
+  },
+];
+
+export function EmployeeAdvanceDeductionReportPage() {
+  const r = useHrReport("advance_deduction", "Employee Advance/Deduction List", ADVANCE_DEDUCTION_FIELDS, {
+    report_variant: "CURRENT_MONTH_MEMOS",
+    group_by: "DESG",
+    emp_status: "A",
+    memo_type: "All",
+    description_required: "N",
+    pay_month: "All",
+    pay_year: String(new Date().getFullYear()),
+  });
+
+  return <HrReportShell r={r} />;
+}
+
 /* Default export */
 export default {
   EmployeeJoinerReportPage,
@@ -999,4 +1156,5 @@ export default {
   AirTicketRequestReportPage,
   EmployeeListingReportPage,
   EmployeeAirfareReportPage,
+  EmployeeAdvanceDeductionReportPage,
 };

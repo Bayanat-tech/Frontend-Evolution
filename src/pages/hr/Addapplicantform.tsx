@@ -8,12 +8,15 @@ import { Field, SectionPanel } from "../../components/ui/Formblocks";
 import { ParamLookup } from "../../components/ui/HrLookups";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
+import { getApplicantInfoReportHtml } from "../../api/transactions";
+import { NewReportDialog } from "../../components/new_report_format";
 import { useAuth } from "../../state/AuthContext";
 
 /* ✅ Exposed to the parent (header buttons) */
 export type ApplicantFormHandle = {
   saveDraft: () => Promise<void>;
   submit: () => void;
+  print: () => void;
 };
 
 export type TApplicantInfo = {
@@ -98,6 +101,130 @@ const buildInitial = (mode: FormMode, existingData?: Partial<TApplicantInfo> | n
         intrvw_date: toDate(existingData.intrvw_date),
       }
     : { ...EMPTY };
+
+/* ─────────────────────────────────────────────────────────────
+   Report (form aur list page dono isko use karte hain)
+   ───────────────────────────────────────────────────────────── */
+type LookupRow = Record<string, unknown>;
+
+const clean = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
+
+// lowercase aur UPPERCASE dono keys handle karta hai
+const pick = (row: LookupRow, key: string): string => clean(row[key] ?? row[key.toUpperCase()]);
+
+// code ke badle naam; lookup fail ho ya match na mile to code wapas
+async function lookupName(
+  parameter: string,
+  loginid: string,
+  companyCode: string,
+  code: unknown,
+  codeKey: string,
+  nameKey: string,
+): Promise<string> {
+  const wanted = clean(code);
+  if (!wanted) return "";
+  try {
+    const res: unknown = await getDynamicLookup({ parameter, loginid, code1: companyCode });
+    const data = Array.isArray(res) ? res : (res as { data?: unknown } | null)?.data;
+    const rows = Array.isArray(data) ? (data as LookupRow[]) : [];
+    const match = rows.find((r) => pick(r, codeKey) === wanted);
+    return (match && pick(match, nameKey)) || wanted;
+  } catch {
+    return wanted;
+  }
+}
+
+/**
+ * openReport(data, true)  -> saved record, backend DB se padhega (Actions column)
+ * openReport(data)        -> screen ka data print hoga (Add / Edit / View)
+ * reportDialog ko component ke JSX mein render karna zaroori hai.
+ */
+export function useApplicantReport(loginid: string, companyCode: string) {
+  const [open, setOpen] = useState(false);
+  const [html, setHtml] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const openReport = useCallback(
+    async (data: Record<string, unknown>, saved = false) => {
+      setOpen(true);
+      setHtml(null);
+      setError("");
+      setLoading(true);
+      try {
+        const [deptName, interviewerName] = await Promise.all([
+          lookupName("HR_CAM_DEPARTMENT_DEPTCODE", loginid, companyCode, data.dept, "dept_code", "dept_name"),
+          lookupName("HR_DROPDOWN_MS_HR_EMPLOYEE", loginid, companyCode, data.intvr_name, "employee_id", "rpt_name"),
+        ]);
+        setHtml(
+          await getApplicantInfoReportHtml({
+            parameter: "HR_APPLICANT_INFO_REPORT",
+            loginid,
+            company_code: companyCode,
+            dept_name: deptName,
+            interviewer_name: interviewerName,
+            ...(saved ? { doc_no: data.doc_no } : { record: data }),
+          }),
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load report. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loginid, companyCode],
+  );
+
+  const openInNewWindow = () => {
+    if (!html) return;
+    const url = window.URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    const win = window.open(url, "_blank");
+    if (win) setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+    else window.URL.revokeObjectURL(url);
+  };
+
+  const downloadPdf = () => {
+    if (!html) return;
+    document.getElementById("applicant-print-iframe")?.remove();
+    const frame = document.createElement("iframe");
+    frame.id = "applicant-print-iframe";
+    frame.setAttribute("sandbox", "allow-same-origin allow-scripts allow-modals");
+    frame.style.cssText =
+      "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+    frame.onload = () =>
+      setTimeout(() => {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      }, 300);
+    frame.srcdoc = html;
+    document.body.appendChild(frame);
+  };
+
+  const reportDialog = (
+    <NewReportDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+        setHtml(null);
+      }}
+      title="Interview Evaluation Form II"
+      htmlContent={html}
+      loading={loading}
+      error={error || null}
+      meta={{
+        companyName: companyCode,
+        user: loginid,
+        period: "-",
+        status: "Applicant Info",
+        generatedAt: new Date().toLocaleString(),
+      }}
+      onOpenInNewWindow={openInNewWindow}
+      onDownloadPdf={downloadPdf}
+    />
+  );
+
+  return { openReport, reportDialog };
+}
 
 /* ─────────────────────────────────────────────────────────────
    Main Form (forwardRef so parent can trigger save / submit)
@@ -241,10 +368,17 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
     await handleSave();
   };
 
+  // Print — screen par jo data hai wahi report mein jata hai (Add / Edit / View)
+  const { openReport, reportDialog } = useApplicantReport(
+    user?.loginid ?? "",
+    user?.company_code ?? "",
+  );
+
   /* ✅ Expose to parent */
   useImperativeHandle(ref, () => ({
     saveDraft: handleSave,
     submit: handleSubmitClick,
+    print: () => void openReport(form),
   }));
 
   const text = (key: keyof TApplicantInfo, type: "text" | "date" = "text") => ({
@@ -378,6 +512,8 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
           <strong>{form.cand_name || "(new candidate)"}</strong>.
         </p>
       </Dialog>
+
+      {reportDialog}
     </div>
   );
 });
