@@ -40,7 +40,7 @@ export type DataTableProps<TData, TValue> = {
   toolbar?: ReactNode;
   actionButton?: ReactNode;
   loading?: boolean;
-  loaderType?: DataTableLoaderType; 
+  loaderType?: DataTableLoaderType;
   emptyText?: string;
   height?: number | string;
   minWidth?: number | string;
@@ -65,42 +65,20 @@ export type DataTableProps<TData, TValue> = {
   getRowId?: (row: TData, index: number) => string;
   /** Called whenever row selection changes; receives array of selected row originals */
   onRowSelectionChange?: (selectedRows: TData[]) => void;
+  /**
+   * Called whenever the CURRENT PAGE's visible row ids change (pagination,
+   * sort, filter, data change). Use for Gmail-style "select all on this
+   * page" header checkboxes — the ids here are exactly what TanStack
+   * renders on screen right now, NOT the whole filtered dataset.
+   */
+  onVisiblePageRowsChange?: (ids: string[]) => void;
   initialSorting?: SortingState;
-  /**
-   * STANDARD WIDE-TABLE PATTERN — on by default for every table using this
-   * component. Pins the first column (row identity) while scrolling
-   * horizontally. Set false only if the table has no natural identity
-   * column, or is narrow enough to never scroll.
-   */
   stickyFirstColumn?: boolean;
-  /**
-   * Pins the last column (typically Actions) while scrolling horizontally,
-   * so view/edit/delete controls never require scrolling back. On by
-   * default — set false only for tables with no action column.
-   */
   stickyLastColumn?: boolean;
-  /**
-   * Shows a soft edge shadow on whichever side still has more columns to
-   * scroll to, fading out at each end. This is the only reliable "there's
-   * more here" signal until the user is already dragging the scrollbar.
-   * On by default.
-   */
   enableScrollShadow?: boolean;
-  /**
-   * STANDARD WIDE-TABLE PATTERN — truncates body cell content to a single
-   * line with an ellipsis instead of letting long values wrap the row
-   * taller. The full value is still available on hover via a native title
-   * tooltip. Column headers are never truncated — a header is always
-   * short, fixed text, so the column simply widens to fit it. On by
-   * default; set false for tables that genuinely need wrapped text (e.g.
-   * multi-line notes columns).
-   */
   truncateCellText?: boolean;
 };
 
-// Density presets — "grid" is the most compact (used everywhere in WMS).
-// Header text is intentionally LARGER and bolder than body text so column
-// titles read clearly while data stays dense.
 const densityClasses: Record<DataTableDensity, { row: string; cell: string }> = {
   grid: { row: "h-[27px]", cell: "px-2 py-0 text-[11.5px] leading-tight" },
   compact: { row: "h-7", cell: "px-2 py-0.5 text-[11.5px] leading-tight" },
@@ -108,44 +86,16 @@ const densityClasses: Record<DataTableDensity, { row: string; cell: string }> = 
   large: { row: "h-14", cell: "py-3.5" },
 };
 
-// STANDARD WIDE-TABLE PATTERN — sticky column dividers.
-// Plain box-shadow (not a border color) so it reads correctly in both
-// light/dark and doesn't fight the table's existing border tokens.
 const STICKY_LEFT_SHADOW = "6px 0 6px -6px rgba(0,0,0,0.10)";
 const STICKY_RIGHT_SHADOW = "-6px 0 6px -6px rgba(0,0,0,0.10)";
-// Sticky cells need an opaque background or the scrolling columns behind
-// them show through. bg-white matches the convention already used
-// elsewhere in this file (data-table-scroll, data-table-header, etc).
-// NOTE: this means a sticky cell will NOT pick up row hover / [data-state
-// =selected] styling from Table.tsx if that styling relies on the row's
-// own background showing through cells — flag this to whoever owns
-// Table.tsx if that's needed; not fixed here since Table.tsx wasn't in
-// scope for this change.
 const STICKY_CELL_BG = "bg-white";
 
-// STANDARD WIDE-TABLE PATTERN — every border in this component (shell
-// outline, header rule, row rule, column dividers, pagination rule) comes
-// from these two literal, fully-written-out class strings. IMPORTANT: keep
-// them as plain literals, not built with template-literal interpolation
-// (e.g. `border-[${SOME_VAR}]`) — Tailwind's compiler finds classes by
-// statically scanning the raw source text, so an interpolated arbitrary
-// value never gets its CSS generated and silently renders as nothing.
-const GRID_OUTLINE = "border-[#878787]"; // shell's outer border — a touch stronger, it's the table's boundary
-const GRID_LINE = "border-[#ecf0f5]"; // internal rules — header/row/column dividers
+const GRID_OUTLINE = "border-[#878787]";
+const GRID_LINE = "border-[#ecf0f5]";
 const CELL_DIVIDER = `border-r ${GRID_LINE} last:border-r-0`;
 
-// Header text formatter — "First letter big, rest small" per word, so
-// "SKU CODE" / "sku code" / "Sku Code" all render as "Sku Code". CSS
-// `capitalize` can't do this (it never lowercases the rest), hence JS.
-// Words in HEADER_ACRONYMS stay fully uppercase (e.g. "UOM", "GRN").
-// Add to this set as you hit more WMS acronyms.
-// Only applies to plain-string headers — custom header renderers (JSX /
-// functions) are left untouched.
 const HEADER_ACRONYMS = new Set(["ID", "SKU", "UOM", "GRN", "ASN", "EDI", "PO", "UPC", "EAN", "SN"]);
 
-// Descriptive values must not determine the width of an operational grid.
-// These columns receive a predictable reading width and expose their full
-// value through the shared overflow tooltip below.
 const LONG_TEXT_COLUMN = /(^|_)(description|remarks?|notes?|comments?)$/i;
 
 function formatHeaderText(text: string): string {
@@ -170,27 +120,20 @@ const includesText: FilterFn<unknown> = (row, columnId, filterValue) => {
   return String(row.getValue(columnId) ?? "").toLowerCase().includes(search);
 };
 
-// Global search — matches against BOTH:
-//   1) the values of the table's columns (what the user sees), and
-//   2) every primitive field on the row's original data object, so fields
-//      that have no column of their own (e.g. EMPLOYEE_NAME, DESG_CODE,
-//      DEPT_NAME) are still searchable.
 const globalIncludesText: FilterFn<unknown> = (row, _columnId, filterValue) => {
   const search = String(filterValue ?? "").trim().toLowerCase();
   if (!search) return true;
 
-  // 1) Column cell values
   const inCells = row
     .getAllCells()
     .some((cell) => String(cell.getValue() ?? "").toLowerCase().includes(search));
   if (inCells) return true;
 
-  // 2) All primitive fields of the original row data
   const original = row.original as Record<string, unknown> | undefined;
   if (original && typeof original === "object") {
     return Object.values(original).some((value) => {
       if (value === null || value === undefined) return false;
-      if (typeof value === "object") return false; // skip nested objects/arrays
+      if (typeof value === "object") return false;
       return String(value).toLowerCase().includes(search);
     });
   }
@@ -242,6 +185,7 @@ export function DataTable<TData, TValue>({
   onRowClick,
   getRowId,
   onRowSelectionChange,
+  onVisiblePageRowsChange,
   initialSorting = [],
   stickyFirstColumn = true,
   stickyLastColumn = true,
@@ -257,8 +201,6 @@ export function DataTable<TData, TValue>({
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const topScrollRef = useRef<HTMLDivElement>(null);
   const [scrollContentWidth, setScrollContentWidth] = useState(0);
-  // STANDARD WIDE-TABLE PATTERN — scroll-shadow state, driven off the same
-  // horizontal scroll position already tracked for the synced top scrollbar.
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const globalFilter = searchValue ?? internalSearch;
@@ -341,6 +283,17 @@ export function DataTable<TData, TValue>({
     : enablePagination
       ? table.getRowModel().rows
       : table.getSortedRowModel().rows;
+
+  // ── Current page's visible row ids — for "select all on this page" ──
+  // TanStack's row.id already equals getRowId(...) when getRowId is passed,
+  // so this is the same id the parent uses as selectedRows keys.
+  const visiblePageIds = useMemo(
+    () => visibleRows.map((row) => row.id),
+    // Join as a cheap identity key so memo re-runs only when set of ids changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibleRows.map((r) => r.id).join("|")],
+  );
+
   const exportRows = (manualPagination ? table.getSortedRowModel().rows : table.getFilteredRowModel().rows).map((row) => row.original);
   const showExport = enableExport ?? Boolean(onSearchChange || enablePagination || manualPagination);
   const skeletonRows = useMemo(() => Array.from({ length: Math.min(pageSize, 100) }), [pageSize]);
@@ -356,9 +309,6 @@ export function DataTable<TData, TValue>({
   const canPreviousPage = currentPageIndex > 0;
   const canNextPage = currentPageIndex < pageCount - 1;
   const totalPages = Math.max(pageCount, 1);
-  // STANDARD WIDE-TABLE PATTERN — condensed page-number list (1 2 3 … 42)
-  // instead of only first/prev/next/last controls, so pagination reads the
-  // same regardless of how many pages there are.
   const pageNumbers = useMemo(() => {
     const pages: number[] = [];
     if (totalPages <= 5) {
@@ -400,8 +350,13 @@ export function DataTable<TData, TValue>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowSelection]);
 
-  // STANDARD WIDE-TABLE PATTERN — recompute shadow visibility from the
-  // scroll container's current scrollLeft/scrollWidth/clientWidth.
+  // ── notify parent of CURRENT PAGE row ids (for "select all on page") ──
+  useEffect(() => {
+    if (!onVisiblePageRowsChange) return;
+    onVisiblePageRowsChange(visiblePageIds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visiblePageIds]);
+
   const updateScrollShadows = () => {
     if (!enableScrollShadow) return;
     const el = tableScrollRef.current;
@@ -563,9 +518,6 @@ export function DataTable<TData, TValue>({
         <div style={{ width: scrollContentWidth ? `${scrollContentWidth}px` : minWidthValue, height: 1 }} />
       </div>
 
-      {/* STANDARD WIDE-TABLE PATTERN — relative wrapper so the scroll-shadow
-          overlays below can sit absolutely positioned against the actual
-          scrolling viewport, not the whole table shell. */}
       <div className="relative">
         {enableScrollShadow && (
           <>
@@ -595,10 +547,6 @@ export function DataTable<TData, TValue>({
           onScroll={syncTopScroll}
         >
           <Table style={{ minWidth: minWidthValue === "100%" ? undefined : minWidthValue, width: "100%" }}>
-            {/* STANDARD WIDE-TABLE PATTERN — sticky header stays visible on
-                vertical scroll. z-20 so it sits above sticky body columns
-                (z-10) at the header/body seam. Header text is larger and
-                bolder than body cells. */}
             <TableHeader className={cn("sticky top-0 z-20 border-b bg-white", GRID_LINE)}>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id} className="border-b border-[#8e97a8]">
@@ -606,7 +554,6 @@ export function DataTable<TData, TValue>({
                     const isFirst = colIndex === 0;
                     const isLast = colIndex === headerGroup.headers.length - 1;
                     const stickLeft = stickyFirstColumn && isFirst;
-                    // Guard against a 1-column table trying to stick both sides at once.
                     const stickRight = stickyLastColumn && isLast && headerGroup.headers.length > 1;
                     const isFilterActive = hasFilterValue(header.column.getFilterValue());
 
@@ -631,7 +578,6 @@ export function DataTable<TData, TValue>({
                         onClick={header.column.getToggleSortingHandler()}
                       >
                         <div className="flex min-h-7 items-center justify-between gap-1">
-                          {/* Header: capitalize, bold, bigger than body */}
                           <span className={cn(
                             "flex min-w-0 items-center gap-1 truncate capitalize text-[13px] font-bold tracking-wide",
                             isFilterActive ? "text-[#00378C]" : "text-[#334155]"
@@ -696,9 +642,6 @@ export function DataTable<TData, TValue>({
                       const isLast = colIndex === cells.length - 1;
                       const stickLeft = stickyFirstColumn && isFirst;
                       const stickRight = stickyLastColumn && isLast && cells.length > 1;
-                      // Actions-style columns (buttons/icons) render their own
-                      // layout — truncating those would clip controls rather
-                      // than text, so they're left alone.
                       const skipTruncate = cell.column.id === "actions";
                       return (
                         <TableCell
@@ -888,9 +831,6 @@ function slugifyFilename(value: string) {
     .replace(/^-+|-+$/g, "") || "table";
 }
 
-// STANDARD WIDE-TABLE PATTERN — best-effort tooltip text for a truncated
-// cell. Columns without an accessor (id-only custom cells) don't have a
-// getValue() to call, so this fails safe rather than throwing.
 function getCellTitle(cell: { getValue: () => unknown }): string | undefined {
   try {
     const value = cell.getValue();
