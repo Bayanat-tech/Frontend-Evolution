@@ -1028,7 +1028,7 @@ export function AllocatedInvoicePage() {
                 columns={columns}
                 data={lines}
                 loading={loading}
-                height={420}
+                height={520}
                 minWidth={880}
                 pageSize={100}
                 density="compact"

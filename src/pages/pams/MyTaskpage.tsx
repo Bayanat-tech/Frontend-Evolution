@@ -108,7 +108,6 @@ function isManagerRow(row: Row): boolean {
   return text(row.EMPLOYEE_TYPE).toUpperCase() === "MANAGER";
 }
 
-// ── Helpers: search / filter ke liye "jo screen par dikhta hai wahi text" ──
 function getAvg(row: Row, weightage: ActiveWeightage | null): number {
   const taskScore = Number(row.TASK_TOTAL ?? row.task_total ?? 0);
   const charScore = Number(row.CHAR_TOTAL ?? row.char_total ?? 0);
@@ -148,7 +147,6 @@ function statusLabelOf(r: Row): string {
   return getStatusMeta(text(r.LAST_ACTION), Number(r.FLOW_LEVEL_RUNNING || 0), text(r.STATUS)).label;
 }
 
-// Reason column: Sent Back / Rejected — reason + "by whom" (CODE - NAME)
 function reasonInfo(r: Row): { reason: string; by: string; byLabel: string; kind: "SENTBACK" | "REJECTED" | "" } {
   const sbReason = text(r.SENT_BACK_REASON).trim();
   const sbByCode = text(r.SENT_BACK_BY).trim();
@@ -266,6 +264,12 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const [approveProgress, setApproveProgress] = useState({ done: 0, total: 0 });
   const APPROVE_CHUNK_SIZE = 50;
 
+  // ── Bulk approve confirmation dialog ──
+  const [approveConfirmOpen, setApproveConfirmOpen] = useState(false);
+
+  // ── Current page ids (from DataTable) — for Gmail-style "select all on page" ──
+  const [currentPageIds, setCurrentPageIds] = useState<string[]>([]);
+
   const resetFilters = () => {
     setQuery("");
     setEmpType("ALL");
@@ -273,11 +277,11 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     setDeptFilter("ALL");
   };
 
-  // Division master + employee->division map (Trn_appraisal rows me DIV_* nahi aata)
+  // Division master + employee->division map
   const [divMaster, setDivMaster] = useState<Row[]>([]);
   const [empDivMap, setEmpDivMap] = useState<Record<string, string>>({});
 
-  // employees lookup se code -> name map (fallback ke liye jab SP name na bheje)
+  // employees lookup se code -> name map
   const empNameByCode = useMemo(() => {
     const m: Record<string, string> = {};
     employees.forEach((e) => {
@@ -377,7 +381,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   // ── Eligible Check: Next Action, Supervisor, Creator, HOD ──
   const isEligibleToNotify = useMemo(() => {
     return visibleRows.some((r) => {
-      // Agar document already complete hai, to skip karo
       if (text(r.FINAL_APPROVED).toUpperCase() === "YES") return false;
 
       const nextAction = text(r.NEXT_ACTION_BY).trim();
@@ -385,7 +388,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       const creator = text(r.CREATED_BY).trim();
       const hod = text(r.HOD).trim();
 
-      // Agar user inme se kisi ek me bhi hai, toh button dikhao
       return (
         (nextAction && nextAction === loginid) ||
         (sup && sup === loginid) ||
@@ -531,6 +533,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     setEmpType("ALL");
     setDivFilter("ALL");
     setDeptFilter("ALL");
+    setCurrentPageIds([]);
   }, [activeTab, cacheKey]);
 
   const openAppraisalTabsPage = (row: Row, mode: "view" | "edit" | "open" = "open") => {
@@ -644,7 +647,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     }
   };
 
-  // ── Selection (sirf visible rows par kaam karta hai) ──
+  // ── Selection: poore filtered set ke ids (bulk-action ke liye) ──
   const visibleIds = useMemo(
     () => visibleRows.map((r) => text(r.APPRAISAL_DOC_NO)).filter(Boolean),
     [visibleRows]
@@ -654,10 +657,30 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     [visibleIds, selectedRows]
   );
 
+  // ── Current PAGE ids (DataTable se) — Gmail-style select-all on page ──
+  const pageIds = currentPageIds;
+
+  const selectedOnPage = useMemo(
+    () => pageIds.filter((id) => selectedRows[id]),
+    [pageIds, selectedRows]
+  );
+  const allOnPageChecked = pageIds.length > 0 && selectedOnPage.length === pageIds.length;
+  const someOnPageChecked = selectedOnPage.length > 0 && !allOnPageChecked;
+
   const toggleSelect = (id: string, checked: boolean) =>
     setSelectedRows((prev) => ({ ...prev, [id]: checked }));
 
+  // Header checkbox → sirf current page ke rows
   const toggleSelectAll = (checked: boolean) => {
+    setSelectedRows((prev) => {
+      const next = { ...prev };
+      pageIds.forEach((id) => { next[id] = checked; });
+      return next;
+    });
+  };
+
+  // Optional: "select all N filtered" banner ke liye
+  const toggleSelectAllVisible = (checked: boolean) => {
     setSelectedRows((prev) => {
       const next = { ...prev };
       visibleIds.forEach((id) => { next[id] = checked; });
@@ -665,16 +688,27 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     });
   };
 
-  const handleBulkApprove = async () => {
+  // ── Button click → sirf confirmation dialog kholo ──
+  const handleBulkApprove = () => {
     if (approving) return;
-
     const ids = selectedVisibleIds;
     if (!ids.length) {
       setNotice({ type: "warning", message: "Please select at least one appraisal!" });
       return;
     }
-    if (!window.confirm(`Are you sure you want to approve ${ids.length} appraisal(s)?`)) return;
+    setApproveConfirmOpen(true);
+  };
 
+  // ── Dialog me "Yes, Approve" → actual approve chalao ──
+  const runBulkApprove = async () => {
+    if (approving) return;
+    const ids = selectedVisibleIds;
+    if (!ids.length) {
+      setApproveConfirmOpen(false);
+      return;
+    }
+
+    setApproveConfirmOpen(false);
     setApproving(true);
     setApproveProgress({ done: 0, total: ids.length });
     setNotice(null);
@@ -713,7 +747,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
   // ── Notify Next Level (auto-pick period from active rows) ──
   const handleNotifyNextLevel = async () => {
-    // Jo pehli eligible row milegi, uska period utha lo
     const eligibleRow = visibleRows.find((r) => {
       if (text(r.FINAL_APPROVED).toUpperCase() === "YES") return false;
       const nextAction = text(r.NEXT_ACTION_BY).trim();
@@ -759,7 +792,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     }
   };
 
-  // employees lookup se name fallback resolve karne ke liye helper
   const resolveByLabel = (code: string, name: string): string => {
     const c = code.trim();
     const n = name.trim();
@@ -774,23 +806,21 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const columns = useMemo<ColumnDef<Row>[]>(() => {
     const cols: ColumnDef<Row>[] = [];
 
-    // ── 1. Appraisal Doc No ──
+    // ── 1. Appraisal Doc No (with page-level select-all checkbox) ──
     cols.push({
       accessorKey: "APPRAISAL_DOC_NO",
       size: 240,
       minSize: 180,
       header: () => {
         if (!showSelection) return <span>Appraisal Doc No</span>;
-        const allChecked = visibleIds.length > 0 && selectedVisibleIds.length === visibleIds.length;
-        const someChecked = selectedVisibleIds.length > 0 && !allChecked;
         return (
           <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
             <input
               type="checkbox"
-              checked={allChecked}
-              ref={(el) => { if (el) el.indeterminate = someChecked; }}
-              disabled={visibleIds.length === 0}
-              title={`Select all (${visibleIds.length})`}
+              checked={allOnPageChecked}
+              ref={(el) => { if (el) el.indeterminate = someOnPageChecked; }}
+              disabled={pageIds.length === 0}
+              title={`Select all on this page (${pageIds.length})`}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => toggleSelectAll(e.target.checked)}
               style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: "#082A89" }}
@@ -1052,7 +1082,10 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
     return cols;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showSelection, selectedRows, visibleIds, selectedVisibleIds, activeWeightage, activeTab, empNameByCode]);
+  }, [
+    showSelection, selectedRows, pageIds, allOnPageChecked, someOnPageChecked,
+    visibleIds, activeWeightage, activeTab, empNameByCode,
+  ]);
 
   // HR users ke liye: search box ke right side me 3 dropdown
   const empTypeLookupRows = useMemo(
@@ -1138,9 +1171,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
       <NoticeToast notice={notice} onClose={() => setNotice(null)} />
 
-      {/* ── Navbar right side — Complete Appraisal Button ── */}
-      
-
       {/* Tabs UI */}
       <div
         style={{
@@ -1203,6 +1233,28 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
         )}
       </div>
 
+      {/* Gmail-style "select all N" banner (optional) */}
+      {showSelection && allOnPageChecked && visibleIds.length > pageIds.length && (
+        <div style={{
+          display: "flex", alignItems: "center", gap: "8px",
+          padding: "6px 12px", background: "#e8f0fe",
+          border: "1px solid #b3caf5", borderRadius: "8px",
+          fontSize: "12.5px", color: "#1a4fa0",
+        }}>
+          <span>All <strong>{pageIds.length}</strong> on this page are selected.</span>
+          <button
+            type="button"
+            onClick={() => toggleSelectAllVisible(true)}
+            style={{
+              background: "none", border: "none", color: "#082A89",
+              fontWeight: 700, cursor: "pointer", textDecoration: "underline",
+            }}
+          >
+            Select all {visibleIds.length}
+          </button>
+        </div>
+      )}
+
       <div style={{ position: "relative" }}>
         <DataTable
           columns={columns}
@@ -1222,6 +1274,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
           pageSize={100}
           enableColumnFilters={true}
           getRowId={(row) => text(row.APPRAISAL_DOC_NO)}
+          onVisiblePageRowsChange={setCurrentPageIds}
         />
         {approving && (
           <div
@@ -1268,6 +1321,40 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
           </Button>
         </div>
       )}
+
+      {/* ─── Bulk Approve confirmation dialog ─── */}
+      <Dialog
+        open={approveConfirmOpen}
+        title="Confirm Approval"
+        description="Please confirm before approving the selected appraisals."
+        onClose={() => { if (!approving) setApproveConfirmOpen(false); }}
+        footer={
+          <>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => setApproveConfirmOpen(false)}
+              disabled={approving}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={runBulkApprove}
+              disabled={approving}
+              style={{ background: "#082a89", opacity: approving ? 0.85 : 1 }}
+            >
+              <CheckCircle size={15} /> Yes, Approve ({selectedVisibleIds.length})
+            </Button>
+          </>
+        }
+      >
+        <div style={{ fontSize: "13.5px", lineHeight: 1.6, color: "#334155" }}>
+          You have selected <strong style={{ color: "#082A89" }}>{selectedVisibleIds.length}</strong> appraisal(s).
+          <br />
+          Are you sure you want to approve the selected appraisal(s)?
+        </div>
+      </Dialog>
 
       <Dialog
         open={dialogOpen}
