@@ -136,11 +136,12 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
     box.replaceWith(totals);
   });
 
-  doc.querySelectorAll(".totals-box").forEach((box) => {
+  
+    doc.querySelectorAll(".totals-box").forEach((box) => {
     const totals = doc.createElement("table");
     totals.className = "grand-total-table";
     box.querySelectorAll(".row").forEach((row) => {
-      const spans = Array.from(row.children); // <span>label</span><span>value</span>
+      const spans = Array.from(row.children); 
       const isGrand = row.classList.contains("grand");
       const tr = totals.insertRow();
       const label = tr.insertCell();
@@ -151,7 +152,7 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
       value.textContent = spans[1]?.textContent?.trim() || "";
       if (isGrand) {
         [label, value].forEach((cell) => {
-          cell.style.backgroundColor = "#00378c";
+          cell.style.backgroundColor = "#0b4ca1";
           cell.style.color = "#ffffff";
           cell.style.fontWeight = "bold";
         });
@@ -170,28 +171,85 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
     grid.replaceWith(table);
   }
 
-  // doc.querySelectorAll("table.grn-two-col").forEach((table) => {
-  //   const isPo = table.classList.contains("po-two-col");
-  //   table.setAttribute("data-pdfmake", JSON.stringify({
-  //    widths: isPo ? (table.classList.contains("po-two-wide") ? ["60%", "40%"] : ["70%", "30%"]) : ["50%", "50%"],
-  //    layout: table.classList.contains("grn-flush") ? "twoColFlush" : "noBorders",
-  //     ...(isPo ? { margin: [0, 4, 0, 8] } : {}),
-  //   }));
-  // });
 
 
-  doc.querySelectorAll("table.grn-two-col").forEach((table) => {
+    doc.querySelectorAll("table.grn-two-col").forEach((table) => {
     const isPo = table.classList.contains("po-two-col");
     const isPiExact = table.classList.contains("po-pi-exact");
 
     table.setAttribute("data-pdfmake", JSON.stringify({
-
       widths: isPiExact ? ["70%", "30%"] : (isPo ? (table.classList.contains("po-two-wide") ? ["60%", "40%"] : ["70%", "30%"]) : ["50%", "50%"]),
-
       layout: isPiExact ? "piTwoBoxLayout" : (table.classList.contains("grn-flush") ? "twoColFlush" : "noBorders"),
-      ...(isPo ? { margin: isPiExact ? [0, 0, 0, 12] : [0, 4, 0, 8] } : {}),
+      ...(isPo ? { margin: isPiExact ? [0, 0, 0, 8] : [0, 4, 0, 8] } : {}),
     }));
   });
+
+
+    const tightenPoTables = (node: any): void => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) { node.forEach(tightenPoTables); return; }
+    const cls = ([] as any[]).concat(node.style || []);
+    const isPoTable = ["po-kv-to", "po-kv-details", "po-terms", "po-items"].some((c) => cls.includes(c));
+    const isExt = cls.includes("po-items-ext") || cls.includes("po-items-tax");
+
+    if (cls.includes("po-two-col") && node.table?.body) {
+      node.table.body.forEach((row: any[]) =>
+        row.forEach((cell: any) => {
+          if (cell && typeof cell === "object") cell.margin = [0, 0, 0, 0];
+        })
+      );
+    }
+
+  
+           if (cls.includes("po-pi-exact")) {
+      // 🔥 To आणि Payment Term मधला गॅप
+      node.margin = [0, 0, 0, 15]; 
+      
+      if (node.table?.body) {
+        node.table.body.forEach((row: any[]) =>
+          row.forEach((cell: any) => {
+            if (cell && typeof cell === "object") {
+              cell.margin = [0, 0, 0, 0];
+              if (cell.stack) {
+                const clearStack = (arr: any[]) => {
+                  arr.forEach((s: any) => {
+                    if (s && typeof s === "object") {
+                      s.margin = [0, 0, 0, 0]; 
+                      s.lineHeight = 1; 
+                      if (s.table) {
+                        s.layout = s.layout || {};
+                        s.layout.paddingTop = () => 0; 
+                        s.layout.paddingBottom = () => 0;
+                      }
+                      if (s.stack) clearStack(s.stack);
+                    }
+                  });
+                };
+                clearStack(cell.stack);
+              }
+            }
+          })
+        );
+      }
+    }
+    
+    if (cls.includes("po-terms")) {
+      node.margin = [0, 0, 0, 10]; 
+    }
+
+    if (node.table?.body) {
+      node.table.body.forEach((row: any[], rIdx: number) => row.forEach((cell: any) => {
+        if (isPoTable && cell && typeof cell === "object") cell.margin = [1, 0, 1, 0];
+        if (isExt && rIdx === 0 && cell && typeof cell === "object") {
+          cell.fontSize = 6.5;         
+          cell.margin = [0, 0, 0, 0];
+        }
+        tightenPoTables(cell);
+      }));
+    }
+    if (node.stack) tightenPoTables(node.stack);
+    if (node.columns) tightenPoTables(node.columns);
+  };
 
   let maxColumns = 0;
   doc.querySelectorAll("table").forEach((table) => {
@@ -251,14 +309,33 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
       // Unit Price | Line Value | Disc Amt | Net Amt | Grand Total
       widths = ["5%", "26%", "6%", "7%", "6%", "7%", "8%", "9%", "8%", "8%", "10%"];
 
-    } else if (table.classList.contains("si-items-tax")) {
-      // 13 Columns: Same as Sales Order
-      // S.No | Product | P.Qty | P.UOM | L.Qty | L.UOM |
-      // Unit Price | Line Value | Disc Amt | Net Amt |
-      // VAT % | VAT Amt | Grand Total
-      widths = ["5%", "20%", "5%", "6%", "5%", "6%", "8%", "9%", "7%", "7%", "6%", "7%", "9%"];
+    } 
+//     else if (table.classList.contains("si-items-tax")) {
+//       // 13 Columns: Same as Sales Order
+//       // S.No | Product | P.Qty | P.UOM | L.Qty | L.UOM |
+//       // Unit Price | Line Value | Disc Amt | Net Amt |
+//       // VAT % | VAT Amt | Grand Total
+//       widths = ["5%", "20%", "5%", "6%", "5%", "6%", "8%", "9%", "7%", "7%", "6%", "7%", "9%"];
 
-    } else if (table.classList.contains("pr-reg-summary")) {
+//     }
+    
+//      else if (table.classList.contains("si-items-tax-9")) {
+//   // 9 cols: S.No | Product | P.Qty | L.Qty | Unit Price | Line Value | Disc | TAX Amt | Grand Total
+//   widths = ["5%", "28%", "9%", "9%", "10%", "11%", "9%", "10%", "9%"];
+// }
+
+
+
+
+else if (table.classList.contains("si-items-tax-9")) {
+  // 9 cols with TAX
+  widths = ["5%", "28%", "8%", "10%", "11%", "9%", "10%", "10%", "9%"];
+} else if (table.classList.contains("si-items-9")) {
+  // 8 cols without TAX
+  widths = ["5%", "32%", "9%", "11%", "12%", "10%", "11%", "10%"];
+}
+    
+    else if (table.classList.contains("pr-reg-summary")) {
       // Request No | Request Date | Create User | Description | Currency | EX Rate | Amount
       // widths = ["15%", "12%", "12%", "35%", "5%", "8%", "14%"];
       widths = ["13%", "13%", "11%", "32%", "10%", "8%", "13%"];
@@ -275,11 +352,13 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
 
     else if (table.classList.contains("pq-items-tax")) {
       // Quotation With Rates: Product | P Qty | L Qty | Net Qty | Unit Rate | Disc | Amount | Tax
-      widths = ["40%", "7%", "7%", "9%", "10%", "9%", "10%", "8%"];
+      // widths = ["40%", "7%", "7%", "9%", "10%", "9%", "10%", "8%"];
+      widths = ["34%", "9%", "9%", "9%", "10%", "8%", "11%", "10%"];
     }
     else if (table.classList.contains("pq-items")) {
       // Quotation: Product | P Qty | L Qty | Net Qty | Unit Rate | Disc | Amount
-      widths = ["46%", "8%", "8%", "9%", "10%", "9%", "10%"];
+      // widths = ["46%", "8%", "8%", "9%", "10%", "9%", "10%"];
+      widths = ["38%", "11%", "10%", "9%", "11%", "9%", "12%"];
     }
     else if (table.classList.contains("por-items")) {
       // PO Register: Product | Required Date | Remarks | P.O Qty | UOM
@@ -298,10 +377,10 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
       widths = ["66%", "14%", "20%"];
     }
     else if (table.classList.contains("so-items")) {
-      // S.No | Product | P.Qty | P.UOM | L.Qty | L.UOM | Unit Price | Line Value | Disc | Net | VAT % | VAT Amt | Grand Total
-      // widths = ["4%", "20%", "6%", "6%", "6%", "6%", "8%", "9%", "7%", "9%", "5%", "7%", "7%"];
-      widths = ["5%", "20%", "5%", "6%", "5%", "6%", "7.5%", "9%", "7%", "8%", "5.5%", "7%", "9%"];
-    }
+  // 9 Columns: S.No | Product | QTY | Unit Price | Line Value |
+  // Disc Amt | Net Amt | TAX | Grand Total
+  widths = ["5%", "28%", "8%", "10%", "11%", "9%", "10%", "10%", "9%"];
+}
 
     else if (table.classList.contains("pqr-items")) {
       // PQ Register: Product | UOM | Qty | Unit Rate | Disc Amt | Amount
@@ -322,7 +401,10 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
     }
    else if (table.classList.contains("po-items-tax")) {
 
-  widths = ["6%", "38%", "9%", "9%", "10%", "8%", "7%", "7%", "6%"];
+ 
+  
+      // widths = ["6%", "32%", "9%", "9%", "9%", "9%", "8%", "8%", "10%"];
+        widths = ["5%", "25%", "13%", "9%", "10%", "8%", "10%", "10%", "10%"];
 }
     else if (table.classList.contains("po-items")) {
       // Purchase Order (no tax) – 10 columns
@@ -498,13 +580,13 @@ export async function buildPurchasePdfDefinition(report: PurchaseReportDocument,
       if (node?.style?.includes?.("po-terms")) node.margin = [0, 0, 0, 2];
     });
   }
-  const tightenPoTables = (node: any): void => {
+
+    const tightenPoTables = (node: any): void => {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) { node.forEach(tightenPoTables); return; }
     const cls = ([] as any[]).concat(node.style || []);
     const isPoTable = ["po-kv-to", "po-kv-details", "po-terms", "po-items"].some((c) => cls.includes(c));
     const isExt = cls.includes("po-items-ext") || cls.includes("po-items-tax");
-
 
     // Two boxes (To / Details): no cell margin, so their edges line up with the table below
     if (cls.includes("po-two-col") && node.table?.body) {
@@ -514,11 +596,12 @@ export async function buildPurchasePdfDefinition(report: PurchaseReportDocument,
         })
       );
     }
+
     if (node.table?.body) {
       node.table.body.forEach((row: any[], rIdx: number) => row.forEach((cell: any) => {
         if (isPoTable && cell && typeof cell === "object") cell.margin = [1, 0, 1, 0]; // [left, top, right, bottom]
         if (isExt && rIdx === 0 && cell && typeof cell === "object") {
-          cell.fontSize = 6.5;          // header font of the 10-column table
+          cell.fontSize = 6.5;         
           cell.margin = [0, 0, 0, 0];
         }
         tightenPoTables(cell);
@@ -527,6 +610,8 @@ export async function buildPurchasePdfDefinition(report: PurchaseReportDocument,
     if (node.stack) tightenPoTables(node.stack);
     if (node.columns) tightenPoTables(node.columns);
   };
+
+
   tightenPoTables(content);
 
   const hasOwnTopLine = !!prepared.doc.querySelector(".pr-title-line, .si-top-line");
@@ -734,8 +819,7 @@ export async function createPurchasePdf(report: PurchaseReportDocument, identity
       paddingBottom: () => 2.5,
     },
 
-
-    piTwoBoxLayout: {
+          piTwoBoxLayout: {
       hLineWidth: (i: number, node: any) => (i === 0 || i === 1 || i === node.table.body.length ? 0.75 : 0),
       vLineWidth: (i: number, node: any) => (i === 0 || i === 2 ? 0.75 : 0),
       hLineColor: () => "#cbd5e1",
@@ -743,10 +827,8 @@ export async function createPurchasePdf(report: PurchaseReportDocument, identity
       paddingLeft: () => 0,
       paddingRight: (i: number, node: any) => (i === 0 ? 12 : 0),
       paddingTop: () => 0,
-      paddingBottom: () => 2,
+      paddingBottom: () => 0,
     },
-
-
     kvBox: {
       hLineWidth: (i: number, node: any) => (i === 0 || i === 1 || i === node.table.body.length ? 0.75 : 0),
       vLineWidth: (i: number, node: any) => (i === 0 || i === node.table.widths.length ? 0.75 : 0),
