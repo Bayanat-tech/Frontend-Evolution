@@ -2435,6 +2435,16 @@ export async function getVisaExpiryReportExcelDownload(params: ReportParams): Pr
 }
 
 
+// ----------Applicant Info (Interview Evaluation Form II) — HTML (inline preview)----------------
+export async function getApplicantInfoReportHtml(params: ReportParams): Promise<string> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/getApplicantInfoReport/html?print=false`,
+    params,
+    { responseType: "text" }
+  );
+  return response.data as string;
+}
+
 // ----------Employee Assessment Report — HTML (inline preview)----------------
 export async function getEmployeeAssessmentReportHtml(params: ReportParams): Promise<string> {
   const response = await api.post(
