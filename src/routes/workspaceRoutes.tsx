@@ -288,6 +288,7 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
 import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
+import { LeaveEntitlementEditor } from "../pages/hr/leave_entitlement/LeaveEntitlementEditor";
   type WorkspaceRouteContext = {
     pathname: string;
     activeApp?: MenuNode;
@@ -494,6 +495,15 @@ return <PurchaseSalesDashboard />;
       name : 'Employee Listing',
       match : ({pathname}) => pathname.toLowerCase().includes("/hcm/hcm/reports/employee/employee_listing"),
       element : () => <EmployeeListingReportPage />
+    },
+        {
+      name : 'Leave Entitlement',
+      match : ({pathname}) => pathname.toLowerCase().includes("/workspace/hcm/hcm/employee/leave_entitlement"),
+      element : () => <LeaveEntitlementEditor onClose={function (): void {
+        throw new Error("Function not implemented.");
+      } } onSaved={function (message: string): void | Promise<void> {
+        throw new Error("Function not implemented.");
+      } } />
     },
     {
       name: "Employee Advance/Deduction List",

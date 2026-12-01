@@ -21,6 +21,7 @@ import { calcTotalAmount, formatCurrency } from "./Absentprocessutils";
 import { generateAbsentMemoDaily, saveAbsentMemo } from "../../../api/hr";
 import { SendBackDialog } from "../../purchase_sales/purchase/Sendbackdialog";
 import { RejectDialog } from "../../purchase_sales/purchase/Rejectdialog";
+import { formatDate } from "../../../hooks/apiDate";
 // TODO: adjust these 2 import paths to where the Purchase dialogs actually live
 
 
@@ -65,7 +66,7 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
   const [rejectError, setRejectError] = useState("");
 
   const isEdit = editor?.mode === "edit";
-  const docNo = isEdit ? editor.row.doc_no : "";
+  const docNo = isEdit ? String(editor.row.request_number ?? "") : ""; // CHANGED: numeric doc_no, not "HR-26-00047"
 
   useEffect(() => {
     if (!isEdit) return;
@@ -75,34 +76,34 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
       try {
         const docType = editor.row.doc_type || "ABM";
 
-        const [headerRes, detailRes] = await Promise.all([
+        const [headerRes] = await Promise.all([
           getDynamicLookup({
             parameter: "ABSENT_MEMO_ENTRY_HEADER_PAGE",
             code1: user?.company_code,
             code2: docType,
             code3: docNo,
           }),
-          getDynamicLookup({
-            parameter: "ABSENT_MEMO_ENTRY_DETAIL_PAGE",
-            code1: user?.company_code,
-            code2: docType,
-            code3: docNo,
-          }),
+          // getDynamicLookup({
+          //   parameter: "ABSENT_MEMO_ENTRY_DETAIL_PAGE",
+          //   code1: user?.company_code,
+          //   code2: docType,
+          //   code3: docNo,
+          // }),
         ]);
 
         if (!mounted) return;
 
         const headerRows = headerRes as unknown as AbsentHeaderData[];
-        const detailRows = detailRes as unknown as AbsentDetailRow[];
+        // const detailRows = detailRes as unknown as AbsentDetailRow[];
 
         const headerData = headerRows?.[0] ?? emptyAbsentHeader();
-        const detailData = detailRows?.length ? detailRows : [emptyAbsentRow(1)];
+        // const detailData = detailRows?.length ? detailRows : [emptyAbsentRow(1)];
 
         setHeader({
           ...headerData,
-          employee_code: headerData.employee_code || detailData[0]?.employee_code || "",
+          employee_code: headerData.employee_code ,
         });
-        setRows(detailData);
+       
 
         // flow level comes from the loaded doc / list row (no lookup call)
         const src = { ...(editor.row as unknown as Record<string, unknown>), ...(headerData as unknown as Record<string, unknown>) };
@@ -146,17 +147,17 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
   };
 
   const handleReverse = async () => {
-    if (!header.doc_no) return;
+    if (!header.request_number) return;
     try {
       // TODO: replace with the real reverse endpoint/parameter — this currently reuses the detail-page lookup, which is likely a placeholder bug.
       await getDynamicLookup({
         parameter: "ABSENT_MEMO_ENTRY_DETAIL_PAGE",
         code1: user?.company_code,
         code2: header.doc_type,
-        code3: header.doc_no.toLocaleString(),
+        code3: docNo, // CHANGED
       });
       setHeader((prev) => ({ ...prev, is_reversed: true }));
-      setNotice({ type: "success", message: `Document ${header.doc_no} reversed` });
+      setNotice({ type: "success", message: `Document ${header.request_number} reversed` });
     } catch (error) {
       setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to reverse document" });
     }
@@ -184,7 +185,7 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
 
       header: {
         doc_type: header.doc_type || "ABM",
-        doc_no: Number(header.doc_no) || 0,
+        request_number: header.request_number || "", // CHANGED: was Number("HR-26-00047") = NaN -> 0
         doc_date: header.doc_date || null,
         ref_no: header.ref_no || null,
         name_from: header.name_from || null,
@@ -193,12 +194,14 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
         lettr_subject: header.lettr_subject || null,
         signatory_name: header.signatory_name || null,
         signatory_position: header.signatory_position || null,
-        remarks_1: header.remarks_1 || null,
+        remarks: header.remarks || null,
         remarks_2: header.remarks_2 || null,
-        last_action :action,
+        last_action: action,
         absent_date: header.absent_date || null,
         flow_level_running: extra.flow_level_running ?? flowLevelRunning, // send back => selected level_no
         next_action_by: extra.next_action_by ?? header.next_action_by, // send back => selected user name
+        reject_reason: action === "REJECTED" ? (extra.reason ?? header.reject_reason ?? null) : (header.reject_reason ?? null),
+        sentback_reason: action === "SENTBACK" ? (extra.reason ?? header.sentback_reason ?? null) : (header.sentback_reason ?? null),
       },
 
       details: rows.map((row) => ({
@@ -218,7 +221,7 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
 
   const runAction = async (
     key: ActionKey,
-    action: () => Promise<{ doc_no?: number | string } | void>,
+    action: () => Promise<unknown>,
     successMessage: (docNo?: number | string) => string
   ) => {
     setActionLoading(key);
@@ -226,7 +229,10 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
     setNotice(null);
     try {
       const result = await action();
-      await onSaved(successMessage(result?.doc_no ?? header.doc_no));
+      const response = result && typeof result === "object"
+        ? result as { request_number?: number | string; doc_no?: number | string }
+        : undefined;
+      await onSaved(successMessage(response?.request_number ?? response?.doc_no ?? header.request_number));
     } catch (error) {
       setNotice({ type: "error", message: error instanceof Error ? error.message : "Action failed" });
     } finally {
@@ -364,9 +370,9 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
             <div className="flex min-h-10 items-center justify-between gap-3">
               <FinanceDocumentIdentity
                 title="Absent Process"
-                documentNo={String(header.doc_no ?? "")}
-                documentDate={header.doc_date}
-                total={formatCurrency(calcTotalAmount(rows))}
+                documentNo={String(header.request_number ?? "")}
+                documentDate={formatDate(header.absent_date)}
+               // total={formatCurrency(calcTotalAmount(rows))}
                 onBack={onClose}
                 headerExpanded={showHeaderDetails}
                 onToggleHeader={() => setShowHeaderDetails((value) => !value)}
@@ -412,7 +418,7 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
                     {actionLoading === "reject" ? "Rejecting..." : "Reject"}
                   </Button>
                 )}
-                {isPendingTab && header.doc_no ? (
+                {isPendingTab && header.request_number ? (
                   <Button type="button" onClick={handleCancel} disabled={actionDisabled} className="rounded-full bg-orange-500 hover:bg-orange-600 shadow-md disabled:opacity-60">
                     {actionLoading === "cancel" ? "Cancelling..." : "Cancel"}
                   </Button>

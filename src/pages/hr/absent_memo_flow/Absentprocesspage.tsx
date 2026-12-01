@@ -9,6 +9,7 @@ import { getDynamicLookup } from "../../../api/lookups";
 import { useAuth } from "../../../state/AuthContext";
 import { AbsentProcessEditor } from "./AbsentProcessEditor";
 import { AbsentProcessEditorState, AbsentProcessRow } from "./Absentprocesstypes";
+import { formatDate } from "../../../utils/date";
 
 type RequestTab = "PENDING" | "INPROGRESS" | "CLOSED" | "CANCELED" | "REJECTED" | "SENDBACK";
 
@@ -107,58 +108,85 @@ export function AbsentProcessPage() {
     void loadRows();
   }, [tab]);
 
-  const columns = useMemo<ColumnDef<AbsentProcessRow>[]>(
-    () => [
-      {
-        accessorKey: "doc_no",
-        header: "Doc No",
-        cell: ({ row }) => <span className="font-semibold">{row.original.doc_no}</span>,
-      },
-      { accessorKey: "doc_type", header: "Doc Type" },
-      { accessorKey: "doc_date", header: "Doc Date", cell: ({ getValue }) => formatDate(getValue()) },
-      { accessorKey: "immediate_supervisor_id", header: "Supervisor" },
-      { accessorKey: "immediate_dept_head", header: "Department Head" },
-      { accessorKey: "immediate_hod", header: "Head of Department" },
-      {
-        accessorKey: "total_days",
-        header: "Days",
-        cell: ({ getValue }) => <span className="tabular-nums">{Number(getValue() || 0)}</span>,
-      },
-      {
-        accessorKey: "last_action",
-        header: () => <div className="text-center font-bold">Status</div>,
-        cell: ({ getValue }) => {
-          const v = String(getValue() ?? "");
-          return v ? (
-            <div className="flex justify-center">
-              <Badge variant="outline" className={`font-medium ${statusClass(v)}`}>
-                {v}
-              </Badge>
-            </div>
-          ) : null;
-        },
-      },
-      {
-        id: "actions",
-        header: "Actions",
-        enableSorting: false,
-        cell: ({ row }) => (
-          <div className="flex items-center gap-1">
-            <Button size="icon" variant="ghost" onClick={() => setEditor({ mode: "edit", row: row.original })} title="Edit">
-              <Edit2 size={15} />
-            </Button>
-            <Button size="icon" variant="ghost" title="Print / PDF">
-              <Printer size={15} />
-            </Button>
-            <Button size="icon" variant="ghost" title="Excel">
-              <Download size={15} />
-            </Button>
+ const columns = useMemo<ColumnDef<AbsentProcessRow>[]>(
+  () => [
+    {
+      accessorKey: "request_number",
+      header: "Request Number",
+      cell: ({ row }) => <span className="font-semibold">{row.original.request_number}</span>,
+    },
+    { accessorKey: "absent_date", header: "Absent Date", cell: ({ getValue }) => formatDate(getValue()) },
+    {
+      id: "employee",
+      header: "Employee",
+      accessorFn: (row) => `${row.employee_code ?? ""} - ${row.employee_name ?? ""}`,
+      cell: ({ row }) => (
+        <span>
+          {row.original.employee_code}
+          {row.original.employee_name ? ` - ${row.original.employee_name}` : ""}
+        </span>
+      ),
+    },
+    { accessorKey: "supervisor_name", header: "Supervisor" },
+    { accessorKey: "dept_head_name", header: "Department Head" },
+    { accessorKey: "hod_name", header: "Head of Department" },
+    {
+      accessorKey: "last_action",
+      header: () => <div className="text-center font-bold">Status</div>,
+      cell: ({ getValue }) => {
+        const v = String(getValue() ?? "");
+        return v ? (
+          <div className="flex justify-center">
+            <Badge variant="outline" className={`font-medium ${statusClass(v)}`}>
+              {v}
+            </Badge>
           </div>
-        ),
+        ) : null;
       },
-    ],
-    [],
-  );
+    },
+    {
+      id: "reason",
+      header: "Reason",
+      accessorFn: (row) => {
+        const a = String(row.last_action ?? "").toUpperCase();
+        if (a === "SENTBACK") return row.sentback_reason ?? "";
+        if (a === "REJECTED") return row.reject_reason ?? "";
+        return "";
+      },
+      cell: ({ getValue }) => getValue() || null,
+    },
+   {
+  id: "next_action_by",
+  header: "Next Action By",
+  accessorFn: (row) => `${row.next_action_by ?? ""} - ${row.next_action_by_name ?? ""}`,
+  cell: ({ row }) => (
+    <span>
+      {row.original.next_action_by}
+      {row.original.next_action_by_name ? ` - ${row.original.next_action_by_name}` : ""}
+    </span>
+  ),
+},
+    {
+      id: "actions",
+      header: "Actions",
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div className="flex items-center gap-1">
+          <Button size="icon" variant="ghost" onClick={() => setEditor({ mode: "edit", row: row.original })} title="Edit">
+            <Edit2 size={15} />
+          </Button>
+          <Button size="icon" variant="ghost" title="Print / PDF">
+            <Printer size={15} />
+          </Button>
+          <Button size="icon" variant="ghost" title="Excel">
+            <Download size={15} />
+          </Button>
+        </div>
+      ),
+    },
+  ],
+  [],
+);
 
   return (
     <section className="finance-list-page grid gap-4">
@@ -238,18 +266,18 @@ export function AbsentProcessPage() {
         <DataTable
           columns={columns}
           data={rows}
-          toolbar={
-            tab === "PENDING" && (
-              <button
-                title="Add Absent Process"
-                onClick={() => setEditor({ mode: "create" })}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground hover:opacity-90 transition-all text-xs font-medium shadow-sm cursor-pointer"
-              >
-                <Plus size={14} />
-                Add Absent Process
-              </button>
-            )
-          }
+          // toolbar={
+          //   tab === "PENDING" && (
+          //     <button
+          //       title="Add Absent Process"
+          //       onClick={() => setEditor({ mode: "create" })}
+          //       className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground hover:opacity-90 transition-all text-xs font-medium shadow-sm cursor-pointer"
+          //     >
+          //       <Plus size={14} />
+          //       Add Absent Process
+          //     </button>
+          //   )
+          // }
           searchValue={query}
           onSearchChange={(value) => {
             setQuery(value);
@@ -279,14 +307,14 @@ export function AbsentProcessPage() {
             setPageSize(nextPageSize);
             setPageIndex(0);
           }}
-          getRowId={(row, index) => `${row.doc_no}_${index}`}
+          getRowId={(row, index) => `${row.request_number}_${index}`}
         />
       </div>
 
       {editor && (
         <div className="fixed inset-0 z-50 bg-background">
           <AbsentProcessEditor
-            key={editor?.mode === "edit" ? editor.row.doc_no : editor?.mode || "create"}
+            key={editor?.mode === "edit" ? editor.row.request_number : editor?.mode || "create"}
             editor={editor}
             isPendingTab={tab === "PENDING"}
             onClose={() => setEditor(null)}
@@ -302,9 +330,3 @@ export function AbsentProcessPage() {
   );
 }
 
-function formatDate(value: unknown) {
-  if (!value) return "";
-  const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
-  return date.toISOString().slice(0, 10);
-}

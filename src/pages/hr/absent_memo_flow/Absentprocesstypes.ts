@@ -4,6 +4,7 @@ import type { Division } from "../../../api/transactions";
 export interface AbsentProcessRow {
   doc_type: "ABSENT";
   doc_no: string;
+  request_number: string;
   doc_date: string;
   doc_type_desc?: string;
   ref_no?: string;
@@ -22,6 +23,13 @@ export interface AbsentProcessRow {
   total_days?: number;
   canceled?: string;
   status?: string;
+  last_action?: "SENTBACK" | "REJECTED" | "APPROVED" | "CANCELED" | "PENDING" | string;
+  sentback_reason?: string;
+  reject_reason?: string;
+  next_action_by?: string;
+  next_action_by_name?: string;
+  absent_date?: string;
+  is_reversed?: boolean;
 }
 
 export interface AbsentDetailRow {
@@ -62,6 +70,9 @@ export interface AbsentHeaderData {
   employee_name?: string;
   last_action?: string;
   absent_date?: string;
+  sentback_reason?: string;
+  reject_reason?: string;
+  remarks?: string;
 }
 
 export type AbsentProcessEditorState =
