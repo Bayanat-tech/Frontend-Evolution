@@ -251,7 +251,7 @@ export function FinanceDashboardPanel() {
   // Commercial Cards
   const commercialCards: Array<ModuleCardProps> = [
     {
-      title: "Sales Invoices (SI)",
+      title: "Sales Invoices (SI / SV)",
       count: summary.SALES_INVOICE_COUNT,
       canceledCount: summary.SALES_INVOICE_CANCELED_COUNT,
       amount: summary.SALES_INVOICE_AMOUNT,

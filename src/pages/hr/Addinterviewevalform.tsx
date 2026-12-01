@@ -11,9 +11,12 @@ import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { useAuth } from "../../state/AuthContext";
 import hrIntEvalFormServiceInstance from "./upsertHrIntEvalFormApi";
+import { getInterviewEvalReportHtml } from "../../api/transactions";
+import { NewReportDialog } from "../../components/new_report_format";
 
 export type InterviewEvalFormHandle = {
   save: () => Promise<void>;
+  print: () => void;
 };
 
 // ── Evaluation options ──────────────────────────────────────────────────────
@@ -101,6 +104,130 @@ const EMPTY: TInterviewEval = {
   obs_comment: "",
   sign_4: "",
 };
+
+/* ─────────────────────────────────────────────────────────────
+   Report (form aur list page dono isko use karte hain)
+   ───────────────────────────────────────────────────────────── */
+type LookupRow = Record<string, unknown>;
+
+const clean = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
+
+// lowercase aur UPPERCASE dono keys handle karta hai
+const pick = (row: LookupRow, key: string): string => clean(row[key] ?? row[key.toUpperCase()]);
+
+// code ke badle naam; lookup fail ho ya match na mile to code wapas
+async function lookupName(
+  parameter: string,
+  loginid: string,
+  companyCode: string,
+  code: unknown,
+  codeKey: string,
+  nameKey: string,
+): Promise<string> {
+  const wanted = clean(code);
+  if (!wanted) return "";
+  try {
+    const res: unknown = await getDynamicLookup({ parameter, loginid, code1: companyCode });
+    const data = Array.isArray(res) ? res : (res as { data?: unknown } | null)?.data;
+    const rows = Array.isArray(data) ? (data as LookupRow[]) : [];
+    const match = rows.find((r) => pick(r, codeKey) === wanted);
+    return (match && pick(match, nameKey)) || wanted;
+  } catch {
+    return wanted;
+  }
+}
+
+/**
+ * openReport(data, true)  -> saved record, backend DB se padhega (Actions column)
+ * openReport(data)        -> screen ka data print hoga (Add / Edit / View)
+ * reportDialog ko component ke JSX mein render karna zaroori hai.
+ */
+export function useInterviewEvalReport(loginid: string, companyCode: string) {
+  const [open, setOpen] = useState(false);
+  const [html, setHtml] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const openReport = useCallback(
+    async (data: Record<string, unknown>, saved = false) => {
+      setOpen(true);
+      setHtml(null);
+      setError("");
+      setLoading(true);
+      try {
+        const [deptName, interviewerName] = await Promise.all([
+          lookupName("HR_CAM_DEPARTMENT_DEPTCODE", loginid, companyCode, data.dept, "dept_code", "dept_name"),
+          lookupName("HR_DROPDOWN_MS_HR_EMPLOYEE", loginid, companyCode, data.intvr_name, "employee_id", "rpt_name"),
+        ]);
+        setHtml(
+          await getInterviewEvalReportHtml({
+            parameter: "HR_INT_EVAL_FORM_REPORT",
+            loginid,
+            company_code: companyCode,
+            dept_name: deptName,
+            interviewer_name: interviewerName,
+            ...(saved ? { doc_no: data.doc_no } : { record: data }),
+          }),
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load report. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loginid, companyCode],
+  );
+
+  const openInNewWindow = () => {
+    if (!html) return;
+    const url = window.URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    const win = window.open(url, "_blank");
+    if (win) setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+    else window.URL.revokeObjectURL(url);
+  };
+
+  const downloadPdf = () => {
+    if (!html) return;
+    document.getElementById("interview-eval-print-iframe")?.remove();
+    const frame = document.createElement("iframe");
+    frame.id = "interview-eval-print-iframe";
+    frame.setAttribute("sandbox", "allow-same-origin allow-scripts allow-modals");
+    frame.style.cssText =
+      "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+    frame.onload = () =>
+      setTimeout(() => {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      }, 300);
+    frame.srcdoc = html;
+    document.body.appendChild(frame);
+  };
+
+  const reportDialog = (
+    <NewReportDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+        setHtml(null);
+      }}
+      title="Interview Evaluation Form"
+      htmlContent={html}
+      loading={loading}
+      error={error || null}
+      meta={{
+        companyName: companyCode,
+        user: loginid,
+        period: "-",
+        status: "Interview Evaluation",
+        generatedAt: new Date().toLocaleString(),
+      }}
+      onOpenInNewWindow={openInNewWindow}
+      onDownloadPdf={downloadPdf}
+    />
+  );
+
+  return { openReport, reportDialog };
+}
 
 /* ─────────────────────────────────────────────────────────────
    CollapsibleSection — Freight panel with a clickable title bar.
@@ -289,9 +416,16 @@ export const Addinterviewevalform = forwardRef<InterviewEvalFormHandle, Props>(
       }
     };
 
-    /* ✅ Expose save() to parent */
+    // Print — screen par jo data hai wahi report mein jata hai (Add / Edit / View)
+    const { openReport, reportDialog } = useInterviewEvalReport(
+      user?.loginid ?? "",
+      user?.company_code ?? "",
+    );
+
+    /* ✅ Expose save() / print() to parent */
     useImperativeHandle(ref, () => ({
       save: handleSubmit,
+      print: () => void openReport(form),
     }));
 
     // ── Field helpers ─────────────────────────────────────────────────────
@@ -436,6 +570,8 @@ export const Addinterviewevalform = forwardRef<InterviewEvalFormHandle, Props>(
             {textField("Interviewer Signature / Name", "sign_4")}
           </div>
         </CollapsibleSection>
+
+        {reportDialog}
       </div>
     );
   },
