@@ -27,6 +27,7 @@ interface PqRegisterParams {
     todate: string;
     ac_code: string;
     prod_codes: string;
+     report_type: string;
     [key: string]: any;
 }
 
@@ -156,6 +157,7 @@ function ProductMultiSelectField({
     const triggerRef = useRef<HTMLDivElement | null>(null);
     const popoverRef = useRef<HTMLDivElement | null>(null);
     const selectAllRef = useRef<HTMLInputElement | null>(null);
+  
 
     const selectedValues = React.useMemo(
         () => value.split(",").map((v) => v.trim()).filter(Boolean),
@@ -373,48 +375,13 @@ export default function PurchaseQuotationListing() {
     const [message, setMessage] = useState("Select filters and run the report.");
     const [docTypeOptions, setDocTypeOptions] = useState<DocTypeOption[]>([]);
     const [docTypeLoading, setDocTypeLoading] = useState(false);
+      const [reportType, setReportType] = useState<"SUMMARY" | "DETAILS">("SUMMARY");
 
     const lastRequestRef = useRef<PqRegisterParams | null>(null);
 
     const dateRangeValid = !fromDate || !toDate || fromDate <= toDate;
 
-    // Doc Type lookup
-    // useEffect(() => {
-    //     let cancelled = false;
-
-    //     async function loadDocTypes() {
-    //         setDocTypeLoading(true);
-    //         try {
-    //             const rows = await getDynamicLookup({
-    //                 parameter: DOC_TYPE_LOOKUP_PARAM,
-    //                 code1: companyCode,
-    //                 loginid: loginId,
-    //             });
-    //             if (cancelled) return;
-
-    //             const seen = new Set<string>();
-    //             const options: DocTypeOption[] = [];
-    //             (rows || []).forEach((r: any) => {
-    //                 const value = String(r?.DOC_TYPE ?? r?.doc_type ?? "").trim();
-    //                 if (!value || seen.has(value)) return;
-    //                 seen.add(value);
-    //                 const name = String(r?.DOC_NAME ?? r?.doc_name ?? r?.DESCRIPTION ?? r?.description ?? "").trim();
-    //                 options.push({ value, label: name ? `${value} - ${name}` : value });
-    //             });
-    //             setDocTypeOptions(options);
-    //         } catch (err) {
-    //             if (!cancelled) {
-    //                 console.error("Failed to load doc types:", err);
-    //                 setDocTypeOptions([]);
-    //             }
-    //         } finally {
-    //             if (!cancelled) setDocTypeLoading(false);
-    //         }
-    //     }
-
-    //     loadDocTypes();
-    //     return () => { cancelled = true; };
-    // }, [companyCode, loginId]);
+    
 
     const buildRequestParams = (): PqRegisterParams => ({
         loginid: loginId,
@@ -424,6 +391,8 @@ export default function PurchaseQuotationListing() {
         todate: toDate || "All",
         ac_code: acCode || "All",
         prod_codes: prodCodes || "All",
+        report_type: reportType,
+      
     });
 
     const runReport = useCallback(async () => {
@@ -465,7 +434,7 @@ export default function PurchaseQuotationListing() {
             setLoading(false);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dateRangeValid, fromDate, toDate, acCode, docType, prodCodes, companyCode, loginId]);
+    }, [dateRangeValid, fromDate, toDate, acCode, docType, prodCodes, reportType, companyCode, loginId]);
 
     function resetFilters() {
         setFromDate("");
@@ -475,6 +444,7 @@ export default function PurchaseQuotationListing() {
         setDocType("");
         setProdCodes("");
         setMessage("Select filters and run the report.");
+        setReportType("SUMMARY");
     }
 
     return (
@@ -570,6 +540,41 @@ export default function PurchaseQuotationListing() {
                         }
                         disabled={false}
                     />
+
+                        <div>
+    <Field label="Report Type">
+        <div
+            className="flex flex-row items-center gap-x-7 rounded-md px-3 py-1.5 shadow-sm"
+            style={{ border: "1px solid #aebdce", background: "#f4f7fb", minHeight: "36px" }}
+        >
+            {[
+                { value: "SUMMARY", label: "Summary" },
+                { value: "DETAILS", label: "Details" },
+            ].map((opt) => (
+                <div
+                    key={opt.value}
+                    onClick={() => setReportType(opt.value as "SUMMARY" | "DETAILS")}
+                    className="flex flex-row items-center gap-2 cursor-pointer select-none whitespace-nowrap"
+                    style={{ display: "flex", flexDirection: "row", alignItems: "center" }}
+                >
+                    <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                            reportType === opt.value ? "border-blue-600" : "border-gray-300"
+                        }`}
+                        style={{ display: "flex", alignItems: "center", justifyContent: "center" }}
+                    >
+                        {reportType === opt.value && <span className="h-2 w-2 rounded-full bg-blue-600" />}
+                    </span>
+                    <span className={`text-sm font-normal ${reportType === opt.value ? "text-blue-700" : "text-foreground"}`}>
+                        {opt.label}
+                    </span>
+                </div>
+            ))}
+        </div>
+    </Field>
+</div>
+
+
                 </div>
 
                 <div className="freight-report-actions">

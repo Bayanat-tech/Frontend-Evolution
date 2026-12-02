@@ -372,15 +372,35 @@ else if (table.classList.contains("si-items-tax-9")) {
       // GRN Listing: Product | PUOM | P. Qty | LUOM | L. Qty | Net Qty
       widths = ["44%", "8%", "13%", "8%", "13%", "14%"];
     }
+    else if (table.classList.contains("grl-summary")) {
+  // GRN Summary: GRN No | Date | Supplier | Ref No | Net Qty
+  widths = ["20%", "12%", "30%", "22%", "16%"];
+}
+
+
     else if (table.classList.contains("sdl-items")) {
       // SDN Listing: Product / Description | Unit | Qty
       widths = ["66%", "14%", "20%"];
     }
+
+    else if (table.classList.contains("sdl-summary")) {
+  // SDN Summary: DN No | Date | Customer | Delivery To | Total Qty
+  widths = ["20%", "12%", "30%", "22%", "16%"];
+}
     else if (table.classList.contains("so-items")) {
   // 9 Columns: S.No | Product | QTY | Unit Price | Line Value |
   // Disc Amt | Net Amt | TAX | Grand Total
   widths = ["5%", "28%", "8%", "10%", "11%", "9%", "10%", "10%", "9%"];
 }
+
+  else if (table.classList.contains("sol-items")) {
+      // SO Listing Details: Product | Unit | Qty | Unit Rate | Disc | Amount
+      widths = ["40%", "9%", "12%", "13%", "12%", "14%"];
+    }
+    else if (table.classList.contains("sol-summary")) {
+      // SO Listing Summary: SO No | Date | Customer | Payment Term | Total Qty | Amount
+      widths = ["17%", "12%", "27%", "18%", "11%", "15%"];
+    }
 
     else if (table.classList.contains("pqr-items")) {
       // PQ Register: Product | UOM | Qty | Unit Rate | Disc Amt | Amount
@@ -519,6 +539,29 @@ else if (table.classList.contains("si-items-tax-9")) {
       cell.style.color = "#00378c";
       cell.style.fontWeight = "bold";
     });
+
+     table.querySelectorAll<HTMLElement>("tr.group-head-row td").forEach((cell) => {
+      cell.style.backgroundColor = "#dce6f4";
+      cell.style.color = "#0b3d91";
+      cell.style.fontWeight = "bold";
+    });
+
+    table.querySelectorAll<HTMLElement>("tr.grand-total-row td").forEach((cell) => {
+  cell.style.backgroundColor = "#dbeafe";
+  cell.style.color = "#0b3d91";
+  cell.style.fontWeight = "bold";
+});
+
+
+    table.querySelectorAll<HTMLTableRowElement>("tr.grand-total-row").forEach((tr) => {
+      const cells = Array.from(tr.cells);
+      cells.forEach((cell, i) => {
+        cell.setAttribute("data-pdfmake", JSON.stringify({
+          border: [i === 0, true, i === cells.length - 1, true],
+          borderColor: ["#0b4ca1", "#0b4ca1", "#0b4ca1", "#0b4ca1"],
+        }));
+      });
+    });
     if (isTotals) {
       table.querySelectorAll<HTMLElement>("td").forEach((cell) => {
         cell.style.backgroundColor = "#e2e8f0";
@@ -554,7 +597,7 @@ export async function buildPurchasePdfDefinition(report: PurchaseReportDocument,
   const companyName = company?.name || identity.company;
   const address = company?.address || [];
   const branded = Boolean(company);
-  const forcePortrait = !!prepared.doc.querySelector("table.pq-items, table.pqr-items");
+  const forcePortrait = !!prepared.doc.querySelector("table.pq-items, table.pqr-items, table.pqr-summary, table.pil-summary, table.grl-summary");
   const pageOrientation = forcePortrait ? "portrait" : (report.orientation || (prepared.maxColumns > 6 ? "landscape" : "portrait"));
   const landscape = pageOrientation === "landscape";
   // PAMS Employee Listing: very compact rows so ~100 employees fit on one A4 page
