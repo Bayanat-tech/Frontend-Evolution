@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
+import { getManpowerRequisitionReportHtml } from "../../api/transactions";
 import { executeDynamicDelete, getDynamicLookup } from "../../api/lookups";
 import { useToast } from "../../components/ui/AlertToast";
 import { Button } from "../../components/ui/Button";
@@ -112,7 +113,6 @@ export function ManReqMasterPage() {
   const [printLoading, setPrintLoading] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   const [printHtml, setPrintHtml] = useState<string | null>(null);
-  const [printExporting, setPrintExporting] = useState(false);
 
   const formRef = useRef<ManReqFormHandle>(null);
 
@@ -160,62 +160,58 @@ export function ManReqMasterPage() {
   });
 
   /* ── Print ── */
-  const openPrint = useCallback(
-    async (row: TManReqHr) => {
-      setPrintTarget(row);
-      setPrintHtml(null);
-      setPrintError(null);
-      setPrintOpen(true);
-      setPrintLoading(true);
+  // saved=true  -> backend DB se doc_no ke hisaab se padhega (list)
+  // saved=false -> screen ka data (form)
+  const lookupName = useCallback(
+    async (parameter: string, code: unknown, codeKey: string, nameKey: string): Promise<string> => {
+      const wanted = String(code ?? "").trim();
+      if (!wanted) return "";
       try {
-        const res = await api.post(
-          "/api/hr/hr-reports/manpower-requisition/print/html",
-          { company_code: companyCode, doc_no: String(row.doc_no ?? ""), loginid },
-          { responseType: "text", headers: { Accept: "text/html" }, transformResponse: [(d) => d] },
-        );
-        const data = res.data;
-        if (typeof data === "string" && data.trim().startsWith("{")) {
-          const json = JSON.parse(data);
-          if (json?.success === false) throw new Error(json.message || "No data found");
-        }
-        setPrintHtml(typeof data === "string" ? data : String(data));
-      } catch (e: any) {
-        let msg = e?.message || "Unable to generate report";
-        const d = e?.response?.data;
-        if (typeof d === "string") { try { msg = JSON.parse(d)?.message || d; } catch { msg = d; } }
-        else if (d?.message) msg = d.message;
-        setPrintError(msg);
-      } finally {
-        setPrintLoading(false);
+        const res: unknown = await getDynamicLookup({ parameter, loginid, code1: companyCode });
+        const data = Array.isArray(res) ? res : (res as { data?: unknown } | null)?.data;
+        const list = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+        const pick = (r: Record<string, unknown>, k: string) =>
+          String(r[k] ?? r[k.toUpperCase()] ?? "").trim();
+        const match = list.find((r) => pick(r, codeKey) === wanted);
+        return (match && pick(match, nameKey)) || wanted;
+      } catch {
+        return wanted;
       }
     },
     [companyCode, loginid],
   );
 
-  const exportPrintExcel = useCallback(async () => {
-    if (!printTarget) return;
-    setPrintExporting(true);
-    try {
-      const res = await api.post(
-        "/api/hr/hr-reports/manpower-requisition/print/excel",
-        { company_code: companyCode, doc_no: String(printTarget.doc_no ?? ""), loginid },
-        { responseType: "blob" },
-      );
-      const blob = new Blob([res.data], {
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `Requisition_${printTarget.doc_no ?? "doc"}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (e: any) {
-      setPrintError(e?.response?.data?.message || e?.message || "Excel export failed");
-    } finally {
-      setPrintExporting(false);
-    }
-  }, [printTarget, companyCode, loginid]);
+  const openPrint = useCallback(
+    async (data: Record<string, unknown>, saved = true) => {
+      setPrintTarget(data as unknown as TManReqHr);
+      setPrintHtml(null);
+      setPrintError(null);
+      setPrintOpen(true);
+      setPrintLoading(true);
+      try {
+        const [deptName, mgrName, reportsToName] = await Promise.all([
+          lookupName("HR_DROPDOWN_MS_DEPARTMENT", data.dept, "dept_code", "dept_name"),
+          lookupName("HR_DROPDOWN_MS_HR_EMPLOYEE", data.dept_mgr, "employee_id", "rpt_name"),
+          lookupName("HR_DROPDOWN_MS_HR_EMPLOYEE", data.reports_to, "employee_id", "rpt_name"),
+        ]);
+        const html = await getManpowerRequisitionReportHtml({
+          parameter: "HR_MAN_REQ_REPORT",
+          loginid,
+          company_code: companyCode,
+          dept_name: deptName,
+          dept_mgr_name: mgrName,
+          reports_to_name: reportsToName,
+          ...(saved ? { doc_no: data.doc_no } : { record: data }),
+        });
+        setPrintHtml(html);
+      } catch (e: any) {
+        setPrintError(e?.response?.data?.message || e?.message || "Unable to generate report");
+      } finally {
+        setPrintLoading(false);
+      }
+    },
+    [companyCode, loginid, lookupName],
+  );
 
   const closePrint = () => {
     setPrintOpen(false);
@@ -226,9 +222,41 @@ export function ManReqMasterPage() {
 
   const openPrintInNewWindow = useCallback(() => {
     if (!printHtml) return;
-    const w = window.open("", "_blank");
-    if (w) { w.document.write(printHtml); w.document.close(); }
+    const url = URL.createObjectURL(new Blob([printHtml], { type: "text/html;charset=utf-8" }));
+    const win = window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    if (!win) URL.revokeObjectURL(url);
   }, [printHtml]);
+
+  const downloadPrintPdf = useCallback(() => {
+    if (!printHtml) return;
+    document.getElementById("manreq-print-iframe")?.remove();
+    const frame = document.createElement("iframe");
+    frame.id = "manreq-print-iframe";
+    frame.setAttribute("sandbox", "allow-same-origin allow-scripts allow-modals");
+    frame.style.cssText =
+      "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+    frame.onload = () =>
+      setTimeout(() => {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      }, 300);
+    frame.srcdoc = printHtml;
+    document.body.appendChild(frame);
+  }, [printHtml]);
+
+  const printDialog = (
+    <NewReportDialog
+      open={printOpen}
+      onClose={closePrint}
+      title={printTarget ? `Requisition - ${printTarget.doc_no ?? ""}` : "Requisition"}
+      htmlContent={printHtml}
+      loading={printLoading}
+      error={printError}
+      onOpenInNewWindow={openPrintInNewWindow}
+      onDownloadPdf={downloadPrintPdf}
+    />
+  );
 
   /* ── Editor ── */
   const openAdd = () => setEditor({ editMode: false });
@@ -266,7 +294,7 @@ export function ManReqMasterPage() {
             <button
               type="button"
               className="h-6 w-6 grid place-items-center text-slate-500 hover:text-[#00378C] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-              onClick={() => openPrint(row.original)}
+              onClick={() => void openPrint(row.original as unknown as Record<string, unknown>, true)}
               title="Print requisition"
             >
               <Printer size={13} />
@@ -326,6 +354,18 @@ export function ManReqMasterPage() {
             <Button type="button" size="sm" variant="outline" onClick={backToList} disabled={saving}>
               <ArrowLeft size={14} /> Back to List
             </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const data = formRef.current?.getData();
+                if (data) void openPrint(data, false);
+              }}
+              disabled={saving}
+            >
+              <Printer size={14} /> Print
+            </Button>
             <Button type="button" size="sm" onClick={handleHeaderSave} disabled={saving}>
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}{" "}
               {saving ? "Saving" : "Save"}
@@ -340,6 +380,8 @@ export function ManReqMasterPage() {
           existingData={editMode ? row : undefined}
           onSaved={handleSaved}
         />
+
+        {printDialog}
       </section>
     );
   }
@@ -379,17 +421,7 @@ export function ManReqMasterPage() {
         getRowId={(row) => String(row.doc_no ?? `${row.doc_ref_no}-${row.pos_title}`)}
       />
 
-      <NewReportDialog
-        open={printOpen}
-        onClose={closePrint}
-        title={printTarget ? `Requisition - ${printTarget.doc_no ?? ""}` : "Requisition"}
-        htmlContent={printHtml}
-        loading={printLoading}
-        error={printError}
-        onExportExcel={exportPrintExcel}
-        exportingExcel={printExporting}
-        onOpenInNewWindow={openPrintInNewWindow}
-      />
+      {printDialog}
 
       <Dialog
         open={!!deleteTarget}
