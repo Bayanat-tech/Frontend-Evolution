@@ -14,7 +14,8 @@ export type ReportFieldType =
   | "multiselect"
   | "date"
   | "text"
-  | "daterange";
+  | "daterange"
+  | "checkbox";
 
 export interface ReportFieldConfig {
   /** Unique key – also used as the form value key */

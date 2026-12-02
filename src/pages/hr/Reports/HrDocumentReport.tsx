@@ -34,10 +34,18 @@ import { ReportFilterHeader } from "../../../components/reports/ReportFilterHead
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
 import { LookupField } from "../../../components/ui/LookupField";
-import { NewReportDialog } from "../../../components/new_report_format";
+import {
+  NewReportDialog,
+  type ReportFieldConfig,
+} from "../../../components/new_report_format";
 import { useAuth } from "../../../state/AuthContext";
+import {
+  findHrReportLookupRow,
+  HrEmployeeReportLayout,
+  useHrReportLookupOptions,
+} from "./HrEmployeeReportLayout";
 
-/* ✅ Expose run()/print() to the parent (header buttons) */
+/*  Expose run()/print() to the parent (header buttons) */
 export type HrDocumentReportHandle = {
   run: () => Promise<void>;
   print: () => void;
@@ -255,6 +263,9 @@ export const HrDocumentReport = forwardRef<HrDocumentReportHandle, Props>(
       [companyCode, loginid],
     );
 
+    const divisionLookup = useHrReportLookupOptions(loadDivisions, ["DIV_CODE"], ["DIV_CODE", "DIV_NAME"], setError);
+    const docTypeLookup = useHrReportLookupOptions(loadDocTypes, ["DOC_TYPE"], ["DOC_TYPE", "DOCTYPE_NAME"], setError);
+
     // ── Selection handlers ───────────────────────────────────────────────────
     const resetMessages = () => setError("");
 
@@ -276,6 +287,34 @@ export const HrDocumentReport = forwardRef<HrDocumentReportHandle, Props>(
           : "",
       );
     };
+
+    const reportFields: ReportFieldConfig[] = [
+      { key: "divCode", label: "Division", type: "multiselect", options: divisionLookup.options, colSpan: 3 },
+      { key: "docType", label: "Document Type", type: "multiselect", options: docTypeLookup.options, colSpan: 3 },
+      { key: "fromDate", label: "Expiry Date Range", type: "daterange", toKey: "toDate", required: true, colSpan: 6 },
+      { key: "listing", label: "Listing", type: "checkbox", placeholder: "Include listing", colSpan: 3 },
+      { key: "cancelledTxn", label: "Cancelled Transactions", type: "checkbox", placeholder: "Include cancelled", colSpan: 3 },
+    ];
+    const reportValues = {
+      divCode: divCode || "All",
+      docType: docType || "All",
+      fromDate,
+      toDate,
+      listing,
+      cancelledTxn,
+    };
+    const handleFilterChange = (key: string, value: any) => {
+      const selected = Array.isArray(value) ? String(value[0] ?? "All") : String(value ?? "");
+      const code = selected === "All" ? "" : selected;
+      if (key === "divCode") handleDivisionChange(code, findHrReportLookupRow(divisionLookup.rows, code, ["DIV_CODE"]));
+      else if (key === "docType") handleDocTypeChange(code, findHrReportLookupRow(docTypeLookup.rows, code, ["DOC_TYPE"]));
+      else if (key === "fromDate") setFromDate(value);
+      else if (key === "toDate") setToDate(value);
+      else if (key === "listing") setListing(value);
+      else if (key === "cancelledTxn") setCancelledTxn(value);
+      setError("");
+    };
+    const optionsLoading = divisionLookup.loading || docTypeLookup.loading;
 
     // ── Build payload for the report endpoint ────────────────────────────────
     const buildReportQuery = () => ({
@@ -430,198 +469,19 @@ export const HrDocumentReport = forwardRef<HrDocumentReportHandle, Props>(
 
     // ── UI ────────────────────────────────────────────────────────────────────
     return (
-      <section
-        className="freight-ui-standard freight-report-screen"
-        style={{ width: "100%" }}
-      >
-        <div className="freight-report-card" style={{ width: "100%" }}>
-          <style>{`
-            .action-btn-primary:hover { background: #1e40af !important; }
-            /* Removed the grey background and border-radius here so it matches the white card */
-            .field-row { background: ${BG}; padding: 10px 0px; }
-            @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-          `}</style>
-
-          {/* Title bar */}
-          <div className="freight-report-titlebar">
-            <h1>HR Document Report</h1>
-            <span className="freight-report-title-dot" aria-hidden="true" />
-            <div className="freight-report-title-actions flex flex-wrap items-center gap-2">
-              <div className="rounded-md border bg-muted/40 px-3 py-1.5 text-foreground">
-                <div className="text-[9px] font-semibold uppercase text-muted-foreground">
-                  Filters
-                </div>
-                <div className="text-[12px] font-semibold">Ready</div>
-              </div>
-            </div>
-          </div>
-
-          <ReportFilterHeader onClear={handleReset} label="Report Filters" />
-
-          {/* Summary strip */}
-          <div className="freight-report-summary grid grid-cols-4 gap-2 bg-white p-3 border-b">
-            <SummaryStripItem icon={Users} label="Division" value={divShow} />
-            <SummaryStripItem icon={FileText} label="Doc Type" value={docTypeShow} />
-            <SummaryStripItem
-              icon={Filter}
-              label="Date Range"
-              value={`${fromDate || "—"} → ${toDate || "—"}`}
-            />
-          </div>
-
-          {/* Errors */}
-          {error && (
-            <div
-              style={{
-                margin: "10px 12px",
-                padding: "8px 14px",
-                background: "#fef2f2",
-                border: "1px solid #fecaca",
-                borderRadius: 6,
-                color: "#dc2626",
-                fontSize: 12,
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-              }}
-            >
-              <span>⚠️</span>
-              {error}
-              <button
-                onClick={() => setError("")}
-                style={{
-                  marginLeft: "auto",
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: 14,
-                  color: "#dc2626",
-                }}
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
-          {/* Field rows */}
-          <div style={{ padding: "0 12px" }}>
-            {/* Row 1: Division / Doc Type / Date From / Date To — 4 in a row */}
-            <div
-              className="field-row"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-                gap: 10,
-                marginTop: 6,
-                width: "100%",
-              }}
-            >
-              <FloatLabel label="Division" bgColor={BG}>
-                <LookupField
-                  compact
-                  label=""
-                  value={divCode}
-                  displayValue={divDisplay || undefined}
-                  columns={[
-                    { field: "DIV_CODE", header: "Code" },
-                    { field: "DIV_NAME", header: "Name" },
-                  ]}
-                  valueField="DIV_CODE"
-                  displayFields={["DIV_CODE", "DIV_NAME"]}
-                  loadOptions={loadDivisions}
-                  onChange={handleDivisionChange}
-                  placeholder="Select division"
-                />
-              </FloatLabel>
-
-              <FloatLabel label="Doc Type" bgColor={BG}>
-                <LookupField
-                  compact
-                  label=""
-                  value={docType}
-                  displayValue={docTypeDisplay || undefined}
-                  // ✅ Columns returned by MST_HR_MS_HR_DOCTYPES → MS_HR_DOCTYPES
-                  columns={[
-                    { field: "DOC_TYPE", header: "Code" },
-                    { field: "DOCTYPE_NAME", header: "Name" },
-                  ]}
-                  valueField="DOC_TYPE"
-                  displayFields={["DOC_TYPE", "DOCTYPE_NAME"]}
-                  loadOptions={loadDocTypes}
-                  onChange={handleDocTypeChange}
-                  placeholder="Select doc type"
-                />
-              </FloatLabel>
-
-              <FloatLabel label="Date From" required bgColor={BG}>
-                <Input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => setFromDate(e.target.value)}
-                />
-              </FloatLabel>
-
-              <FloatLabel label="Date To" required bgColor={BG}>
-                <Input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => setToDate(e.target.value)}
-                />
-              </FloatLabel>
-            </div>
-
-            {/* Row 2: Listing / Cancelled Transactions checkboxes */}
-            <div
-              className="field-row"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 28,
-                marginTop: 10,
-                marginBottom: 6,
-              }}
-            >
-              <CheckBox label="Listing" checked={listing} onChange={setListing} />
-              <CheckBox
-                label="Cancelled Transactions"
-                checked={cancelledTxn}
-                onChange={setCancelledTxn}
-              />
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div className="freight-report-actions">
-            <Button
-              className="action-btn-primary"
-              size="sm"
-              onClick={() => void handleRun()}
-              disabled={loading}
-            >
-              {loading ? (
-                <>
-                  <span
-                    style={{
-                      display: "inline-block",
-                      width: 12,
-                      height: 12,
-                      border: "2px solid #ffffff",
-                      borderTopColor: "transparent",
-                      borderRadius: "50%",
-                      animation: "spin 0.8s linear infinite",
-                      marginRight: 6,
-                    }}
-                  />
-                  Generating…
-                </>
-              ) : (
-                "Generate Report"
-              )}
-            </Button>
-          </div>
-        </div>
-
-        {/* Report preview dialog */}
+      <>
+        <HrEmployeeReportLayout
+          title={REPORT_TITLE}
+          fields={reportFields}
+          values={reportValues}
+          onChange={handleFilterChange}
+          onClearAll={handleReset}
+          onGenerate={() => void handleRun()}
+          loading={loading}
+          optionsLoading={optionsLoading}
+          error={error || null}
+          onClearError={() => setError("")}
+        />
         <NewReportDialog
           open={reportPreviewOpen}
           onClose={closeReportPreview}
@@ -632,7 +492,7 @@ export const HrDocumentReport = forwardRef<HrDocumentReportHandle, Props>(
           onOpenInNewWindow={handleOpenReportInNewWindow}
           onDownloadPdf={handleDownloadReportPdf}
         />
-      </section>
+      </>
     );
   },
 );

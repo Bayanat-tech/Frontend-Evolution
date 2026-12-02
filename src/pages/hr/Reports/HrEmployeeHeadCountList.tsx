@@ -30,8 +30,12 @@ import { api } from "../../../api/client";
 import { ReportFilterHeader } from "../../../components/reports/ReportFilterHeader";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
-import { NewReportDialog } from "../../../components/new_report_format";
+import {
+  NewReportDialog,
+  type ReportFieldConfig,
+} from "../../../components/new_report_format";
 import { useAuth } from "../../../state/AuthContext";
+import { HrEmployeeReportLayout } from "./HrEmployeeReportLayout";
 
 /* ✅ Expose run()/print() to the parent (header buttons) */
 export type HrEmployeeHeadCountListHandle = {
@@ -302,6 +306,25 @@ export const HrEmployeeHeadCountList = forwardRef<
     setError("");
   };
 
+  const reportFields: ReportFieldConfig[] = [
+    { key: "fromDate", label: "From Date", type: "date", colSpan: 3, required: true },
+    { key: "toDate", label: "To Date", type: "date", colSpan: 3, required: true },
+    {
+      key: "reportMode",
+      label: "Report Mode",
+      type: "select",
+      colSpan: 6,
+      options: REPORT_MODES.map((mode) => ({ value: mode.key, label: mode.label })),
+    },
+  ];
+  const reportValues = { fromDate, toDate, reportMode };
+  const handleFilterChange = (key: string, value: string) => {
+    if (key === "fromDate") setFromDate(value);
+    else if (key === "toDate") setToDate(value);
+    else if (key === "reportMode") setReportMode(value as ReportModeKey);
+    setError("");
+  };
+
   // Changed BG to white to remove the grey/dark container background
   const BG = "#ffffff";
   const activeModeLabel =
@@ -309,227 +332,18 @@ export const HrEmployeeHeadCountList = forwardRef<
 
   // ── UI ────────────────────────────────────────────────────────────────────
   return (
-    <section
-      className="freight-ui-standard freight-report-screen"
-      style={{ width: "100%" }}
-    >
-      <div className="freight-report-card" style={{ width: "100%" }}>
-        <style>{`
-          .action-btn-primary:hover { background: #1e40af !important; }
-          /* Removed the grey background and border-radius here so it matches the white card */
-          .field-row { background: ${BG}; padding: 10px 0px; }
-          @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-
-          .hcl-radio {
-            display: flex;
-            align-items: flex-start;
-            gap: 8px;
-            font-size: 13px;
-            line-height: 1.3;
-            color: #1f2937;
-            cursor: pointer;
-            padding: 4px 6px;
-            border-radius: 4px;
-            transition: background 0.12s ease;
-            min-width: 0;
-          }
-          .hcl-radio:hover { background: rgba(30, 64, 175, 0.06); }
-          .hcl-radio input[type="radio"] {
-            width: 15px;
-            height: 15px;
-            flex-shrink: 0;
-            margin: 1px 0 0 0;
-            accent-color: #1e40af;
-            cursor: pointer;
-          }
-
-          /* Only stack to 1 column on very narrow screens */
-          @media (max-width: 640px) {
-            .hcl-mode-grid {
-              grid-template-columns: minmax(0, 1fr) !important;
-              grid-template-rows: none !important;
-              grid-auto-flow: row !important;
-            }
-          }
-        `}</style>
-
-        {/* Title bar */}
-        <div className="freight-report-titlebar">
-          <h1>HR Employee Head Count List</h1>
-          <span className="freight-report-title-dot" aria-hidden="true" />
-          <div className="freight-report-title-actions flex flex-wrap items-center gap-2">
-            <div className="rounded-md border bg-muted/40 px-3 py-1.5 text-foreground">
-              <div className="text-[9px] font-semibold uppercase text-muted-foreground">
-                Filters
-              </div>
-              <div className="text-[12px] font-semibold">Ready</div>
-            </div>
-          </div>
-        </div>
-
-        <ReportFilterHeader onClear={handleReset} label="Report Filters" />
-
-        {/* Summary strip */}
-        <div className="freight-report-summary grid grid-cols-3 gap-2 bg-white p-3 border-b">
-          <SummaryStripItem
-            icon={CalendarDays}
-            label="From Date"
-            value={fmtDisplayDate(fromDate)}
-          />
-          <SummaryStripItem
-            icon={CalendarDays}
-            label="To Date"
-            value={fmtDisplayDate(toDate)}
-          />
-          <SummaryStripItem
-            icon={Layers}
-            label="Report Mode"
-            value={activeModeLabel}
-          />
-        </div>
-
-        {/* Errors */}
-        {error && (
-          <div
-            style={{
-              margin: "10px 12px",
-              padding: "8px 14px",
-              background: "#fef2f2",
-              border: "1px solid #fecaca",
-              borderRadius: 6,
-              color: "#dc2626",
-              fontSize: 12,
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-            }}
-          >
-            <span>⚠️</span>
-            {error}
-            <button
-              onClick={() => setError("")}
-              style={{
-                marginLeft: "auto",
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                fontSize: 14,
-                color: "#dc2626",
-              }}
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Field rows */}
-        <div style={{ padding: "0 12px" }}>
-          {/* Row 1: From Date / To Date */}
-          <div
-            className="field-row"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-              gap: 10,
-              marginTop: 6,
-              width: "100%",
-              alignItems: "end",
-            }}
-          >
-            <FloatLabel label="From Date" required bgColor={BG}>
-              <Input
-                type="date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-              />
-            </FloatLabel>
-
-            <FloatLabel label="To Date" required bgColor={BG}>
-              <Input
-                type="date"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-              />
-            </FloatLabel>
-
-            <div />
-            <div />
-          </div>
-
-          {/* Row 2: Report Mode radios — 3 columns, top-to-bottom per column */}
-          <div className="field-row" style={{ marginTop: 10 }}>
-            <div
-              style={{
-                fontSize: 11,
-                textTransform: "uppercase",
-                letterSpacing: "0.05em",
-                fontWeight: 600,
-                color: "#6b7280",
-                marginBottom: 6,
-              }}
-            >
-              Report Mode
-            </div>
-
-            <div
-              className="hcl-mode-grid"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-                gridTemplateRows: "repeat(2, auto)",
-                gridAutoFlow: "column",
-                gap: "2px 16px",
-                alignItems: "start",
-              }}
-            >
-              {REPORT_MODES.map((mode) => (
-                <label key={mode.key} className="hcl-radio">
-                  <input
-                    type="radio"
-                    name="head_count_report_mode"
-                    value={mode.key}
-                    checked={reportMode === mode.key}
-                    onChange={() => setReportMode(mode.key)}
-                  />
-                  <span>{mode.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Actions */}
-        <div className="freight-report-actions">
-          <Button
-            className="action-btn-primary"
-            size="sm"
-            onClick={() => void handleRun()}
-            disabled={loading}
-          >
-            {loading ? (
-              <>
-                <span
-                  style={{
-                    display: "inline-block",
-                    width: 12,
-                    height: 12,
-                    border: "2px solid #ffffff",
-                    borderTopColor: "transparent",
-                    borderRadius: "50%",
-                    animation: "spin 0.8s linear infinite",
-                    marginRight: 6,
-                  }}
-                />
-                Generating…
-              </>
-            ) : (
-              "Generate Report"
-            )}
-          </Button>
-        </div>
-      </div>
-
-      {/* Report preview dialog */}
+    <>
+      <HrEmployeeReportLayout
+        title={REPORT_TITLE}
+        fields={reportFields}
+        values={reportValues}
+        onChange={handleFilterChange}
+        onClearAll={handleReset}
+        onGenerate={() => void handleRun()}
+        loading={loading}
+        error={error || null}
+        onClearError={() => setError("")}
+      />
       <NewReportDialog
         open={reportPreviewOpen}
         onClose={closeReportPreview}
@@ -540,7 +354,7 @@ export const HrEmployeeHeadCountList = forwardRef<
         onOpenInNewWindow={handleOpenReportInNewWindow}
         onDownloadPdf={handleDownloadReportPdf}
       />
-    </section>
+    </>
   );
 });
 

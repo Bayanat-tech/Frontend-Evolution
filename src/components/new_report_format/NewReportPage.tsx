@@ -473,6 +473,39 @@ function FieldCell({
         </>
       )}
 
+      {field.type === "checkbox" && (
+        <>
+          <FieldLabel label={field.label} required={field.required} />
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              minHeight: "var(--app-control-height, 36px)",
+              padding: "0 12px",
+              border: "1px solid var(--border, #cbd5e1)",
+              borderRadius: 6,
+              background: disabled
+                ? "var(--panel-soft, #f0f4f8)"
+                : "var(--panel, #ffffff)",
+              color: "var(--text, #1a1a2e)",
+              fontSize: "var(--app-control-font-size, 12px)",
+              cursor: disabled ? "not-allowed" : "pointer",
+              boxSizing: "border-box",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={Boolean(value)}
+              onChange={(e) => onChange(field.key, e.target.checked)}
+              disabled={disabled}
+              style={{ width: 15, height: 15, margin: 0 }}
+            />
+            <span>{field.placeholder ?? "Yes"}</span>
+          </label>
+        </>
+      )}
+
       {field.hint && field.type !== "multiselect" && (
         <div
           style={{

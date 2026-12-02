@@ -31,8 +31,16 @@ import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
 import { Select } from "../../../components/ui/Select";
 import { LookupField } from "../../../components/ui/LookupField";
-import { NewReportDialog } from "../../../components/new_report_format";
+import {
+  NewReportDialog,
+  type ReportFieldConfig,
+} from "../../../components/new_report_format";
 import { useAuth } from "../../../state/AuthContext";
+import {
+  findHrReportLookupRow,
+  HrEmployeeReportLayout,
+  useHrReportLookupOptions,
+} from "./HrEmployeeReportLayout";
 
 /* ✅ Expose run()/print() to the parent (header buttons) */
 export type HrSalaryRegisterHandle = {
@@ -277,6 +285,11 @@ export const HrSalaryRegister = forwardRef<HrSalaryRegisterHandle, Props>(
       [companyCode, loginid, divCode, deptCode, sectionCode],
     );
 
+    const divisionLookup = useHrReportLookupOptions(loadDivisions, ["DIV_CODE"], ["DIV_CODE", "DIV_NAME"], setError);
+    const departmentLookup = useHrReportLookupOptions(loadDepartments, ["DEPT_CODE"], ["DEPT_CODE", "DEPT_NAME"], setError);
+    const sectionLookup = useHrReportLookupOptions(loadSections, ["SECTION_CODE"], ["SECTION_CODE", "SECTION_NAME"], setError);
+    const employeeLookup = useHrReportLookupOptions(loadEmployees, ["EMPLOYEE_CODE"], ["EMPLOYEE_CODE", "RPT_NAME"], setError);
+
     // ── Selection handlers — IDENTICAL to HrRetirementReport ─────────────────
     const resetMessages = () => {
       setError("");
@@ -518,6 +531,66 @@ export const HrSalaryRegister = forwardRef<HrSalaryRegisterHandle, Props>(
       setError("");
     };
 
+    const reportFields: ReportFieldConfig[] = [
+      { key: "divCode", label: "Division", type: "multiselect", options: divisionLookup.options, colSpan: 3 },
+      { key: "deptCode", label: "Department", type: "multiselect", options: departmentLookup.options, colSpan: 3 },
+      { key: "sectionCode", label: "Section", type: "multiselect", options: sectionLookup.options, colSpan: 3 },
+      { key: "employeeId", label: "Employee Code", type: "multiselect", options: employeeLookup.options, colSpan: 3 },
+      {
+        key: "payMonth",
+        label: "Pay Month",
+        type: "select",
+        colSpan: 3,
+        options: PAY_MONTHS.map((month) => ({ value: month.code, label: month.name })),
+      },
+      { key: "payYear", label: "Pay Year", type: "text", colSpan: 3 },
+      {
+        key: "earnDed",
+        label: "Earn / Ded",
+        type: "select",
+        colSpan: 3,
+        options: EARN_DED_OPTIONS.map((option) => ({ value: option.code, label: option.name })),
+      },
+      {
+        key: "reportMode",
+        label: "Report Type",
+        type: "select",
+        colSpan: 3,
+        options: REPORT_MODES.map((mode) => ({ value: mode.key, label: mode.label })),
+      },
+      { key: "historyReport", label: "History Report", type: "checkbox", placeholder: "Include history", colSpan: 3 },
+    ];
+    const reportValues = {
+      divCode: divCode || "All",
+      deptCode: deptCode || "All",
+      sectionCode: sectionCode || "All",
+      employeeId: employeeCode || "All",
+      payMonth,
+      payYear,
+      earnDed,
+      reportMode,
+      historyReport,
+    };
+    const handleFilterChange = (key: string, value: any) => {
+      const selected = Array.isArray(value) ? String(value[0] ?? "All") : String(value ?? "");
+      const code = selected === "All" ? "" : selected;
+      if (key === "divCode") handleDivisionChange(code, findHrReportLookupRow(divisionLookup.rows, code, ["DIV_CODE"]));
+      else if (key === "deptCode") handleDepartmentChange(code, findHrReportLookupRow(departmentLookup.rows, code, ["DEPT_CODE"]));
+      else if (key === "sectionCode") handleSectionChange(code, findHrReportLookupRow(sectionLookup.rows, code, ["SECTION_CODE"]));
+      else if (key === "employeeId") handleEmployeeChange(code, findHrReportLookupRow(employeeLookup.rows, code, ["EMPLOYEE_CODE"]));
+      else if (key === "payMonth") setPayMonth(value);
+      else if (key === "payYear") setPayYear(value);
+      else if (key === "earnDed") setEarnDed(value);
+      else if (key === "reportMode") setReportMode(value as ReportMode);
+      else if (key === "historyReport") setHistoryReport(value);
+      setError("");
+    };
+    const optionsLoading =
+      divisionLookup.loading ||
+      departmentLookup.loading ||
+      sectionLookup.loading ||
+      employeeLookup.loading;
+
     const labelFor = (v: string | undefined): string => v || "All";
     const divShow = labelFor(divDisplay);
     const deptShow = labelFor(deptDisplay);
@@ -532,289 +605,19 @@ export const HrSalaryRegister = forwardRef<HrSalaryRegisterHandle, Props>(
 
     // ── UI ────────────────────────────────────────────────────────────────────
     return (
-      <section
-        className="freight-ui-standard freight-report-screen"
-        style={{ width: "100%" }}
-      >
-        <div className="freight-report-card" style={{ width: "100%" }}>
-          <style>{`
-            .action-btn-primary:hover { background: #1e40af !important; }
-            /* Removed the grey background and border-radius here so it matches the white card */
-            .field-row { background: ${BG}; padding: 10px 0px; }
-            @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-          `}</style>
-
-          {/* Title bar */}
-          <div className="freight-report-titlebar">
-            <h1>HR Salary Register</h1>
-            <span className="freight-report-title-dot" aria-hidden="true" />
-            <div className="freight-report-title-actions flex flex-wrap items-center gap-2">
-              <div className="rounded-md border bg-muted/40 px-3 py-1.5 text-foreground">
-                <div className="text-[9px] font-semibold uppercase text-muted-foreground">
-                  Filters
-                </div>
-                <div className="text-[12px] font-semibold">Ready</div>
-              </div>
-            </div>
-          </div>
-
-          <ReportFilterHeader onClear={handleReset} label="Report Filters" />
-
-          {/* Summary strip */}
-          <div className="freight-report-summary grid grid-cols-5 gap-2 bg-white p-3 border-b">
-            <SummaryStripItem icon={Users} label="Division" value={divShow} />
-            <SummaryStripItem icon={Filter} label="Department" value={deptShow} />
-            <SummaryStripItem icon={Package} label="Section" value={sectShow} />
-            <SummaryStripItem icon={UserRound} label="Employee" value={empShow} />
-            <SummaryStripItem icon={CalendarDays} label="Pay Period" value={periodShow} />
-          </div>
-
-          {/* Errors */}
-          {error && (
-            <div
-              style={{
-                margin: "10px 12px",
-                padding: "8px 14px",
-                background: "#fef2f2",
-                border: "1px solid #fecaca",
-                borderRadius: 6,
-                color: "#dc2626",
-                fontSize: 12,
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-              }}
-            >
-              <span>⚠️</span>
-              {error}
-              <button
-                onClick={() => setError("")}
-                style={{
-                  marginLeft: "auto",
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: 14,
-                  color: "#dc2626",
-                }}
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
-          {/* Field rows */}
-          <div style={{ padding: "0 12px" }}>
-            {/* Row 1: Division / Department / Section / Employee */}
-            <div
-              className="field-row"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-                gap: 10,
-                marginTop: 6,
-                width: "100%",
-              }}
-            >
-              <FloatLabel label="Division" bgColor={BG}>
-                <LookupField
-                  compact
-                  label=""
-                  value={divCode}
-                  displayValue={divDisplay || undefined}
-                  columns={[
-                    { field: "DIV_CODE", header: "Code" },
-                    { field: "DIV_NAME", header: "Name" },
-                  ]}
-                  valueField="DIV_CODE"
-                  displayFields={["DIV_CODE", "DIV_NAME"]}
-                  loadOptions={loadDivisions}
-                  onChange={handleDivisionChange}
-                  placeholder="Select division"
-                />
-              </FloatLabel>
-
-              <FloatLabel label="Department" bgColor={BG}>
-                <LookupField
-                  compact
-                  label=""
-                  value={deptCode}
-                  displayValue={deptDisplay || undefined}
-                  columns={[
-                    { field: "DEPT_CODE", header: "Code" },
-                    { field: "DEPT_NAME", header: "Name" },
-                  ]}
-                  valueField="DEPT_CODE"
-                  displayFields={["DEPT_CODE", "DEPT_NAME"]}
-                  loadOptions={loadDepartments}
-                  onChange={handleDepartmentChange}
-                  placeholder="Select department"
-                />
-              </FloatLabel>
-
-              <FloatLabel label="Section" bgColor={BG}>
-                <LookupField
-                  compact
-                  label=""
-                  value={sectionCode}
-                  displayValue={sectionDisplay || undefined}
-                  columns={[
-                    { field: "SECTION_CODE", header: "Code" },
-                    { field: "SECTION_NAME", header: "Name" },
-                  ]}
-                  valueField="SECTION_CODE"
-                  displayFields={["SECTION_CODE", "SECTION_NAME"]}
-                  loadOptions={loadSections}
-                  onChange={handleSectionChange}
-                  placeholder="Select section"
-                />
-              </FloatLabel>
-
-              <FloatLabel label="Employee" bgColor={BG}>
-                <LookupField
-                  compact
-                  label=""
-                  value={employeeId}
-                  displayValue={employeeDisplay || undefined}
-                  columns={[
-                    { field: "EMPLOYEE_CODE", header: "Code" },
-                    { field: "RPT_NAME", header: "Name" },
-                  ]}
-                  valueField="EMPLOYEE_ID"
-                  displayFields={["EMPLOYEE_CODE", "RPT_NAME"]}
-                  loadOptions={loadEmployees}
-                  onChange={handleEmployeeChange}
-                  placeholder="Select employee"
-                />
-              </FloatLabel>
-            </div>
-
-            {/* Row 2: Pay Month / Pay Year / Earn-Ded / Report Type / History */}
-            <div
-              className="field-row"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "120px 100px 130px 180px 180px",
-                justifyContent: "start",
-                gap: 14,
-                marginTop: 10,
-                paddingTop: 16,
-              }}
-            >
-              <FloatLabel label="Pay Month" required bgColor={BG}>
-                <Select
-                  value={payMonth}
-                  onChange={(e) => setPayMonth(e.target.value)}
-                  style={{ fontSize: 12 }}
-                >
-                  {PAY_MONTHS.map((m) => (
-                    <option key={m.code} value={m.code}>
-                      {m.name}
-                    </option>
-                  ))}
-                </Select>
-              </FloatLabel>
-
-              <FloatLabel label="Pay Year" required bgColor={BG}>
-                <Input
-                  type="number"
-                  value={payYear}
-                  onChange={(e) => setPayYear(e.target.value)}
-                  style={{ fontSize: 12 }}
-                />
-              </FloatLabel>
-
-              <FloatLabel label="Earn / Ded" bgColor={BG}>
-                <Select
-                  value={earnDed}
-                  onChange={(e) => setEarnDed(e.target.value)}
-                  style={{ fontSize: 12 }}
-                >
-                  {EARN_DED_OPTIONS.map((o) => (
-                    <option key={o.code} value={o.code}>
-                      {o.name}
-                    </option>
-                  ))}
-                </Select>
-              </FloatLabel>
-
-              <FloatLabel label="Report Type" bgColor={BG}>
-                <Select
-                  value={reportMode}
-                  onChange={(e) => setReportMode(e.target.value as ReportMode)}
-                  style={{ fontSize: 12 }}
-                >
-                  {REPORT_MODES.map((m) => (
-                    <option key={m.key} value={m.key}>
-                      {m.label}
-                    </option>
-                  ))}
-                </Select>
-              </FloatLabel>
-
-              <FloatLabel label="History Report" bgColor={BG}>
-                <label
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    height: 40,
-                    padding: "0 12px",
-                    boxSizing: "border-box",
-                    border: "1px solid #d1d5db",
-                    borderRadius: 6,
-                    background: "#fff",
-                    fontSize: 12,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    cursor: "pointer",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={historyReport}
-                    onChange={(e) => setHistoryReport(e.target.checked)}
-                    style={{ width: 16, height: 16, flexShrink: 0 }}
-                  />
-                  <span>Include history</span>
-                </label>
-              </FloatLabel>
-            </div>
-
-          </div>
-
-          {/* Actions */}
-          <div className="freight-report-actions">
-            <Button
-              className="action-btn-primary"
-              size="sm"
-              onClick={() => void handleRun()}
-              disabled={loading}
-            >
-              {loading ? (
-                <>
-                  <span
-                    style={{
-                      display: "inline-block",
-                      width: 12,
-                      height: 12,
-                      border: "2px solid #ffffff",
-                      borderTopColor: "transparent",
-                      borderRadius: "50%",
-                      animation: "spin 0.8s linear infinite",
-                      marginRight: 6,
-                    }}
-                  />
-                  Generating…
-                </>
-              ) : (
-                "Generate Report"
-              )}
-            </Button>
-          </div>
-        </div>
-
-        {/* Report preview dialog */}
+      <>
+        <HrEmployeeReportLayout
+          title={REPORT_TITLE}
+          fields={reportFields}
+          values={reportValues}
+          onChange={handleFilterChange}
+          onClearAll={handleReset}
+          onGenerate={() => void handleRun()}
+          loading={loading}
+          optionsLoading={optionsLoading}
+          error={error || null}
+          onClearError={() => setError("")}
+        />
         <NewReportDialog
           open={reportPreviewOpen}
           onClose={closeReportPreview}
@@ -825,7 +628,7 @@ export const HrSalaryRegister = forwardRef<HrSalaryRegisterHandle, Props>(
           onOpenInNewWindow={handleOpenReportInNewWindow}
           onDownloadPdf={handleDownloadReportPdf}
         />
-      </section>
+      </>
     );
   },
 );

@@ -17,8 +17,8 @@ import { useAuth } from "../../../state/AuthContext";
 
 export type MasterReportConfig = {
   title: string;
-  gridParameter?: string;  // 👈 Make optional
-  gridEndpoint?: string;   // 👈 Add this for non-dynamic endpoints (like "formaldesignation")
+  gridParameter?: string;  //  Make optional
+  gridEndpoint?: string;   //  Add this for non-dynamic endpoints (like "formaldesignation")
   reportUrl: string;
   keyField: string;
   source: "dynamic" | "gm";

@@ -6,16 +6,18 @@ import React, {
   useState,
   forwardRef,
 } from "react";
-import { CalendarDays, Filter, Package, UserRound, Users } from "lucide-react";
 import { api } from "../../../api/client";
 import { DynamicQueryParams, getDynamicLookup, LookupRow } from "../../../api/lookups";
-import { ReportFilterHeader } from "../../../components/reports/ReportFilterHeader";
-import { Button } from "../../../components/ui/Button";
-import { Input } from "../../../components/ui/Input";
-import { Select } from "../../../components/ui/Select";
-import { LookupField } from "../../../components/ui/LookupField";
-import { NewReportDialog } from "../../../components/new_report_format";
+import {
+  NewReportDialog,
+  type ReportFieldConfig,
+} from "../../../components/new_report_format";
 import { useAuth } from "../../../state/AuthContext";
+import {
+  findHrReportLookupRow,
+  HrEmployeeReportLayout,
+  useHrReportLookupOptions,
+} from "./HrEmployeeReportLayout";
 
 export type HrVarianceReportHandle = {
   run: () => Promise<void>;
@@ -61,31 +63,6 @@ const val = (row: LookupRow | null | undefined, ...keys: string[]): string => {
   }
   return "";
 };
-
-function FloatLabel({ label, required, children, bgColor = "#fff" }: { label: string; required?: boolean; children: React.ReactNode; bgColor?: string; }) {
-  return (
-    <div style={{ position: "relative", marginTop: 6 }}>
-      <span style={{ position: "absolute", top: -8, left: 10, fontSize: 11, color: "#6b7280", background: bgColor, padding: "0 4px", zIndex: 1, textTransform: "uppercase", letterSpacing: "0.05em", fontWeight: 500 }}>
-        {label} {required && <span style={{ color: "#dc2626" }}>*</span>}
-      </span>
-      {children}
-    </div>
-  );
-}
-
-function SummaryStripItem({ icon: Icon, label, value }: { icon: typeof CalendarDays; label: string; value: string; }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2.5 rounded-lg bg-white px-3.5 py-2">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-        <Icon size={14} />
-      </span>
-      <div className="min-w-0 leading-tight">
-        <div className="text-[9.5px] font-bold uppercase tracking-wider text-primary/70">{label}</div>
-        <div className="truncate text-[12.5px] font-semibold text-slate-800" title={value}>{value}</div>
-      </div>
-    </div>
-  );
-}
 
 export const HrVarianceReport = forwardRef<HrVarianceReportHandle, Props>(
   function HrVarianceReport(_props, ref) {
@@ -141,6 +118,31 @@ export const HrVarianceReport = forwardRef<HrVarianceReportHandle, Props>(
       const data = await getDynamicLookup(buildPayload("MS_EMP_HR_LEAVE_ENTITLEMENT_EMPLOYEE_LIST", loginid, { code1: companyCode, code2: divCode || undefined, code3: deptCode || undefined, code4: sectionCode || undefined }));
       return matches(data, q);
     }, [companyCode, loginid, divCode, deptCode, sectionCode]);
+
+    const divisionLookup = useHrReportLookupOptions(
+      loadDivisions,
+      ["DIV_CODE"],
+      ["DIV_CODE", "DIV_NAME"],
+      setError,
+    );
+    const departmentLookup = useHrReportLookupOptions(
+      loadDepartments,
+      ["DEPT_CODE"],
+      ["DEPT_CODE", "DEPT_NAME"],
+      setError,
+    );
+    const sectionLookup = useHrReportLookupOptions(
+      loadSections,
+      ["SECTION_CODE"],
+      ["SECTION_CODE", "SECTION_NAME"],
+      setError,
+    );
+    const employeeLookup = useHrReportLookupOptions(
+      loadEmployees,
+      ["EMPLOYEE_ID"],
+      ["EMPLOYEE_CODE", "RPT_NAME"],
+      setError,
+    );
 
     const resetMessages = () => setError("");
 
@@ -249,124 +251,106 @@ export const HrVarianceReport = forwardRef<HrVarianceReportHandle, Props>(
       else { iframe.onload = () => setTimeout(doPrint, 300); setTimeout(doPrint, 700); }
     };
 
-    const labelFor = (v: string | undefined): string => v || "All";
-    
-    // Changed BG to white to remove the grey/dark container background
-    const BG = "#ffffff";
+    const reportFields: ReportFieldConfig[] = [
+      { key: "divCode", label: "Division", type: "multiselect", options: divisionLookup.options, colSpan: 3 },
+      { key: "deptCode", label: "Department", type: "multiselect", options: departmentLookup.options, colSpan: 3 },
+      { key: "sectionCode", label: "Section", type: "multiselect", options: sectionLookup.options, colSpan: 3 },
+      { key: "employeeId", label: "Employee", type: "multiselect", options: employeeLookup.options, colSpan: 3 },
+      {
+        key: "currentPayMonth",
+        label: "Current Pay Month",
+        type: "select",
+        required: true,
+        colSpan: 3,
+        options: PAY_MONTHS.map((month) => ({ value: month.code, label: month.name })),
+      },
+      {
+        key: "previousPayMonth",
+        label: "Previous Pay Month",
+        type: "select",
+        required: true,
+        colSpan: 3,
+        options: PAY_MONTHS.map((month) => ({ value: month.code, label: month.name })),
+      },
+      { key: "payYear", label: "Pay Year", type: "text", required: true, colSpan: 3 },
+      {
+        key: "reportType",
+        label: "Report Type",
+        type: "select",
+        colSpan: 3,
+        options: [
+          { value: "Payroll comparison", label: "Payroll Comparison" },
+          { value: "Salary Amendment", label: "Salary Amendment" },
+        ],
+      },
+      { key: "historyReport", label: "History Report", type: "checkbox", colSpan: 3 },
+      { key: "showDifferenceOnly", label: "Show Difference Only", type: "checkbox", colSpan: 3 },
+    ];
+
+    const reportValues = {
+      divCode: divCode || "All",
+      deptCode: deptCode || "All",
+      sectionCode: sectionCode || "All",
+      employeeId: employeeId || "All",
+      currentPayMonth,
+      previousPayMonth,
+      payYear,
+      reportType,
+      historyReport,
+      showDifferenceOnly,
+    };
+
+    const handleFilterChange = (key: string, value: any) => {
+      const selected = Array.isArray(value) ? String(value[0] ?? "All") : String(value ?? "");
+      const code = selected === "All" ? "" : selected;
+      if (key === "divCode") {
+        handleDivisionChange(code, findHrReportLookupRow(divisionLookup.rows, code, ["DIV_CODE"]));
+      } else if (key === "deptCode") {
+        handleDepartmentChange(code, findHrReportLookupRow(departmentLookup.rows, code, ["DEPT_CODE"]));
+      } else if (key === "sectionCode") {
+        handleSectionChange(code, findHrReportLookupRow(sectionLookup.rows, code, ["SECTION_CODE"]));
+      } else if (key === "employeeId") {
+        handleEmployeeChange(code, findHrReportLookupRow(employeeLookup.rows, code, ["EMPLOYEE_ID"]));
+      } else if (key === "currentPayMonth") setCurrentPayMonth(code);
+      else if (key === "previousPayMonth") setPreviousPayMonth(code);
+      else if (key === "payYear") setPayYear(selected);
+      else if (key === "reportType") setReportType(selected as "Payroll comparison" | "Salary Amendment");
+      else if (key === "historyReport") setHistoryReport(Boolean(value));
+      else if (key === "showDifferenceOnly") setShowDifferenceOnly(Boolean(value));
+      setError("");
+    };
+
+    const optionsLoading =
+      divisionLookup.loading ||
+      departmentLookup.loading ||
+      sectionLookup.loading ||
+      employeeLookup.loading;
 
     return (
-      <section className="freight-ui-standard freight-report-screen" style={{ width: "100%" }}>
-        <div className="freight-report-card" style={{ width: "100%" }}>
-          <style>{`
-            .action-btn-primary:hover { background: #1e40af !important; }
-            /* Removed the grey background and border-radius here so it matches the white card */
-            .field-row { background: ${BG}; padding: 10px 0px; }
-            @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-          `}</style>
-
-          <div className="freight-report-titlebar">
-            <h1>HR Variance Report</h1>
-            <span className="freight-report-title-dot" aria-hidden="true" />
-            <div className="freight-report-title-actions flex flex-wrap items-center gap-2">
-              <div className="rounded-md border bg-muted/40 px-3 py-1.5 text-foreground">
-                <div className="text-[9px] font-semibold uppercase text-muted-foreground">Filters</div>
-                <div className="text-[12px] font-semibold">Ready</div>
-              </div>
-            </div>
-          </div>
-
-          <ReportFilterHeader onClear={handleReset} label="Report Filters" />
-
-          <div className="freight-report-summary grid grid-cols-5 gap-2 bg-white p-3 border-b">
-            <SummaryStripItem icon={Users} label="Division" value={labelFor(divDisplay)} />
-            <SummaryStripItem icon={Filter} label="Department" value={labelFor(deptDisplay)} />
-            <SummaryStripItem icon={Package} label="Section" value={labelFor(sectionDisplay)} />
-            <SummaryStripItem icon={UserRound} label="Employee" value={labelFor(employeeDisplay)} />
-            <SummaryStripItem icon={CalendarDays} label="Pay Period" value={`${currentPayMonth}/${payYear}`} />
-          </div>
-
-          {error && (
-            <div style={{ margin: "10px 12px", padding: "8px 14px", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 6, color: "#dc2626", fontSize: 12, display: "flex", alignItems: "center", gap: 8 }}>
-              <span>⚠️</span>{error}
-              <button onClick={() => setError("")} style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", fontSize: 14, color: "#dc2626" }}>✕</button>
-            </div>
-          )}
-
-          <div style={{ padding: "0 12px" }}>
-            {/* Row 1: Standard Hierarchy */}
-            <div className="field-row" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10, marginTop: 6, width: "100%" }}>
-              <FloatLabel label="Division" bgColor={BG}>
-                <LookupField compact label="" value={divCode} displayValue={divDisplay || undefined} columns={[{ field: "DIV_CODE", header: "Code" }, { field: "DIV_NAME", header: "Name" }]} valueField="DIV_CODE" displayFields={["DIV_CODE", "DIV_NAME"]} loadOptions={loadDivisions} onChange={handleDivisionChange} placeholder="Select division" />
-              </FloatLabel>
-              <FloatLabel label="Department" bgColor={BG}>
-                <LookupField compact label="" value={deptCode} displayValue={deptDisplay || undefined} columns={[{ field: "DEPT_CODE", header: "Code" }, { field: "DEPT_NAME", header: "Name" }]} valueField="DEPT_CODE" displayFields={["DEPT_CODE", "DEPT_NAME"]} loadOptions={loadDepartments} onChange={handleDepartmentChange} placeholder="Select department" />
-              </FloatLabel>
-              <FloatLabel label="Section" bgColor={BG}>
-                <LookupField compact label="" value={sectionCode} displayValue={sectionDisplay || undefined} columns={[{ field: "SECTION_CODE", header: "Code" }, { field: "SECTION_NAME", header: "Name" }]} valueField="SECTION_CODE" displayFields={["SECTION_CODE", "SECTION_NAME"]} loadOptions={loadSections} onChange={handleSectionChange} placeholder="Select section" />
-              </FloatLabel>
-              <FloatLabel label="Employee Code" bgColor={BG}>
-                <LookupField compact label="" value={employeeId} displayValue={employeeDisplay || undefined} columns={[{ field: "EMPLOYEE_CODE", header: "Code" }, { field: "RPT_NAME", header: "Name" }]} valueField="EMPLOYEE_ID" displayFields={["EMPLOYEE_CODE", "RPT_NAME"]} loadOptions={loadEmployees} onChange={handleEmployeeChange} placeholder="Select employee" />
-              </FloatLabel>
-            </div>
-
-            {/* Row 2: Pay Months and Year */}
-            <div className="field-row" style={{ display: "grid", gridTemplateColumns: "180px 180px 100px", justifyContent: "start", gap: 14, marginTop: 10, paddingTop: 16 }}>
-              <FloatLabel label="Current Pay Month" required bgColor={BG}>
-                <div className="flex items-center gap-2">
-                  <Select value={currentPayMonth} onChange={(e) => setCurrentPayMonth(e.target.value)} style={{ fontSize: 12 }}>
-                    {PAY_MONTHS.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}
-                  </Select>
-                  <input type="checkbox" checked disabled className="w-4 h-4 cursor-not-allowed" />
-                </div>
-              </FloatLabel>
-              <FloatLabel label="Previous Pay Month" required bgColor={BG}>
-                <div className="flex items-center gap-2">
-                  <Select value={previousPayMonth} onChange={(e) => setPreviousPayMonth(e.target.value)} style={{ fontSize: 12 }}>
-                    {PAY_MONTHS.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}
-                  </Select>
-                  <input type="checkbox" checked disabled className="w-4 h-4 cursor-not-allowed" />
-                </div>
-              </FloatLabel>
-              <FloatLabel label="Pay Year" required bgColor={BG}>
-                <Input type="number" value={payYear} onChange={(e) => setPayYear(e.target.value)} style={{ fontSize: 12 }} />
-              </FloatLabel>
-            </div>
-
-            {/* Row 3: Radio buttons & checkboxes (Matching Screenshot) */}
-            <div className="field-row" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 20, marginTop: 10, paddingTop: 16 }}>
-              <div className="flex gap-6">
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" name="reportType" checked={reportType === "Payroll comparison"} onChange={() => setReportType("Payroll comparison")} className="w-4 h-4" />
-                  Payroll comparison
-                </label>
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" name="reportType" checked={reportType === "Salary Amendment"} onChange={() => setReportType("Salary Amendment")} className="w-4 h-4" />
-                  Salary Ammendment
-                </label>
-              </div>
-              
-              <div className="flex gap-6">
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="checkbox" checked={historyReport} onChange={(e) => setHistoryReport(e.target.checked)} className="w-4 h-4" />
-                  History Report
-                </label>
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="checkbox" checked={showDifferenceOnly} onChange={(e) => setShowDifferenceOnly(e.target.checked)} className="w-4 h-4" />
-                  Show Difference Only
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div className="freight-report-actions">
-            <Button className="action-btn-primary" size="sm" onClick={() => void handleRun()} disabled={loading}>
-              {loading ? <><span style={{ display: "inline-block", width: 12, height: 12, border: "2px solid #ffffff", borderTopColor: "transparent", borderRadius: "50%", animation: "spin 0.8s linear infinite", marginRight: 6 }} />Generating…</> : "Generate Report"}
-            </Button>
-          </div>
-        </div>
-        
-        <NewReportDialog open={reportPreviewOpen} onClose={closeReportPreview} title={REPORT_TITLE} htmlContent={reportHtml} loading={loading} error={reportPreviewError || null} onOpenInNewWindow={handleOpenReportInNewWindow} onDownloadPdf={handleDownloadReportPdf} />
-      </section>
+      <>
+        <HrEmployeeReportLayout
+          title={REPORT_TITLE}
+          fields={reportFields}
+          values={reportValues}
+          onChange={handleFilterChange}
+          onClearAll={handleReset}
+          onGenerate={() => void handleRun()}
+          loading={loading}
+          optionsLoading={optionsLoading}
+          error={error || null}
+          onClearError={() => setError("")}
+        />
+        <NewReportDialog
+          open={reportPreviewOpen}
+          onClose={closeReportPreview}
+          title={REPORT_TITLE}
+          htmlContent={reportHtml}
+          loading={loading}
+          error={reportPreviewError || null}
+          onOpenInNewWindow={handleOpenReportInNewWindow}
+          onDownloadPdf={handleDownloadReportPdf}
+        />
+      </>
     );
   },
 );
