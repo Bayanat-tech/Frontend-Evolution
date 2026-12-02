@@ -2510,6 +2510,26 @@ export async function getJoiningReportHtml(params:ReportParams):Promise<string>{
   return response.data as string;
 }
 
+
+//-----Confirmation Review Form-------------
+export async function getConfReviewReportHtml(params:ReportParams):Promise<string> {
+  const response= await api.post(
+    `/api/finance/transactions/reports/getConfReviewReport/html?print=false`,
+   params,
+    {responseType:"text"}
+  );
+   return response.data as string;
+}
+//-------Manpower Requisition------------
+export async function getManpowerRequisitionReportHtml(params:ReportParams):Promise<string>{
+  const response = await api.post(
+    `/api/finance/transactions/reports/getManpowerRequisitionReport/html?print=false`,
+    params,
+    {responseType:"text"}
+  );
+  return response.data  as string;
+}
+
 // ----------Interview Evaluation Report — HTML (inline preview)----------------
 export async function getInterviewEvalReportHtml(params: ReportParams): Promise<string> {
   const response = await api.post(

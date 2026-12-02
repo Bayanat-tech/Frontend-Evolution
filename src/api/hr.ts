@@ -26,7 +26,7 @@ type LeaveValidationResult = {
   message: string;
 };
 export interface ILeaveDaysParams {
-  leaveStartDate: string ;
+  leaveStartDate: string;
   leaveEndDate: string;
   leaveType?: string;
   company_code: string;
@@ -170,15 +170,15 @@ export async function getEmployees(loginId?: string): Promise<IHrEmployee[]> {
   console.log('Full API response:', response);
 
   if (response.data && Array.isArray(response.data?.data)) {
-        return response.data;
-      }
+    return response.data;
+  }
 
-      if (Array.isArray(response.data)) {
-        return response.data;
-      }
+  if (Array.isArray(response.data)) {
+    return response.data;
+  }
 
-      console.warn('Unexpected response structure:', response.data);
-      return [];
+  console.warn('Unexpected response structure:', response.data);
+  return [];
 
 }
 
@@ -196,13 +196,13 @@ export type ValidateLeavePayload = {
   leaveDays: number;
 };
 
-export async function validateHrLeave(payload: ValidateLeavePayload,tenantName?: string) {
-  if(tenantName === "ALMS" || tenantName === "WMSTST" || tenantName === 'WMSDEV' || tenantName === 'WMSDEV Development'){
+export async function validateHrLeave(payload: ValidateLeavePayload, tenantName?: string) {
+  if (tenantName === "ALMS" || tenantName === "WMSTST" || tenantName === 'WMSDEV' || tenantName === 'WMSDEV Development') {
     const response = await withHrFallback((prefix) => api.get<LeaveValidationResult>(`${prefix}/gm/validateleave`, {
       params: payload,
     }));
     return response.data;
-  }else{
+  } else {
     const response = await withHrFallback((prefix) => api.get<LeaveValidationResult>(`${prefix}/gm/mhvalidateleave`, {
       params: payload,
     }));
@@ -211,64 +211,64 @@ export async function validateHrLeave(payload: ValidateLeavePayload,tenantName?:
 }
 
 export async function saveHrLeaveApproval(payload: Record<string, unknown>, tenantName?: string) {
-  if (tenantName === "ALMS" || tenantName ==="WMSTST"){
-    console.log('hit ALMS savehrleaveapproval route',payload);
-  const response = await withHrFallback((prefix) => api.put<ApiResponse<unknown> & { request_number?: unknown }>(`${prefix}/gm/upsertLeaveApprovalHandler`, payload));
+  if (tenantName === "ALMS" || tenantName === "WMSTST") {
+    console.log('hit ALMS savehrleaveapproval route', payload);
+    const response = await withHrFallback((prefix) => api.put<ApiResponse<unknown> & { request_number?: unknown }>(`${prefix}/gm/upsertLeaveApprovalHandler`, payload));
     if (!response.data.success) throw new Error(response.data.message || "Unable to save leave request");
     return response.data;
-  }else{
-    console.log('hit mhdl savehrleaveapproval route',payload);
+  } else {
+    console.log('hit mhdl savehrleaveapproval route', payload);
     const response = await withHrFallback((prefix) => api.put<ApiResponse<unknown> & { request_number?: unknown }>(`${prefix}/gm/mhupsertLeaveApprovalHandler`, payload));
     if (!response.data.success) throw new Error(response.data.message || "Unable to save leave request");
     return response.data;
   }
 }
 
-export async function getleavedaycount(payload:Record<string,unknown>,tenantName?:string){
-  if(tenantName === 'ALMS'){
-    console.log('hit Alms getleavedayscount',payload,tenantName)
-      const response = await withHrFallback((prefix) => api.get<ILeaveDaysParams>(`${prefix}/gm/leavedayscount`,{params: payload,}))
-      return response.data;
-  }else{
-        console.log('hit Alms getleavedayscount',payload,tenantName)
-      const response = await withHrFallback((prefix) => api.get<ILeaveDaysParams>(`${prefix}/gm/msleavedayscount`,{params: payload,}))
-      return response.data;
-    }
-  }
-
-  export async function getRequestFlowUsers (payload:Record<string,unknown>,tenantName?:string){
-    if (tenantName === 'ALMS' && payload.doc_id) {
-      const response = await withHrFallback(prefix => api.get(`${prefix}/workflow/leave/${encodeURIComponent(String(payload.doc_id))}/targets`));
-      return response.data;
-    }
-    if(tenantName === 'ALMS'){
-      console.log('hit Alms getRequestFlowUsers',payload,tenantName)
-      const response = await withHrFallback((prefix)=> api.get(`${prefix}/gm/getRequestFlowUsers`,{params:payload,}))
-      return response.data;
-    }else{
-      console.log('hit Alms mhgetRequestFlowUsers',payload,tenantName)
-      const response = await withHrFallback((prefix)=> api.get(`${prefix}/gm/mhgetRequestFlowUsers`,{params:payload,}))
-      return response.data;
-    }
-  }
-
-  export async function getPayslipreport(params: {loginid: string |undefined , employeeId: string; month: string; year: string; embed?: boolean }) {
-    const response = await withHrFallback((prefix) =>
-      api.get<string>(`${prefix}/gm/reports/payslip`, {
-        params: {
-          logind: params.loginid,
-          employeeId: params.employeeId,
-          month: Number(params.month),
-          year: params.year,
-          embed: params.embed ? 1 : undefined,
-        },
-        responseType: "text",
-        transformResponse: (d) => d,
-      })
-    );
-    if (!response.data) throw new Error("Unable to fetch payslip report");
+export async function getleavedaycount(payload: Record<string, unknown>, tenantName?: string) {
+  if (tenantName === 'ALMS') {
+    console.log('hit Alms getleavedayscount', payload, tenantName)
+    const response = await withHrFallback((prefix) => api.get<ILeaveDaysParams>(`${prefix}/gm/leavedayscount`, { params: payload, }))
+    return response.data;
+  } else {
+    console.log('hit Alms getleavedayscount', payload, tenantName)
+    const response = await withHrFallback((prefix) => api.get<ILeaveDaysParams>(`${prefix}/gm/msleavedayscount`, { params: payload, }))
     return response.data;
   }
+}
+
+export async function getRequestFlowUsers(payload: Record<string, unknown>, tenantName?: string) {
+  if (tenantName === 'ALMS' && payload.doc_id) {
+    const response = await withHrFallback(prefix => api.get(`${prefix}/workflow/leave/${encodeURIComponent(String(payload.doc_id))}/targets`));
+    return response.data;
+  }
+  if (tenantName === 'ALMS') {
+    console.log('hit Alms getRequestFlowUsers', payload, tenantName)
+    const response = await withHrFallback((prefix) => api.get(`${prefix}/gm/getRequestFlowUsers`, { params: payload, }))
+    return response.data;
+  } else {
+    console.log('hit Alms mhgetRequestFlowUsers', payload, tenantName)
+    const response = await withHrFallback((prefix) => api.get(`${prefix}/gm/mhgetRequestFlowUsers`, { params: payload, }))
+    return response.data;
+  }
+}
+
+export async function getPayslipreport(params: { loginid: string | undefined, employeeId: string; month: string; year: string; embed?: boolean }) {
+  const response = await withHrFallback((prefix) =>
+    api.get<string>(`${prefix}/gm/reports/payslip`, {
+      params: {
+        logind: params.loginid,
+        employeeId: params.employeeId,
+        month: Number(params.month),
+        year: params.year,
+        embed: params.embed ? 1 : undefined,
+      },
+      responseType: "text",
+      transformResponse: (d) => d,
+    })
+  );
+  if (!response.data) throw new Error("Unable to fetch payslip report");
+  return response.data;
+}
 
 
 export async function uploadHrEmployeeAttachment(requestNumber: string, file: File) {
@@ -354,29 +354,29 @@ export async function executeHrRawSql<T = Record<string, unknown>>(rawSql: strin
 }
 
 
-export async function   executeRawSql (rawSql: string): Promise<any[] | null>  {
-    try {
-      if (!rawSql) {
-        console.warn('Missing raw SQL input.');
-        return null;
-      }
-
-      console.log('Executing raw SQL:', rawSql);
-
-      const response = await api.post('api/HR/gm/executeRawSql', { raw_sql: rawSql });
-
-      if (response.data?.success && response.data?.data) {
-        console.log('Raw SQL execution result:', response.data.data);
-        return response.data.data;
-      } else {
-        console.error('SQL execution failed:', response.data?.error);
-        return null;
-      }
-    } catch (error: unknown) {
-      console.error('Error in executeRawSql:', (error as { message: string }).message);
+export async function executeRawSql(rawSql: string): Promise<any[] | null> {
+  try {
+    if (!rawSql) {
+      console.warn('Missing raw SQL input.');
       return null;
     }
-  };
+
+    console.log('Executing raw SQL:', rawSql);
+
+    const response = await api.post('api/HR/gm/executeRawSql', { raw_sql: rawSql });
+
+    if (response.data?.success && response.data?.data) {
+      console.log('Raw SQL execution result:', response.data.data);
+      return response.data.data;
+    } else {
+      console.error('SQL execution failed:', response.data?.error);
+      return null;
+    }
+  } catch (error: unknown) {
+    console.error('Error in executeRawSql:', (error as { message: string }).message);
+    return null;
+  }
+};
 
 export async function getHrLeaveHistory(params: {
   employeeId: string;
@@ -464,41 +464,41 @@ export async function saveHrPayCompDepend(payload: { header: Record<string, unkn
 };
 
 export async function insUpdHrEmployee(employee: TEmployeeHr): Promise<boolean> {
-    try {
-      const response = await api.post('/api/finance/insUpdHrEmployee',{ employee });  
-      return response.data?.success === true;
-    } catch (err) {
-      console.error('Failed to save employee:', err);
-      return false;
-    }
-  };
+  try {
+    const response = await api.post('/api/finance/insUpdHrEmployee', { employee });
+    return response.data?.success === true;
+  } catch (err) {
+    console.error('Failed to save employee:', err);
+    return false;
+  }
+};
 
-  export async function insUpdHrManReq(form: TManReqHr): Promise<boolean> {
-    try {
-      const response = await api.post('/api/finance/man-req',{ requisition: form });  
-      return response.data?.success === true;
-    } catch (err) {
-      console.error('Failed to manpower requisition form', err);
-      return false;
-    }
-  };
+export async function insUpdHrManReq(form: TManReqHr): Promise<boolean> {
+  try {
+    const response = await api.post('/api/finance/man-req', { requisition: form });
+    return response.data?.success === true;
+  } catch (err) {
+    console.error('Failed to manpower requisition form', err);
+    return false;
+  }
+};
 
-  export async function UpdHrEmployee(employee: TEmployeeDetailsUpdatePayload): Promise<boolean> {
-    try {
-      const response = await api.post('/api/finance/UpdHrEmployeeDetail',{ employee });  
-      return response.data?.success === true;
-    } catch (err) {
-      console.error('Failed to save employee:', err);
-      return false;
-    }
-  };
+export async function UpdHrEmployee(employee: TEmployeeDetailsUpdatePayload): Promise<boolean> {
+  try {
+    const response = await api.post('/api/finance/UpdHrEmployeeDetail', { employee });
+    return response.data?.success === true;
+  } catch (err) {
+    console.error('Failed to save employee:', err);
+    return false;
+  }
+};
 
 export async function uploadFile(file: Blob | File, filename?: string) {
-    const chatFileUpload = new FormData();
-    chatFileUpload.append(`file`, file);
-    const response = await api.post<ApiResponse<unknown>>('api/files/upload', chatFileUpload, {headers: {'Content-Type': 'multipart/form-data' }})
-    if (!response.data.success) throw new Error(response.data.message || "Unable to save Image");
-    return response.data;
+  const chatFileUpload = new FormData();
+  chatFileUpload.append(`file`, file);
+  const response = await api.post<ApiResponse<unknown>>('api/files/upload', chatFileUpload, { headers: { 'Content-Type': 'multipart/form-data' } })
+  if (!response.data.success) throw new Error(response.data.message || "Unable to save Image");
+  return response.data;
 };
 
 export type TAccrualAcctSetupPayload = {
@@ -519,10 +519,55 @@ export type TAccrualAcctSetupPayload = {
   user_dt?: string | null;
 };
 
+export interface TGenerateAbsentMemoPayload {
+  company_code?: string;
+  user_id?: string;
+  doc_type?: string;
+  record_date?: string;
+}
+
+
 export async function upsertAccrualAcctSetupApi(paycompAc: TAccrualAcctSetupPayload) {
   const response = await api.post<ApiResponse<unknown>>("/api/hr/insUpdAccrualAcctSetup", {
     paycomp_ac: paycompAc,
   });
   if (!response.data.success) throw new Error(response.data.message || "Unable to save accrual account setup");
+  return response.data;
+}
+
+// api/absentProcess.ts
+export async function generateAbsentMemoDaily(params: TGenerateAbsentMemoPayload) {
+  const response = await api.post<ApiResponse<unknown>>("/api/hr/absentmemo", params);
+  if (!response.data.success) throw new Error(response.data.message || "Failed to generate Absent Memo documents");
+  return response.data;
+}
+
+
+export async function saveAbsentMemo(params: {
+  company_code?: string;
+  user_id?: string;
+  header: Record<string, unknown>;
+  details: Record<string, unknown>[];
+}) {
+  const response = await api.post<ApiResponse<unknown> & { doc_no?: number }>("/api/hr/insUpdAbsentMemo", params);
+  if (!response.data.success) throw new Error(response.data.message || "Unable to save document");
+  return response.data;
+}
+
+
+export async function saveLeaveEntitlement(params: {
+  company_code?: string;
+  user_id?: string;
+  header: Record<string, unknown>;
+}) {
+  const response = await api.post<ApiResponse<unknown> & { employee_id?: string }>(
+    "/api/hr/insUpdLeaveEntitlement",
+    params
+  );
+
+  if (!response.data.success) {
+    throw new Error(response.data.message || "Unable to save leave entitlement");
+  }
+
   return response.data;
 }
