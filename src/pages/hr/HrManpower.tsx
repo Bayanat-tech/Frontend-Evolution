@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import {
-  ClipboardCheck, Edit2, Eye, Loader2, Plus, RefreshCw, Save, Trash2, X,
+  ClipboardCheck, Edit2, Eye, Loader2, Plus, Printer, RefreshCw, Save, Trash2, X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { executeDynamicDelete, getDynamicLookup } from "../../api/lookups";
@@ -11,6 +11,7 @@ import { Dialog } from "../../components/ui/Dialog";
 import { useAuth } from "../../state/AuthContext";
 import {
   AddHrManpowerForm,
+  useConfReviewReport,
   type FormMode,
   type ManpowerFormHandle,
 } from "./AddHrManpower";
@@ -165,6 +166,9 @@ export function HrManpowerPage() {
     }
   };
 
+  /* ── Print (Actions column) ── */
+  const { openReport, reportDialog } = useConfReviewReport(loginid, companyCode);
+
   /* ── Delete ── */
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -196,7 +200,7 @@ export function HrManpowerPage() {
       {
         id: "actions",
         header: "Actions",
-        size: 110,
+        size: 140,
         enableColumnFilter: false,
         cell: ({ row }) => (
           <div className="flex items-center justify-center gap-1">
@@ -218,6 +222,14 @@ export function HrManpowerPage() {
             </button>
             <button
               type="button"
+              className="h-6 w-6 grid place-items-center text-slate-500 hover:text-[#00378C] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+              onClick={() => void openReport(row.original as Record<string, unknown>, true)}
+              title="Print"
+            >
+              <Printer size={13} />
+            </button>
+            <button
+              type="button"
               className="h-6 w-6 grid place-items-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
               onClick={() => setDeleteTarget(row.original)}
               title="Delete"
@@ -228,7 +240,7 @@ export function HrManpowerPage() {
         ),
       },
     ],
-    [],
+    [openReport],
   );
 
   const formBadge = formMode === "add" ? "Draft" : editing ? "Editing" : "View only";
@@ -274,6 +286,15 @@ export function HrManpowerPage() {
             <>
               <Button type="button" size="sm" variant="outline" onClick={closeForm} disabled={saving}>
                 <X size={14} /> Close
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => formRef.current?.print()}
+                disabled={saving}
+              >
+                <Printer size={14} /> Print
               </Button>
               {!readonly && (
                 <Button type="button" size="sm" onClick={() => void handleHeaderSave()} disabled={saving}>
@@ -336,6 +357,8 @@ export function HrManpowerPage() {
           Confirm delete for document <strong>{String(deleteTarget?.doc_no ?? "")}</strong>?
         </p>
       </Dialog>
+
+      {reportDialog}
     </section>
   );
 }
