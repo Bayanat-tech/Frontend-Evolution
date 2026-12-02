@@ -765,6 +765,11 @@ const hrRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hr/transactions/memo_and_forms/addition/deduction_letter"),
     element: () => <SalaryAdditionDeductionMainPage />,
   },
+          {
+      name: "HR Absent Process Memo",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/workspace/hcm/hcm/memos/absent_process_memo"),
+      element: () => <AbsentProcessPage />,
+    },
 
   // ── Grade / salary ──
   {
