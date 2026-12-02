@@ -50,7 +50,7 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
     try {
       // TODO: confirm lookup parameter + returned column names
       const res: any = await getDynamicLookup({
-        parameter: "HR_LEAVE_ENTITLEMENT_DETAIL",
+        parameter: "HR_ENTITLEMENT_DETAIL",
         code1: user?.company_code,
         code2: employeeId,
         loginid,
