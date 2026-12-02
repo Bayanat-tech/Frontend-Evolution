@@ -265,6 +265,7 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
 import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
+import { LeaveEntitlementEditor } from "../pages/hr/leave_entitlement/LeaveEntitlementEditor";
 
 /* ============================================================================
  * TYPES
@@ -737,6 +738,21 @@ const hrRoutes: WorkspaceRoute[] = [
     match: (context) => isHrRoute(context) && isHrEmployeeProfileRoute(context),
     element: () => <EmployeeProfilePage />,
   },
+  {
+  name: "Leave Entitlement",
+  match: ({ pathname }) =>
+    pathname.toLowerCase().includes(
+      "/workspace/hcm/hcm/employee/leave_entitlement"
+    ),
+  element: () => (
+    <LeaveEntitlementEditor
+      onClose={() => window.history.back()}
+      onSaved={async (message: string) => {
+        console.log(message);
+      }}
+    />
+  ),
+},
 
   // ── Memos & forms ──
   {

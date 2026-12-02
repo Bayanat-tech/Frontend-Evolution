@@ -124,7 +124,9 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
         },
       });
 
-      await onSaved("Leave entitlement saved successfully");
+      const successMessage = "Leave entitlement saved successfully";
+      setNotice({ type: "success", message: successMessage });
+      await onSaved(successMessage);
     } catch (error) {
       setNotice({
         type: "error",
