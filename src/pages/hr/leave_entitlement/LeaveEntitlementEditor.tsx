@@ -5,7 +5,6 @@ import { CardContent, CardHeader } from "../../../components/ui/Card";
 import { AutoDismissAlert } from "../../../components/ui/AutoDismissAlert";
 import { FinanceDocumentIdentity } from "../../../components/finance/FinanceDocumentIdentity";
 import { getDynamicLookup } from "../../../api/lookups";
-//import { saveLeaveEntitlement } from "../../../api/hr"; // TODO: add this API function
 import { useAuth } from "../../../state/AuthContext";
 import { LeaveEntitlementHeaderForm } from "./LeaveEntitlementHeaderForm";
 import { LeaveEntitlementLinesTable } from "./LeaveEntitlementLinesTable";
@@ -15,6 +14,7 @@ import {
   emptyLeaveHeader,
   emptyLeaveRow,
 } from "./Leaveentitlementtypes";
+import { saveLeaveEntitlement } from "../../../api/hr";
 
 interface Props {
   onClose: () => void;
@@ -62,11 +62,13 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
           const r = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k.toLowerCase(), v]));
           return {
             ...emptyLeaveRow(),
-            leave_type_code: String(r.leave_type_code ?? r.leave_type ?? ""),
-            leave_type_name: String(r.leave_type_name ?? r.description ?? ""),
+            leave_type: String(r.leave_type ?? r.leave_type_code ?? ""),
+            leave_type_desc: String(r.leave_type_desc ?? r.leave_type_name ?? r.description ?? ""),
+            leave_type_short_desc: String(r.leave_type_short_desc ?? ""),
+            leave_slab_id: r.leave_slab_id ?? (emptyLeaveRow() as any).leave_slab_id,
             leave_days: Number(r.leave_days) || 0,
             service_days: Number(r.service_days) || 0,
-            status: String(r.status ?? "A"),
+            status: String(r.status ?? r.status_flag ?? "A"),
             remarks: String(r.remarks ?? ""),
           };
         })
@@ -84,37 +86,51 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
   };
 
   const handleSave = async () => {
-    if (!header.employee_code) return setNotice({ type: "error", message: "Employee is required" });
-    if (rows.length === 0) return setNotice({ type: "error", message: "Add at least one line before saving" });
+    if (!header.employee_code) {
+      return setNotice({ type: "error", message: "Employee is required" });
+    }
+
+    if (rows.length === 0) {
+      return setNotice({ type: "error", message: "Add at least one line before saving" });
+    }
+
     for (let i = 0; i < rows.length; i++) {
-      if (!rows[i].leave_type_code) return setNotice({ type: "error", message: `Line ${i + 1}: Leave Type is required` });
-      if (!rows[i].status) return setNotice({ type: "error", message: `Line ${i + 1}: Status is required` });
+      if (!rows[i].leave_type) {
+        return setNotice({ type: "error", message: `Line ${i + 1}: Leave Type is required` });
+      }
+
+      if (!rows[i].status) {
+        return setNotice({ type: "error", message: `Line ${i + 1}: Status is required` });
+      }
     }
 
     setSaving(true);
     setNotice(null);
+
     try {
-    //   await saveLeaveEntitlement({
-    //     company_code: user?.company_code,
-    //     user_id: loginid,
-    //     header: {
-    //       employee_code: header.employee_code,
-    //       div_code: header.div_code || null,
-    //       dept_code: header.dept_code || null,
-    //       section_code: header.section_code || null,
-    //     },
-    //     details: rows.map((r, i) => ({
-    //       serial_no: i + 1,
-    //       leave_type_code: r.leave_type_code,
-    //       leave_days: Number(r.leave_days) || 0,
-    //       service_days: Number(r.service_days) || 0,
-    //       status: r.status,
-    //       remarks: r.remarks || null,
-    //     })),
-    //   });
-      await onSaved("Leave entitlement saved");
+      // ONE call: all lines go as an array, saved in one transaction
+      await saveLeaveEntitlement({
+        company_code: user?.company_code,
+        user_id: loginid,
+        header: {
+          employee_id: header.employee_code,
+          lines: rows.map((row) => ({
+            leave_type: row.leave_type,
+            leave_slab_id: Number((row as any).leave_slab_id) || 0,
+            leave_days: Number(row.leave_days) || 0,
+            service_days: Number(row.service_days) || 0,
+            status_flag: row.status,
+            remarks: row.remarks || null,
+          })),
+        },
+      });
+
+      await onSaved("Leave entitlement saved successfully");
     } catch (error) {
-      setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to save" });
+      setNotice({
+        type: "error",
+        message: error instanceof Error ? error.message : "Unable to save leave entitlement",
+      });
     } finally {
       setSaving(false);
     }

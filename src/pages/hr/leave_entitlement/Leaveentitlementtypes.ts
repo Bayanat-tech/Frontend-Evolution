@@ -18,6 +18,10 @@ export interface LeaveEntitlementRow {
   service_days: number;
   status: string;
   remarks: string;
+  leave_type?: string;
+  leave_type_desc?: string;
+  leave_type_short_desc?: string;
+  leave_slab_id?: number;
 }
 
 // TODO: confirm the real status codes used by the backend

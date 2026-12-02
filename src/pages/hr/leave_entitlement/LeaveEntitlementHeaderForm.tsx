@@ -149,9 +149,9 @@ export function LeaveEntitlementHeaderForm({
                     label="Employee *"
                     value={header.employee_code}
                     displayValue={header.employee_name ? `${header.employee_code} - ${header.employee_name}` : header.employee_code}
-                    columns={[{ field: "employee_code", header: "Code" }, { field: "employee_name", header: "Name" }]}
+                    columns={[{ field: "employee_code", header: "Code" }, { field: "first_name", header: "Name" }, { field: "dept_code", header: "Department" }, { field: "section_code", header: "Section" }]}
                     valueField="employee_code"
-                    displayFields={["employee_code", "employee_name"]}
+                    displayFields={["employee_code", "first_name", "dept_code", "section_code"]}
                     // TODO: confirm lookup parameter for employees (filtered by div / dept / section)
                     loadOptions={() =>
                         getDynamicLookup({

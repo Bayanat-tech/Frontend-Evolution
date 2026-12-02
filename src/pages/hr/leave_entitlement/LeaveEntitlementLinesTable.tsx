@@ -73,20 +73,21 @@ export function LeaveEntitlementLinesTable({
                     <LookupField
                       label=""
                       compact
-                      value={row.leave_type_code}
-                      displayValue={row.leave_type_name ? `${row.leave_type_code} - ${row.leave_type_name}` : row.leave_type_code}
-                      columns={[{ field: "leave_type_code", header: "Code" }, { field: "leave_type_name", header: "Name" }]}
-                      valueField="leave_type_code"
-                      displayFields={["leave_type_code", "leave_type_name"]}
+                      value={row.leave_type || ""}
+                      displayValue={row.leave_type ? `${row.leave_type} - ${row.leave_type_desc}` : row.leave_type}
+                      columns={[{ field: "leave_type", header: "Type" }, { field: "leave_type_desc", header: "Description" },{ field: "leave_type_short_desc", header: "Short Description" }]}
+                      valueField="leave_type"
+                      displayFields={["leave_type", "leave_type_desc", "leave_type_short_desc"]}
                       // TODO: confirm lookup parameter for leave types
                       loadOptions={() =>
-                        getDynamicLookup({ parameter: "HR_LEAVE_TYPE_LIST", code1: companyCode, loginid: loginid || "ADMIN" })
+                        getDynamicLookup({ parameter: "HR_DROPDOWN_MS_LEAVE_TYPE", code1: companyCode, loginid: loginid || "ADMIN" })
                       }
                       disabled={readOnly}
                       onChange={(value, selected) =>
                         updateRow(row.id, {
-                          leave_type_code: value,
-                          leave_type_name: text(getLookupValue(selected || {}, "leave_type_name")),
+                          leave_type: value,
+                          leave_type_desc: text(getLookupValue(selected || {}, "leave_type_desc")),
+                          leave_type_short_desc: text(getLookupValue(selected || {}, "leave_type_short_desc")),
                         })
                       }
                     />
