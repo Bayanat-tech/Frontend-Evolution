@@ -1,9 +1,8 @@
-import { ChevronDown, Loader2, Save } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, FileText, Loader2, Save } from "lucide-react";
 import { useState } from "react";
 import { Button } from "../../../components/ui/Button";
 import { CardContent, CardHeader } from "../../../components/ui/Card";
 import { AutoDismissAlert } from "../../../components/ui/AutoDismissAlert";
-import { FinanceDocumentIdentity } from "../../../components/finance/FinanceDocumentIdentity";
 import { getDynamicLookup } from "../../../api/lookups";
 import { useAuth } from "../../../state/AuthContext";
 import { LeaveEntitlementHeaderForm } from "./LeaveEntitlementHeaderForm";
@@ -41,8 +40,8 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
   const removeRow = (id: string) => setRows((current) => current.filter((r) => r.id !== id));
 
   // Load the saved entitlement lines for the chosen employee
-  const handleEmployeeSelected = async (employeeCode: string) => {
-    if (!employeeCode) {
+  const handleEmployeeSelected = async (employeeId: string) => {
+    if (!employeeId) {
       setRows([]);
       return;
     }
@@ -53,7 +52,7 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
       const res: any = await getDynamicLookup({
         parameter: "HR_LEAVE_ENTITLEMENT_DETAIL",
         code1: user?.company_code,
-        code2: employeeCode,
+        code2: employeeId,
         loginid,
       });
       const list: any[] = Array.isArray(res) ? res : res?.data ?? [];
@@ -150,14 +149,27 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
       >
         <CardHeader className="commercial-command-header border-b bg-primary px-4 py-1.5 text-primary-foreground shadow-sm">
           <div className="flex min-h-10 items-center justify-between gap-3">
-            <FinanceDocumentIdentity
-              title="HR Employee - Leave Entitlement"
-              documentNo=""
-              documentDate=""
-              onBack={onClose}
-              headerExpanded={showHeaderDetails}
-              onToggleHeader={() => setShowHeaderDetails((v) => !v)}
-            />
+            {/* Own header (no DOC NO / DATE badges) for this page only */}
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                title="Back"
+                onClick={onClose}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/10"
+              >
+                <ArrowLeft size={16} />
+              </button>
+              <FileText size={16} />
+              <span className="text-sm font-semibold">HR Employee - Leave Entitlement</span>
+              <button
+                type="button"
+                title={showHeaderDetails ? "Collapse header" : "Expand header"}
+                onClick={() => setShowHeaderDetails((v) => !v)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/10"
+              >
+                {showHeaderDetails ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              </button>
+            </div>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
