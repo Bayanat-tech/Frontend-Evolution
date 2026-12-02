@@ -734,7 +734,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       toast.success(`${approvedCount} appraisal(s) approved successfully.`);
       setSelectedRows({});
     } else {
-      toast.warning(`${approvedCount} approved, ${failedIds.length} failed. Failed records selected rehenge, dobara try karo.`);
+      toast.warning(`${approvedCount} approved, ${failedIds.length} failed. Failed records selected`);
       const next: Record<string, boolean> = {};
       failedIds.forEach((id) => { next[id] = true; });
       setSelectedRows(next);
