@@ -281,11 +281,6 @@ type WorkspaceRoute = {
   match: (context: WorkspaceRouteContext) => boolean;
   element: (context: WorkspaceRouteContext) => ReactNode;
 };
-type WorkspaceRoute = {
-  name: string;
-  match: (context: WorkspaceRouteContext) => boolean;
-  element: (context: WorkspaceRouteContext) => ReactNode;
-};
 
 /* ============================================================================
  * RESOLVER
@@ -308,22 +303,13 @@ const notImplemented = (): void => {
 };
 
 const PurchaseSalesDashboardWrapper = () => {
-const PurchaseSalesDashboardWrapper = () => {
   const { user } = useAuth();
 
-  // Debug: Check console to see exactly what the user object looks like
-  console.log("User Object:", user);
-
-  // Check for tenant_id, TENANT_ID, tenantId, tenant, etc.
   const rawTenant = String(
     (user as any)?.tenant_id ||
     (user as any)?.TENANT_ID ||
     (user as any)?.tenantId ||
-    (user as any)?.tenant_id ||
-    (user as any)?.TENANT_ID ||
-    (user as any)?.tenantId ||
     (user as any)?.tenant ||
-    (user as any)?.company_code ||
     (user as any)?.company_code ||
     ""
   ).trim().toUpperCase();
@@ -331,10 +317,7 @@ const PurchaseSalesDashboardWrapper = () => {
   if (rawTenant.includes("WMSDEV")) {
     return <PRDashboardPanel />;
   }
-    return <PRDashboardPanel />;
-  }
 
-  return <PurchaseSalesDashboard />;
   return <PurchaseSalesDashboard />;
 };
 
@@ -354,8 +337,6 @@ const pamsPriorityRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) =>
       isPamsRoute(pathname) &&
       (pathname.toLowerCase().includes("/appraisals/masters/kpi_item") ||
-        pathname.toLowerCase().includes("/appraisals/masters/kpi-item") ||
-        pathname.toLowerCase().includes("/appraisals/masters/kpiitem")),
         pathname.toLowerCase().includes("/appraisals/masters/kpi-item") ||
         pathname.toLowerCase().includes("/appraisals/masters/kpiitem")),
     element: () => <KpiItemPage />,
@@ -1598,31 +1579,19 @@ const pamsRoutes: WorkspaceRoute[] = [
         /\/appraisal\/(view|edit)\//.test(normalized) ||
         compact.includes("appraisalview") ||
         compact.includes("appraisaledit");
-      const isViewOrEdit =
-        normalized.includes("/appraisal/view/") ||
-        normalized.includes("/appraisal/edit/") ||
-        /\/appraisal\/(view|edit)(\/|$)/.test(normalized) ||
-        /\/appraisal\/(view|edit)\//.test(normalized) ||
-        compact.includes("appraisalview") ||
-        compact.includes("appraisaledit");
+
 
       const isPamsContext =
         normalized.includes("/pams/") ||
         normalized.includes("/ems/") ||
         normalized.includes("appraisal");
-      const isPamsContext =
-        normalized.includes("/pams/") ||
-        normalized.includes("/ems/") ||
-        normalized.includes("appraisal");
+
 
       return isPamsContext && isViewOrEdit;
     },
     element: () => <AppraisalViewTabsPage />,
   },
-      return isPamsContext && isViewOrEdit;
-    },
-    element: () => <AppraisalViewTabsPage />,
-  },
+
 
   // ── KPI / assignment (compact-token matching) ──
   {
@@ -2567,13 +2536,6 @@ function isHrEmpLanguageSkillRoute(pathname: string) {
     normalized.includes("/hcm/hcm/employee/language%20skills")
   );
 }
-function isHrEmpLanguageSkillRoute(pathname: string) {
-  const normalized = decodeRouteText(pathname).toLowerCase();
-  return (
-    normalized.includes("/hcm/hcm/employee/language_skills") ||
-    normalized.includes("/hcm/hcm/employee/language%20skills")
-  );
-}
 
 function isHrEmpDependantsRoute(pathname: string) {
   const normalized = decodeRouteText(pathname).toLowerCase();
@@ -2582,21 +2544,7 @@ function isHrEmpDependantsRoute(pathname: string) {
     normalized.includes("/hcm/hcm/employee/employee%20dependants")
   );
 }
-function isHrEmpDependantsRoute(pathname: string) {
-  const normalized = decodeRouteText(pathname).toLowerCase();
-  return (
-    normalized.includes("/hcm/hcm/employee/employee_dependants") ||
-    normalized.includes("/hcm/hcm/employee/employee%20dependants")
-  );
-}
 
-function isVacationSettlementRoute(pathname: string) {
-  const normalized = decodeRouteText(pathname).toLowerCase();
-  return (
-    normalized.includes("/hcm/hcm/transactions/vacation_settlement") ||
-    normalized.includes("/hcm/hcm/transactions/vacation%20settlement")
-  );
-}
 function isVacationSettlementRoute(pathname: string) {
   const normalized = decodeRouteText(pathname).toLowerCase();
   return (
@@ -2983,24 +2931,7 @@ function isAccountGroupBudgetRoute(pathname: string) {
     normalized.includes("/finance/accounts/masters/budget_ac_group")
   );
 }
-function isAccountGroupBudgetRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts/masters/budget_a/c_group") ||
-    normalized.includes("/finance/accounts/masters/budget_ac_group")
-  );
-}
 
-function isAccountWiseBudgetRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts/masters/budget_a/c_wise") ||
-    normalized.includes("/finance/accounts/masters/budget_a/c_group") ||
-    normalized.includes("/finance/accounts/masters/budget_ac_group") ||
-    normalized.includes("/finance/accounts/masters/budget_ac_wise") ||
-    normalized.includes("/finance/accounts/masters/account-wise-budget")
-  );
-}
 function isAccountWiseBudgetRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return (
@@ -3034,18 +2965,6 @@ function isCompanyFinanceSetupRoute(pathname: string) {
     normalized.includes("/finance/utilities/company")
   );
 }
-function isCompanyFinanceSetupRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/finance/utilities/setup") ||
-    normalized.includes("/finance/utilities/setup") ||
-    normalized.includes("/finance/utilities/company_setup") ||
-    normalized.includes("/finance/utilities/company-setup") ||
-    normalized.includes("/finance/utilities/companysetup") ||
-    normalized.includes("/finance/settings/company") ||
-    normalized.includes("/finance/utilities/company")
-  );
-}
 
 function isDocumentSetupRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
@@ -3067,28 +2986,7 @@ function isExpenseTypeRoute(pathname: string) {
     normalized.includes("/finance/accounts/masters/expense-type")
   );
 }
-function isExpenseTypeRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts/masters/expensetype") ||
-    normalized.includes("/finance/accounts/masters/expense_type") ||
-    normalized.includes("/finance/accounts/masters/expense-type")
-  );
-}
 
-function isPLSetupRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts/masters/pl_setup") ||
-    normalized.includes("/finance/accounts/masters/pl-setup") ||
-    normalized.includes("/finance/accounts/masters/p-l_setup") ||
-    normalized.includes("/finance/utilities/pl_setup") ||
-    normalized.includes("/finance/utilities/pl-setup") ||
-    normalized.includes("/finance/utilities/p&l_setup") ||
-    normalized.includes("/finance/utilities/p%26l_setup") ||
-    normalized.includes("/finance/utilities/p-l_setup")
-  );
-}
 function isPLSetupRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return (
@@ -3111,23 +3009,7 @@ function isBankCodeSettingsRoute(pathname: string) {
     normalized.includes("/finance/accounts/masters/bank_code")
   );
 }
-function isBankCodeSettingsRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts/masters/bank_code_setting") ||
-    normalized.includes("/finance/accounts/masters/bank-code-setting") ||
-    normalized.includes("/finance/accounts/masters/bank_code")
-  );
-}
 
-function isAccountTreeRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts/masters/a-c_tree") ||
-    normalized.includes("/finance/accounts/masters/ac_tree") ||
-    normalized.includes("/finance/accounts/masters/a/c_tree")
-  );
-}
 function isAccountTreeRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return (
@@ -3155,27 +3037,7 @@ function isAccountReportRoute(pathname: string) {
     normalized.includes("/finance/accounts_report/detailed_reports/ledger")
   );
 }
-function isAccountReportRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts_report/detailed_reports/ledger_basic") ||
-    normalized.includes("/finance/accounts/reports/account-report/detailed-reports/ledger-basic") ||
-    normalized.includes("/finance/accounts_report/detailed_reports/ledger")
-  );
-}
 
-function isSalesRegisterRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts_report/detailed_reports/sales_register") ||
-    normalized.includes("sales_register") ||
-    normalized.includes("sales-register") ||
-    normalized.includes("salesregister") ||
-    normalized.includes("sales_list") ||
-    normalized.includes("sales-list") ||
-    normalized.includes("saleslist")
-  );
-}
 function isSalesRegisterRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return (
@@ -3202,15 +3064,6 @@ function isPurchaseRegisterRoute(pathname: string) {
   );
 }
 
-function isDayBookRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts_report/detailed_reports/day_book") ||
-    normalized.includes("day_book") ||
-    normalized.includes("day-book") ||
-    normalized.includes("daybook")
-  );
-}
 function isDayBookRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return (
@@ -3252,23 +3105,7 @@ function isBalanceSheetRoute(pathname: string) {
     normalized.includes("/finance/accounts/reports/account-report/balance-sheet")
   );
 }
-function isBalanceSheetRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/finance/accounts_report/balance_sheet/balance_sheet") ||
-    normalized.includes("/finance/finance/accounts_report/balance_sheet") ||
-    normalized.includes("/finance/accounts_report/balance_sheet/balance_sheet") ||
-    normalized.includes("/finance/accounts_report/balance_sheet") ||
-    normalized.includes("/finance/accounts/reports/account-report/balance-sheet")
-  );
-}
 
-function isAcStatementRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return normalized.includes("/finance/accounts_report/detailed_reports/a/c_statement") ||
-    normalized.includes("/finance/accounts_report/detailed_reports/a%2fc_statement") ||
-    normalized.includes("/finance/accounts/reports/account-report/detailed-reports/a/c-statement");
-}
 function isAcStatementRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return normalized.includes("/finance/accounts_report/detailed_reports/a/c_statement") ||
@@ -3282,17 +3119,7 @@ function isOutstandingStatementRoute(pathname: string) {
     normalized.includes("/finance/accounts_report/detailed_reports/outstanding-statement") ||
     normalized.includes("/finance/accounts/reports/account-report/detailed-reports/outstanding-statement");
 }
-function isOutstandingStatementRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return normalized.includes("/finance/accounts_report/detailed_reports/outstanding_statement") ||
-    normalized.includes("/finance/accounts_report/detailed_reports/outstanding-statement") ||
-    normalized.includes("/finance/accounts/reports/account-report/detailed-reports/outstanding-statement");
-}
 
-function isAgeingReportRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return normalized.includes("/finance/accounts_report/ageing/period_wise") || normalized.includes("/finance/accounts/reports/ageing/period_wise/PeriodWisePage");
-}
 function isAgeingReportRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return normalized.includes("/finance/accounts_report/ageing/period_wise") || normalized.includes("/finance/accounts/reports/ageing/period_wise/PeriodWisePage");
@@ -3319,47 +3146,7 @@ function getCreditDebitNoteDocType(pathname: string) {
   ) return "DN" as const;
   return null;
 }
-function getCreditDebitNoteDocType(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  if (
-    normalized.includes("/finance/accounts/transactions/credit-note") ||
-    normalized.includes("/finance/accounts/transactions/credit_note") ||
-    normalized.includes("/finance/accounts/transactions/creditnote") ||
-    normalized.includes("/finance/accounts/transactions/cn")
-  ) return "CN" as const;
-  if (
-    normalized.includes("/finance/accounts/transactions/debit-note") ||
-    normalized.includes("/finance/accounts/transactions/debit_note") ||
-    normalized.includes("/finance/accounts/transactions/debitnote") ||
-    normalized.includes("/finance/accounts/transactions/dn")
-  ) return "DN" as const;
-  return null;
-}
 
-function getTransactionDocType(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  if (
-    normalized.includes("/finance/accounts/transactions/cheque-payment") ||
-    normalized.includes("/finance/accounts/transactions/bank-payment") ||
-    normalized.includes("/finance/accounts/transactions/bank_payment")
-  ) return "BP" as const;
-  if (
-    normalized.includes("/finance/accounts/transactions/cheque-receipt") ||
-    normalized.includes("/finance/accounts/transactions/bank-receipt") ||
-    normalized.includes("/finance/accounts/transactions/bank_receipt")
-  ) return "BR" as const;
-  if (
-    normalized.includes("/finance/accounts/transactions/cash-receipt") ||
-    normalized.includes("/finance/accounts/transactions/cash_receipt")
-  ) return "CR" as const;
-  if (
-    normalized.includes("/finance/accounts/transactions/petty_cash_payment") ||
-    normalized.includes("/finance/accounts/transactions/petty-cash-payment") ||
-    normalized.includes("/finance/accounts/transactions/cash-payment") ||
-    normalized.includes("/finance/accounts/transactions/cash_payment")
-  ) return "CP" as const;
-  return null;
-}
 function getTransactionDocType(pathname: string) {
   const normalized = pathname.toLowerCase();
   if (
@@ -3394,29 +3181,7 @@ function getCommercialDocType(pathname: string) {
   if (normalized.includes("/finance/accounts/transactions/service-invoice") || normalized.includes("/finance/accounts/transactions/service_invoice")) return "SV" as const;
   return null;
 }
-function getCommercialDocType(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  if (normalized.includes("/finance/accounts/transactions/lpo")) return "PO" as const;
-  if (normalized.includes("/finance/accounts/transactions/purchase")) return "PI" as const;
-  if (normalized.includes("/purchase/purchase_booking") || normalized.includes("purchase_booking")) return "PI" as const;
-  if (normalized.includes("/finance/accounts/transactions/sales")) return "SI" as const;
-  if (normalized.includes("/finance/accounts/transactions/service-invoice") || normalized.includes("/finance/accounts/transactions/service_invoice")) return "SV" as const;
-  return null;
-}
 
-function isJournalVoucherRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  const isReverse = normalized.includes("rjv") || normalized.includes("reverse");
-  const isYearEnd = normalized.includes("ejv") || normalized.includes("year_end") || normalized.includes("year-end");
-  const isProvisional = normalized.includes("provisional") || normalized.includes("pjv");
-  return (
-    !isReverse &&
-    !isYearEnd &&
-    !isProvisional &&
-    (normalized.includes("/finance/accounts/transactions/jv") ||
-      normalized.includes("/finance/accounts/transactions/journal"))
-  );
-}
 function isJournalVoucherRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   const isReverse = normalized.includes("rjv") || normalized.includes("reverse");
@@ -3440,15 +3205,6 @@ function isYearEndJVRoute(pathname: string) {
     normalized.includes("/finance/accounts/transactions/yearend")
   );
 }
-function isYearEndJVRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts/transactions/ejv") ||
-    normalized.includes("/finance/accounts/transactions/year_end_jv") ||
-    normalized.includes("/finance/accounts/transactions/year-end-jv") ||
-    normalized.includes("/finance/accounts/transactions/yearend")
-  );
-}
 
 function isProvisionalJVRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
@@ -3462,32 +3218,7 @@ function isProvisionalJVRoute(pathname: string) {
     normalized.includes("provisionaljv")
   );
 }
-function isProvisionalJVRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    normalized.includes("/finance/accounts/transactions/provisional") ||
-    normalized.includes("/finance/accounts/transactions/provisional_jv") ||
-    normalized.includes("/finance/accounts/transactions/provisional-jv") ||
-    normalized.includes("/finance/accounts/transactions/pjv") ||
-    normalized.includes("provisional_jv") ||
-    normalized.includes("provisional-jv") ||
-    normalized.includes("provisionaljv")
-  );
-}
 
-function isRVoucherRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return (
-    !isProvisionalJVRoute(pathname) &&
-    (normalized.includes("/finance/accounts/transactions/rjv") ||
-      normalized.includes("/finance/accounts/transactions/reverse_jv") ||
-      normalized.includes("/finance/accounts/transactions/reverse-jv") ||
-      normalized.includes("/finance/accounts/transactions/reverse") ||
-      normalized.includes("reverse_jv") ||
-      normalized.includes("reverse-jv") ||
-      normalized.includes("reversejv"))
-  );
-}
 function isRVoucherRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return (
@@ -3533,18 +3264,7 @@ function getUtilityMasterConfig(pathname: string) {
   if (normalized.includes("prepaid_group") || normalized.includes("prepaidgroup")) return financeUtilityConfigs.prepaidGroup;
   return null;
 }
-function getUtilityMasterConfig(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  if (normalized.includes("asset_group") || normalized.includes("assetgroup")) return financeUtilityConfigs.assetGroup;
-  if (normalized.includes("asset_subgroup") || normalized.includes("assetsubgroup")) return financeUtilityConfigs.assetSubgroup;
-  if (normalized.includes("asset_location") || normalized.includes("assetlocation") || normalized.includes("asset_site") || normalized.includes("assetsite")) return financeUtilityConfigs.assetLocation;
-  if (normalized.includes("prepaid_group") || normalized.includes("prepaidgroup")) return financeUtilityConfigs.prepaidGroup;
-  return null;
-}
 
-function isPrepaidRegisterRoute(pathname: string) {
-  return pathname.toLowerCase().includes("/finance/a/c_others/prepaid/prepaid_register");
-}
 function isPrepaidRegisterRoute(pathname: string) {
   return pathname.toLowerCase().includes("/finance/a/c_others/prepaid/prepaid_register");
 }
@@ -3552,16 +3272,7 @@ function isPrepaidRegisterRoute(pathname: string) {
 function isAssetRegisterRoute(pathname: string) {
   return pathname.toLowerCase().includes("/finance/a/c_others/assets/asset_register");
 }
-function isAssetRegisterRoute(pathname: string) {
-  return pathname.toLowerCase().includes("/finance/a/c_others/assets/asset_register");
-}
 
-function getAssetSaleMode(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  if (normalized.includes("/finance/a/c_others/assets/asset_disposal")) return "disposal" as const;
-  if (normalized.includes("/finance/a/c_others/assets/asset_sales")) return "sale" as const;
-  return null;
-}
 function getAssetSaleMode(pathname: string) {
   const normalized = pathname.toLowerCase();
   if (normalized.includes("/finance/a/c_others/assets/asset_disposal")) return "disposal" as const;
@@ -3682,15 +3393,11 @@ function isStockSummaryRoute(pathname: string) {
     normalized.includes("/stock_summary") ||
     normalized.includes("/stock-summary") ||
     normalized.includes("/stock_detail");
-  const stockSummarySegment =
-    normalized.includes("/stock_summary") ||
-    normalized.includes("/stock-summary") ||
-    normalized.includes("/stock_detail");
+
 
   return stockReportPath && stockSummarySegment;
 }
-  return stockReportPath && stockSummarySegment;
-}
+ 
 
 function isStockAgeingQuantityRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
@@ -3721,11 +3428,6 @@ function isDnRoute(pathname: string) {
   return normalized.includes("/wms/wms/reports/summary%20report/dn_summary")
     || normalized.includes("/wms/wms/reports/summary_report/dn_summary");
 }
-function isDnRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  return normalized.includes("/wms/wms/reports/summary%20report/dn_summary")
-    || normalized.includes("/wms/wms/reports/summary_report/dn_summary");
-}
 
 function isGrnRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
@@ -3750,23 +3452,11 @@ function isWmsInboundRoute(pathname: string) {
   const isListing =
     normalized.includes("/inbound") &&
     (normalized.includes("/jobs") || normalized.includes("/inboundjob"));
-  const isListing =
-    normalized.includes("/inbound") &&
-    (normalized.includes("/jobs") || normalized.includes("/inboundjob"));
-
-  const isDetail =
-    normalized.includes("/inbound") && normalized.includes("/view/");
-  const isDetail =
-    normalized.includes("/inbound") && normalized.includes("/view/");
+  const isDetail = normalized.includes("/inbound") && normalized.includes("/view/");
 
   return isListing || isDetail;
 }
-  return isListing || isDetail;
-}
 
-function isWmsOutboundRoute(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  if (!normalized.includes("/wms/")) return false;
 function isWmsOutboundRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   if (!normalized.includes("/wms/")) return false;
@@ -3774,17 +3464,8 @@ function isWmsOutboundRoute(pathname: string) {
   const isListing =
     normalized.includes("/outbound") &&
     (normalized.includes("/jobs") || normalized.includes("/job") || normalized.includes("jobs_oub"));
-  const isListing =
-    normalized.includes("/outbound") &&
-    (normalized.includes("/jobs") || normalized.includes("/job") || normalized.includes("jobs_oub"));
+  const isDetail = normalized.includes("/outbound") && normalized.includes("/view/");
 
-  const isDetail =
-    normalized.includes("/outbound") && normalized.includes("/view/");
-  const isDetail =
-    normalized.includes("/outbound") && normalized.includes("/view/");
-
-  return isListing || isDetail;
-}
   return isListing || isDetail;
 }
 
@@ -3809,22 +3490,9 @@ function getFreightMasterConfig(context: WorkspaceRouteContext) {
     compact.includes("frieght") ||
     matchText.includes("/fms") ||
     compact.includes("fms");
-function getFreightMasterConfig(context: WorkspaceRouteContext) {
-  const matchText = getGenericMatchText(context);
-  const compact = matchText.replace(/[^a-z0-9]/g, "");
-  const isFreight =
-    matchText.includes("/freight") ||
-    compact.includes("freight") ||
-    compact.includes("frieght") ||
-    matchText.includes("/fms") ||
-    compact.includes("fms");
 
   if (!isFreight) return null;
-  if (!isFreight) return null;
 
-  const matches = Object.values(freightMasterConfigs)
-    .flatMap((config) => (config.routeKeys || [config.master]).map((key) => ({ config, key: key.toLowerCase() })))
-    .sort((a, b) => b.key.length - a.key.length);
   const matches = Object.values(freightMasterConfigs)
     .flatMap((config) => (config.routeKeys || [config.master]).map((key) => ({ config, key: key.toLowerCase() })))
     .sort((a, b) => b.key.length - a.key.length);
@@ -3872,29 +3540,40 @@ function getFreightReportKey(context: WorkspaceRouteContext): FreightReportKey |
   if (compact.includes("deposits") || compact.includes("deposit")) return "deposits";
   return null;
 }
-function getFreightReportKey(context: WorkspaceRouteContext): FreightReportKey | null {
-  const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
-  if (!compact.includes("freightreports")) return null;
-  if (compact.includes("enquirylist") || compact.includes("equirylist")) return "enquiry_list";
-  if (compact.includes("rfqlist")) return "rfq_list";
-  if (compact.includes("quotationlist") || compact.includes("quotationtable")) return "quotation_list";
-  if (compact.includes("freightjoblist") || compact.includes("joblist")) return "freight_job_list";
-  if (compact.includes("freightprofit") || compact.includes("profit")) return "freight_profit";
-  if (compact.includes("freightexpense") || compact.includes("expense")) return "freight_expense";
-  if (compact.includes("freightrevenue") || compact.includes("revenue")) return "freight_revenue";
-  if (compact.includes("freightbrokerage") || compact.includes("brokerage")) return "freight_brokerage";
-  if (compact.includes("queryreport") || compact.includes("packquery")) return "query_report";
-  if (compact.includes("freighttracking") || compact.includes("trackingreport")) return "freight_tracking";
-  if (compact.includes("dailyactivityreport") || compact.includes("dailyactivity")) return "daily_activity_report";
-  if (compact.includes("etdreport")) return "etd_report";
-  if (compact.includes("etareport")) return "eta_report";
-  if (compact.includes("pettycashreport") || compact.includes("pettycashexpense")) return "petty_cash_report";
-  if (compact.includes("freightsummaryreport") || compact.includes("summaryreport") || compact.includes("modewisesummary")) return "freight_summary";
-  if (compact.includes("containerdeposit") || compact.includes("contrdeposit")) return "container_deposit";
-  if (compact.includes("deposits") || compact.includes("deposit")) return "deposits";
-  return null;
-}
+// function getFreightReportKey(context: WorkspaceRouteContext): FreightReportKey | null {
+//   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
+//   if (!compact.includes("freightreports")) return null;
+//   if (compact.includes("enquirylist") || compact.includes("equirylist")) return "enquiry_list";
+//   if (compact.includes("rfqlist")) return "rfq_list";
+//   if (compact.includes("quotationlist") || compact.includes("quotationtable")) return "quotation_list";
+//   if (compact.includes("freightjoblist") || compact.includes("joblist")) return "freight_job_list";
+//   if (compact.includes("freightprofit") || compact.includes("profit")) return "freight_profit";
+//   if (compact.includes("freightexpense") || compact.includes("expense")) return "freight_expense";
+//   if (compact.includes("freightrevenue") || compact.includes("revenue")) return "freight_revenue";
+//   if (compact.includes("freightbrokerage") || compact.includes("brokerage")) return "freight_brokerage";
+//   if (compact.includes("queryreport") || compact.includes("packquery")) return "query_report";
+//   if (compact.includes("freighttracking") || compact.includes("trackingreport")) return "freight_tracking";
+//   if (compact.includes("dailyactivityreport") || compact.includes("dailyactivity")) return "daily_activity_report";
+//   if (compact.includes("etdreport")) return "etd_report";
+//   if (compact.includes("etareport")) return "eta_report";
+//   if (compact.includes("pettycashreport") || compact.includes("pettycashexpense")) return "petty_cash_report";
+//   if (compact.includes("freightsummaryreport") || compact.includes("summaryreport") || compact.includes("modewisesummary")) return "freight_summary";
+//   if (compact.includes("containerdeposit") || compact.includes("contrdeposit")) return "container_deposit";
+//   if (compact.includes("deposits") || compact.includes("deposit")) return "deposits";
+//   return null;
+// }
 
+// function isFreightEnquiryRoute(context: WorkspaceRouteContext) {
+//   const matchText = getGenericMatchText(context);
+//   const compact = matchText.replace(/[^a-z0-9]/g, "");
+//   if (compact.includes("enquiryactivities") || compact.includes("enquirylist")) return false;
+//   return (
+//     compact.includes("freightenquirymainpage") ||
+//     compact.includes("freightfreightenquiryenquiry") ||
+//     compact.includes("freightfreightenquiryenquir") ||
+//     (compact.includes("freightenquiry") && !compact.includes("requestquote") && !compact.includes("quotation"))
+//   );
+// }
 function isFreightEnquiryRoute(context: WorkspaceRouteContext) {
   const matchText = getGenericMatchText(context);
   const compact = matchText.replace(/[^a-z0-9]/g, "");
@@ -3906,35 +3585,24 @@ function isFreightEnquiryRoute(context: WorkspaceRouteContext) {
     (compact.includes("freightenquiry") && !compact.includes("requestquote") && !compact.includes("quotation"))
   );
 }
-function isFreightEnquiryRoute(context: WorkspaceRouteContext) {
-  const matchText = getGenericMatchText(context);
-  const compact = matchText.replace(/[^a-z0-9]/g, "");
-  if (compact.includes("enquiryactivities") || compact.includes("enquirylist")) return false;
-  return (
-    compact.includes("freightenquirymainpage") ||
-    compact.includes("freightfreightenquiryenquiry") ||
-    compact.includes("freightfreightenquiryenquir") ||
-    (compact.includes("freightenquiry") && !compact.includes("requestquote") && !compact.includes("quotation"))
-  );
-}
 
-function isFreightEnquiryActivitiesRoute(context: WorkspaceRouteContext) {
-  const matchText = getGenericMatchText(context);
-  const compact = matchText.replace(/[^a-z0-9]/g, "");
-  return compact.includes("freightfreightenquiryenquiryactivities") || compact.includes("freightenquiryactivities");
-}
+// function isFreightEnquiryActivitiesRoute(context: WorkspaceRouteContext) {
+//   const matchText = getGenericMatchText(context);
+//   const compact = matchText.replace(/[^a-z0-9]/g, "");
+//   return compact.includes("freightfreightenquiryenquiryactivities") || compact.includes("freightenquiryactivities");
+// }
 function isFreightEnquiryActivitiesRoute(context: WorkspaceRouteContext) {
   const matchText = getGenericMatchText(context);
   const compact = matchText.replace(/[^a-z0-9]/g, "");
   return compact.includes("freightfreightenquiryenquiryactivities") || compact.includes("freightenquiryactivities");
 }
 
-function isFreightRfqRoute(context: WorkspaceRouteContext) {
-  const matchText = getGenericMatchText(context);
-  const compact = matchText.replace(/[^a-z0-9]/g, "");
-  if (compact.includes("rfqactivities") || compact.includes("rfqlist")) return false;
-  return compact.includes("freightrequestquoterfq") || compact.includes("requestquoterfq") || compact.includes("rfqtest");
-}
+// function isFreightRfqRoute(context: WorkspaceRouteContext) {
+//   const matchText = getGenericMatchText(context);
+//   const compact = matchText.replace(/[^a-z0-9]/g, "");
+//   if (compact.includes("rfqactivities") || compact.includes("rfqlist")) return false;
+//   return compact.includes("freightrequestquoterfq") || compact.includes("requestquoterfq") || compact.includes("rfqtest");
+// }
 function isFreightRfqRoute(context: WorkspaceRouteContext) {
   const matchText = getGenericMatchText(context);
   const compact = matchText.replace(/[^a-z0-9]/g, "");
@@ -3942,17 +3610,29 @@ function isFreightRfqRoute(context: WorkspaceRouteContext) {
   return compact.includes("freightrequestquoterfq") || compact.includes("requestquoterfq") || compact.includes("rfqtest");
 }
 
-function isFreightRfqActivitiesRoute(context: WorkspaceRouteContext) {
-  const matchText = getGenericMatchText(context);
-  const compact = matchText.replace(/[^a-z0-9]/g, "");
-  return compact.includes("freightrequestquoterfqactivities") || compact.includes("requestquoterfqactivities") || compact.includes("rfqactivities");
-}
+// function isFreightRfqActivitiesRoute(context: WorkspaceRouteContext) {
+//   const matchText = getGenericMatchText(context);
+//   const compact = matchText.replace(/[^a-z0-9]/g, "");
+//   return compact.includes("freightrequestquoterfqactivities") || compact.includes("requestquoterfqactivities") || compact.includes("rfqactivities");
+// }
 function isFreightRfqActivitiesRoute(context: WorkspaceRouteContext) {
   const matchText = getGenericMatchText(context);
   const compact = matchText.replace(/[^a-z0-9]/g, "");
   return compact.includes("freightrequestquoterfqactivities") || compact.includes("requestquoterfqactivities") || compact.includes("rfqactivities");
 }
 
+// function isFreightQuotationRoute(context: WorkspaceRouteContext) {
+//   const matchText = getGenericMatchText(context);
+//   const compact = matchText.replace(/[^a-z0-9]/g, "");
+//   if (compact.includes("airlinetarriff") || compact.includes("airlinetariff") || compact.includes("quotationlist")) return false;
+//   return compact.includes("freightfreightquotationquotation")
+//     || compact.includes("freightquotationquotation")
+//     || compact.includes("freightfreightquotationactivities")
+//     || compact.includes("freightquotationactivities")
+//     || compact.includes("freightfreightquotationtermscondition")
+//     || compact.includes("freightquotationtermscondition")
+//     || compact.includes("termscondition");
+// }
 function isFreightQuotationRoute(context: WorkspaceRouteContext) {
   const matchText = getGenericMatchText(context);
   const compact = matchText.replace(/[^a-z0-9]/g, "");
@@ -3965,26 +3645,14 @@ function isFreightQuotationRoute(context: WorkspaceRouteContext) {
     || compact.includes("freightquotationtermscondition")
     || compact.includes("termscondition");
 }
-function isFreightQuotationRoute(context: WorkspaceRouteContext) {
-  const matchText = getGenericMatchText(context);
-  const compact = matchText.replace(/[^a-z0-9]/g, "");
-  if (compact.includes("airlinetarriff") || compact.includes("airlinetariff") || compact.includes("quotationlist")) return false;
-  return compact.includes("freightfreightquotationquotation")
-    || compact.includes("freightquotationquotation")
-    || compact.includes("freightfreightquotationactivities")
-    || compact.includes("freightquotationactivities")
-    || compact.includes("freightfreightquotationtermscondition")
-    || compact.includes("freightquotationtermscondition")
-    || compact.includes("termscondition");
-}
 
-function isFreightAirlineTariffRoute(context: WorkspaceRouteContext) {
-  const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
-  if (compact.includes("report")) return false;
-  return compact.includes("freightfreightquotationairlinetarriff")
-    || compact.includes("freightfreightquotationairlinetariff")
-    || compact.includes("airlinetarriff");
-}
+// function isFreightAirlineTariffRoute(context: WorkspaceRouteContext) {
+//   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
+//   if (compact.includes("report")) return false;
+//   return compact.includes("freightfreightquotationairlinetarriff")
+//     || compact.includes("freightfreightquotationairlinetariff")
+//     || compact.includes("airlinetarriff");
+// }
 function isFreightAirlineTariffRoute(context: WorkspaceRouteContext) {
   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
   if (compact.includes("report")) return false;
@@ -3993,47 +3661,47 @@ function isFreightAirlineTariffRoute(context: WorkspaceRouteContext) {
     || compact.includes("airlinetarriff");
 }
 
-function isFreightAirlineTariffReportRoute(context: WorkspaceRouteContext) {
-  const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
-  return compact.includes("airlinetarriffreport") || compact.includes("airlinetariffreport");
-}
+// function isFreightAirlineTariffReportRoute(context: WorkspaceRouteContext) {
+//   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
+//   return compact.includes("airlinetarriffreport") || compact.includes("airlinetariffreport");
+// }
 function isFreightAirlineTariffReportRoute(context: WorkspaceRouteContext) {
   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
   return compact.includes("airlinetarriffreport") || compact.includes("airlinetariffreport");
 }
 
+// function isFreightPacklistRoute(context: WorkspaceRouteContext) {
+//   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
+//   return (compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))
+//     && (compact.includes("packlist") || compact.includes("packinglist"))
+//     && !compact.includes("jobsheet");
+// }
 function isFreightPacklistRoute(context: WorkspaceRouteContext) {
   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
   return (compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))
     && (compact.includes("packlist") || compact.includes("packinglist"))
     && !compact.includes("jobsheet");
 }
-function isFreightPacklistRoute(context: WorkspaceRouteContext) {
-  const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
-  return (compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))
-    && (compact.includes("packlist") || compact.includes("packinglist"))
-    && !compact.includes("jobsheet");
-}
 
-function isFreightJobSheetRoute(context: WorkspaceRouteContext) {
-  const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
-  return (compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))
-    && compact.includes("jobsheet");
-}
+// function isFreightJobSheetRoute(context: WorkspaceRouteContext) {
+//   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
+//   return (compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))
+//     && compact.includes("jobsheet");
+// }
 function isFreightJobSheetRoute(context: WorkspaceRouteContext) {
   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
   return (compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))
     && compact.includes("jobsheet");
 }
 
-function isFreightJobFollowupRoute(context: WorkspaceRouteContext, kind: "alerts" | "instructions" | "documents" | "deposits") {
-  const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
-  if (!(compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))) return false;
-  if (kind === "alerts") return compact.includes("alerts") || compact.includes("alert");
-  if (kind === "instructions") return compact.includes("instructions") || compact.includes("instruction");
-  if (kind === "documents") return compact.includes("documents") || compact.includes("document");
-  return compact.includes("deposits") || compact.includes("deposit");
-}
+// function isFreightJobFollowupRoute(context: WorkspaceRouteContext, kind: "alerts" | "instructions" | "documents" | "deposits") {
+//   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
+//   if (!(compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))) return false;
+//   if (kind === "alerts") return compact.includes("alerts") || compact.includes("alert");
+//   if (kind === "instructions") return compact.includes("instructions") || compact.includes("instruction");
+//   if (kind === "documents") return compact.includes("documents") || compact.includes("document");
+//   return compact.includes("deposits") || compact.includes("deposit");
+// }
 function isFreightJobFollowupRoute(context: WorkspaceRouteContext, kind: "alerts" | "instructions" | "documents" | "deposits") {
   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
   if (!(compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))) return false;
@@ -4043,15 +3711,35 @@ function isFreightJobFollowupRoute(context: WorkspaceRouteContext, kind: "alerts
   return compact.includes("deposits") || compact.includes("deposit");
 }
 
-function isFreightServiceActivitiesRoute(context: WorkspaceRouteContext) {
-  const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
-  return compact.includes("serviceactivities") || compact.includes("costsheet");
-}
+// function isFreightServiceActivitiesRoute(context: WorkspaceRouteContext) {
+//   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
+//   return compact.includes("serviceactivities") || compact.includes("costsheet");
+// }
 function isFreightServiceActivitiesRoute(context: WorkspaceRouteContext) {
   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
   return compact.includes("serviceactivities") || compact.includes("costsheet");
 }
 
+// function isFreightOperationalJobRoute(context: WorkspaceRouteContext) {
+//   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
+//   if (
+//     compact.includes("packlist")
+//     || compact.includes("packinglist")
+//     || compact.includes("serviceactivities")
+//     || compact.includes("costsheet")
+//     || compact.includes("jobsheet")
+//     || compact.includes("alerts")
+//     || compact.includes("alert")
+//     || compact.includes("instructions")
+//     || compact.includes("instruction")
+//     || compact.includes("documents")
+//     || compact.includes("document")
+//     || compact.includes("deposits")
+//     || compact.includes("deposit")
+//   ) return false;
+//   return (compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))
+//     && (compact.includes("import") || compact.includes("export") || compact.includes("reexport"));
+// }
 function isFreightOperationalJobRoute(context: WorkspaceRouteContext) {
   const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
   if (
@@ -4072,34 +3760,14 @@ function isFreightOperationalJobRoute(context: WorkspaceRouteContext) {
   return (compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))
     && (compact.includes("import") || compact.includes("export") || compact.includes("reexport"));
 }
-function isFreightOperationalJobRoute(context: WorkspaceRouteContext) {
-  const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
-  if (
-    compact.includes("packlist")
-    || compact.includes("packinglist")
-    || compact.includes("serviceactivities")
-    || compact.includes("costsheet")
-    || compact.includes("jobsheet")
-    || compact.includes("alerts")
-    || compact.includes("alert")
-    || compact.includes("instructions")
-    || compact.includes("instruction")
-    || compact.includes("documents")
-    || compact.includes("document")
-    || compact.includes("deposits")
-    || compact.includes("deposit")
-  ) return false;
-  return (compact.includes("freightair") || compact.includes("freightsea") || compact.includes("freightroad"))
-    && (compact.includes("import") || compact.includes("export") || compact.includes("reexport"));
-}
 
-function getFreightQuotationInitialTab(context: WorkspaceRouteContext) {
-  const matchText = getGenericMatchText(context);
-  const compact = matchText.replace(/[^a-z0-9]/g, "");
-  if (compact.includes("activities")) return "charges" as const;
-  if (compact.includes("termscondition") || compact.includes("terms")) return "terms" as const;
-  return "cargo" as const;
-}
+// function getFreightQuotationInitialTab(context: WorkspaceRouteContext) {
+//   const matchText = getGenericMatchText(context);
+//   const compact = matchText.replace(/[^a-z0-9]/g, "");
+//   if (compact.includes("activities")) return "charges" as const;
+//   if (compact.includes("termscondition") || compact.includes("terms")) return "terms" as const;
+//   return "cargo" as const;
+// }
 function getFreightQuotationInitialTab(context: WorkspaceRouteContext) {
   const matchText = getGenericMatchText(context);
   const compact = matchText.replace(/[^a-z0-9]/g, "");
@@ -4149,34 +3817,11 @@ function getAlmsSimpleMasterConfig(pathname: string) {
     .sort((a, b) => b.key.length - a.key.length);
   return matches.find(({ key }) => normalized.includes(`/${key}`) || normalized.includes(`/${key.replace(/_/g, "-")}`))?.config || null;
 }
-function getAlmsSimpleMasterConfig(pathname: string) {
-  const normalized = pathname.toLowerCase();
-  if (!normalized.includes("/almswf/")) return null;
-  const matches = Object.values(AlmsSimpleMasterConfigs)
-    .flatMap((config) => (config.routeKeys || [config.master]).map((key) => ({ config, key: key.toLowerCase() })))
-    .sort((a, b) => b.key.length - a.key.length);
-  return matches.find(({ key }) => normalized.includes(`/${key}`) || normalized.includes(`/${key.replace(/_/g, "-")}`))?.config || null;
-}
 
 function isAlmsRoute(pathname: string) {
   return pathname.toLowerCase().includes("/almswf/");
 }
-function isAlmsRoute(pathname: string) {
-  return pathname.toLowerCase().includes("/almswf/");
-}
 
-function isMyTaskRoute(context: WorkspaceRouteContext) {
-  const normalized = getGenericMatchText(context);
-  const compact = normalized.replace(/[^a-z0-9]/g, "");
-  return (
-    isAlmsRoute(context.pathname) &&
-    (normalized.includes("/my_task") ||
-      normalized.includes("/my-task") ||
-      compact.includes("mytask")) &&
-    !normalized.includes("/view/") &&
-    !normalized.includes("/edit/")
-  );
-}
 function isMyTaskRoute(context: WorkspaceRouteContext) {
   const normalized = getGenericMatchText(context);
   const compact = normalized.replace(/[^a-z0-9]/g, "");
@@ -4202,31 +3847,7 @@ function isCreditRequestTaskRoute(context: WorkspaceRouteContext) {
     !normalized.includes("/edit/")
   );
 }
-function isCreditRequestTaskRoute(context: WorkspaceRouteContext) {
-  const normalized = getGenericMatchText(context);
-  const compact = normalized.replace(/[^a-z0-9]/g, "");
-  return (
-    isAlmsRoute(context.pathname) &&
-    (normalized.includes("/credit_request") ||
-      normalized.includes("/credit-request") ||
-      compact.includes("creditrequest")) &&
-    !normalized.includes("/view/") &&
-    !normalized.includes("/edit/")
-  );
-}
 
-function isCapexRequestTaskRoute(context: WorkspaceRouteContext) {
-  const normalized = getGenericMatchText(context);
-  const compact = normalized.replace(/[^a-z0-9]/g, "");
-  return (
-    isAlmsRoute(context.pathname) &&
-    (normalized.includes("/capex") ||
-      normalized.includes("/capex-request") ||
-      compact.includes("capexrequest")) &&
-    !normalized.includes("/view/") &&
-    !normalized.includes("/edit/")
-  );
-}
 function isCapexRequestTaskRoute(context: WorkspaceRouteContext) {
   const normalized = getGenericMatchText(context);
   const compact = normalized.replace(/[^a-z0-9]/g, "");
@@ -4254,7 +3875,6 @@ function isPurchaseRequestTaskRoute(context: WorkspaceRouteContext) {
 }
 
 function isCRListingReportRoute(context: WorkspaceRouteContext) {
-function isCRListingReportRoute(context: WorkspaceRouteContext) {
   const normalized = getGenericMatchText(context);
   const compact = normalized.replace(/[^a-z0-9]/g, "");
   return (
@@ -4266,11 +3886,6 @@ function isCRListingReportRoute(context: WorkspaceRouteContext) {
   );
 }
 
-function isAlmsMyTaskTabRoute(context: WorkspaceRouteContext, tabKeys: string[]) {
-  if (!isMyTaskRoute(context)) return false;
-  const normalized = getGenericMatchText(context);
-  return tabKeys.some((key) => normalized.includes(`/${key}`));
-}
 function isAlmsMyTaskTabRoute(context: WorkspaceRouteContext, tabKeys: string[]) {
   if (!isMyTaskRoute(context)) return false;
   const normalized = getGenericMatchText(context);
@@ -4294,10 +3909,6 @@ function isProductBrandRoute(pathname: string) {
   return normalized.includes("/ims/purchase_sales/masters/product_brand");
 }
 
-function isProductRoute(pathname: string) {
-  const normalized = pathname.toLowerCase().replace(/\/+$/, "");
-  return /\/workspace\/ims\/purchase_sales\/masters\/product$/.test(normalized);
-}
 function isProductRoute(pathname: string) {
   const normalized = pathname.toLowerCase().replace(/\/+$/, "");
   return /\/workspace\/ims\/purchase_sales\/masters\/product$/.test(normalized);
