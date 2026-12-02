@@ -287,6 +287,7 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
 import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
+import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
   type WorkspaceRouteContext = {
     pathname: string;
     activeApp?: MenuNode;
@@ -916,6 +917,16 @@ return <PurchaseSalesDashboard />;
       name: "Purchase Register Report",
       match: ({ pathname }) => isPurchaseRegisterRoute(pathname),
       element: () => <LedgerBasics initialReportType="purchaseRegister" pageTitle="Purchase Register / Purchase List" />,
+    },
+    {
+      name: "Debit Note Register Report",
+      match: ({ pathname }) => isDebitNoteRegisterRoute(pathname),
+      element: () => <LedgerBasics initialReportType="debitNoteRegister" pageTitle="Debit Note Register" />,
+    },
+    {
+      name: "Credit Note Register Report",
+      match: ({ pathname }) => isCreditNoteRegisterRoute(pathname),
+      element: () => <LedgerBasics initialReportType="creditNoteRegister" pageTitle="Credit Note Register" />,
     },
     {
       name: "Day Book Report",
@@ -1773,8 +1784,6 @@ return <PurchaseSalesDashboard />;
       element: () => <AppraisalWeightageMaster />,
     },
 
-    
-
     {
       name: "Application Progress",
       match: (context) => isApplicationProgressRoute(context),
@@ -1792,7 +1801,11 @@ return <PurchaseSalesDashboard />;
         isHrRoute(context) && isHrEmployeePayUnitsRoute(context),
       element: () => <HrEmployeePayUnits />,
     },
-
+    {
+      name: "Quotation Comparison",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hr/transactions/memo_and_forms/appoinment_letter"),
+      element: () => <HrAppointmentLetterPage />
+    },
     // ----------------------------- HR Pay Componants Routes --------------------------------
    {
   name: "HR Pay Units",
@@ -2657,6 +2670,26 @@ function isPurchaseGrnRegisterRoute(pathname: string) {
       normalized.includes("purchase_list") ||
       normalized.includes("purchase-list") ||
       normalized.includes("purchaselist")
+    );
+  }
+
+  function isDebitNoteRegisterRoute(pathname: string) {
+    const normalized = pathname.toLowerCase();
+    return (
+      normalized.includes("/finance/accounts_report/detailed_reports/debit_note_register") ||
+      normalized.includes("debit_note_register") ||
+      normalized.includes("debit-note-register") ||
+      normalized.includes("debitnoteregister")
+    );
+  }
+
+  function isCreditNoteRegisterRoute(pathname: string) {
+    const normalized = pathname.toLowerCase();
+    return (
+      normalized.includes("/finance/accounts_report/detailed_reports/credit_note_register") ||
+      normalized.includes("credit_note_register") ||
+      normalized.includes("credit-note-register") ||
+      normalized.includes("creditnoteregister")
     );
   }
 

@@ -15,6 +15,10 @@ import {
   exportSalesRegisterExcel,
   openPurchaseRegisterReport,
   exportPurchaseRegisterExcel,
+  openDebitNoteRegisterReport,
+  exportDebitNoteRegisterExcel,
+  openCreditNoteRegisterReport,
+  exportCreditNoteRegisterExcel,
   openDayBookReport,
   exportDayBookExcel,
   openTransactionListingReport,
@@ -35,6 +39,8 @@ export type ReportOptionKey =
   | "acPayeeWise"
   | "salesRegister"
   | "purchaseRegister"
+  | "debitNoteRegister"
+  | "creditNoteRegister"
   | "dayBook"
   | "transactionListing"
   | "summaryDump"
@@ -48,6 +54,8 @@ const REPORT_OPTIONS: { key: ReportOptionKey; label: string }[] = [
   { key: "acPayeeWise", label: "A/c Payee Wise" },
   { key: "salesRegister", label: "Sales Register / Sales List" },
   { key: "purchaseRegister", label: "Purchase Register / Purchase List" },
+  { key: "debitNoteRegister", label: "Debit Note Register" },
+  { key: "creditNoteRegister", label: "Credit Note Register" },
   { key: "dayBook", label: "Day Book Report" },
   { key: "transactionListing", label: "Transaction Listing (Payments / Receipts / Vouchers)" },
   { key: "summaryDump", label: "Summary Dump" },
@@ -515,6 +523,12 @@ export default function FinanceReportFilter({
         case "purchaseRegister":
           html = await openPurchaseRegisterReport(params);
           break;
+        case "debitNoteRegister":
+          html = await openDebitNoteRegisterReport(params);
+          break;
+        case "creditNoteRegister":
+          html = await openCreditNoteRegisterReport(params);
+          break;
         case "dayBook":
           html = await openDayBookReport(params);
           break;
@@ -570,6 +584,12 @@ export default function FinanceReportFilter({
           break;
         case "purchaseRegister":
           await exportPurchaseRegisterExcel(params);
+          break;
+        case "debitNoteRegister":
+          await exportDebitNoteRegisterExcel(params);
+          break;
+        case "creditNoteRegister":
+          await exportCreditNoteRegisterExcel(params);
           break;
         case "dayBook":
           await exportDayBookExcel(params);
