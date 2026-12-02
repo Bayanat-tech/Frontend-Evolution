@@ -14,7 +14,7 @@ interface Props {
     companyCode?: string;
     loginid?: string;
     readOnly?: boolean;
-    onEmployeeSelected: (employeeCode: string) => void;
+    onEmployeeSelected: (employeeId: string) => void;
     onLeaveTypeTransfer: () => void;
 }
 
@@ -58,7 +58,7 @@ export function LeaveEntitlementHeaderForm({
                     variant="outline"
                     className="h-7 border-[#00378C] text-xs font-semibold text-[#00378C] hover:bg-blue-50"
                     onClick={onLeaveTypeTransfer}
-                    disabled={readOnly || !header.employee_code}
+                    disabled={readOnly || !header.employee_id}
                 >
                     <ArrowLeftRight size={13} className="mr-1" /> Leave Type Transfer
                 </Button>
@@ -89,7 +89,7 @@ export function LeaveEntitlementHeaderForm({
                             dept_name: "",
                             section_code: "",
                             section_name: "",
-                            employee_code: "",
+                            employee_id: "",
                             employee_name: "",
                         }))
                     }
@@ -114,7 +114,7 @@ export function LeaveEntitlementHeaderForm({
                             dept_name: text(getLookupValue(row || {}, "dept_name")),
                             section_code: "",
                             section_name: "",
-                            employee_code: "",
+                            employee_id: "",
                             employee_name: "",
                         }))
                     }
@@ -138,7 +138,7 @@ export function LeaveEntitlementHeaderForm({
                             ...c,
                             section_code: value,
                             section_name: text(getLookupValue(row || {}, "section_name")),
-                            employee_code: "",
+                            employee_id: "",
                             employee_name: "",
                         }))
                     }
@@ -147,11 +147,11 @@ export function LeaveEntitlementHeaderForm({
                 {/* Employee */}
                 <LookupField
                     label="Employee *"
-                    value={header.employee_code}
-                    displayValue={header.employee_name ? `${header.employee_code} - ${header.employee_name}` : header.employee_code}
-                    columns={[{ field: "employee_code", header: "Code" }, { field: "first_name", header: "Name" }, { field: "dept_code", header: "Department" }, { field: "section_code", header: "Section" }]}
-                    valueField="employee_code"
-                    displayFields={["employee_code", "first_name", "dept_code", "section_code"]}
+                    value={header.employee_id || ""}
+                    displayValue={header.employee_name ? `${header.employee_id} - ${header.employee_name}` : header.employee_id}
+                    columns={[{ field: "employee_id", header: "ID" }, { field: "employee_code", header: "Code" }, { field: "rpt_name", header: "Name" }, { field: "dept_code", header: "Department" }, { field: "section_code", header: "Section" }]}
+                    valueField="employee_id"
+                    displayFields={["employee_id", "employee_code", "rpt_name"]}
                     // TODO: confirm lookup parameter for employees (filtered by div / dept / section)
                     loadOptions={() =>
                         getDynamicLookup({
@@ -167,8 +167,8 @@ export function LeaveEntitlementHeaderForm({
                     onChange={(value, row) => {
                         setHeader((c) => ({
                             ...c,
-                            employee_code: value,
-                            first_name: text(getLookupValue(row || {}, "first_name")),
+                            employee_id: value,
+                            employee_name: text(getLookupValue(row || {}, "rpt_name")),
                         }));
                         onEmployeeSelected(value);
                     }}

@@ -82,11 +82,11 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
   };
 
   const handleLeaveTypeTransfer = () => {
-    // TODO: open the Leave Type Transfer dialog for header.employee_code
+    // TODO: open the Leave Type Transfer dialog for header.employee_id
   };
 
   const handleSave = async () => {
-    if (!header.employee_code) {
+    if (!header.employee_id) {
       return setNotice({ type: "error", message: "Employee is required" });
     }
 
@@ -113,7 +113,7 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
         company_code: user?.company_code,
         user_id: loginid,
         header: {
-          employee_id: header.employee_code,
+          employee_id: header.employee_id,
           lines: rows.map((row) => ({
             leave_type: row.leave_type,
             leave_slab_id: Number((row as any).leave_slab_id) || 0,
@@ -184,7 +184,7 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
                   <span><span className="font-semibold text-[#00378C]">Section:</span> {header.section_code || "-"}</span>
                   <span>
                     <span className="font-semibold text-[#00378C]">Employee:</span>{" "}
-                    {header.employee_name ? `${header.employee_code} - ${header.employee_name}` : header.employee_code || "-"}
+                    {header.employee_name ? `${header.employee_id} - ${header.employee_name}` : header.employee_id || "-"}
                   </span>
                 </div>
                 <Button

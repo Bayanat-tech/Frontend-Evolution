@@ -8,6 +8,7 @@ export interface LeaveEntitlementHeader {
   section_name: string;
   employee_code: string;
   employee_name: string;
+  employee_id?: string;
 }
 
 export interface LeaveEntitlementRow {
