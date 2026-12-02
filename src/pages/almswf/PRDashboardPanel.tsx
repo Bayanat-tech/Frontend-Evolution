@@ -8,6 +8,7 @@ import {
   Clock,
   FileCheck2,
   FileText,
+  Hourglass,
   Inbox,
   Layers,
   Loader2,
@@ -32,21 +33,33 @@ const SHOW_RETURNED_AND_QUEUE = false;
 const START_YEAR = 2026;
 
 type Row = Record<string, any>;
-type StatusKey = "DRAFT" | "PENDING" | "SENDBACK" | "REJECTED" | "CANCELLED" | "APPROVED" | "PO_GENERATED" | "TOTAL_RAISED";
+type StatusKey =
+  | "DRAFT"
+  | "PENDING"
+  | "IN_PROGRESS"
+  | "SENDBACK"
+  | "REJECTED"
+  | "CANCELLED"
+  | "APPROVED"
+  | "PO_GENERATED"
+  | "TOTAL_RAISED";
 
 const STATUS_META: Record<StatusKey, { label: string; tone: string; color: string; icon: LucideIcon }> = {
   TOTAL_RAISED: { label: "Total Raised", tone: "indigo", color: "#4f46e5", icon: ShoppingCart },
   DRAFT: { label: "Draft", tone: "violet", color: "#6366f1", icon: FileText },
   PENDING: { label: "Pending Approval", tone: "amber", color: "#d97706", icon: Clock },
+  IN_PROGRESS: { label: "In Progress", tone: "cyan", color: "#0891b2", icon: Hourglass },
   SENDBACK: { label: "Sent Back", tone: "blue", color: "#0284c7", icon: Undo2 },
   REJECTED: { label: "Rejected", tone: "red", color: "#dc2626", icon: XCircle },
   CANCELLED: { label: "Cancelled", tone: "red", color: "#991b1b", icon: Ban },
   APPROVED: { label: "Approved (PO Pending)", tone: "teal", color: "#0d9488", icon: CheckCircle2 },
   PO_GENERATED: { label: "PO Generated", tone: "green", color: "#059669", icon: FileCheck2 },
 };
-const STATUS_ORDER: StatusKey[] = ["DRAFT", "PENDING", "SENDBACK", "REJECTED", "CANCELLED", "APPROVED", "PO_GENERATED"];
+const STATUS_ORDER: StatusKey[] = ["DRAFT", "PENDING", "IN_PROGRESS", "SENDBACK", "REJECTED", "CANCELLED", "APPROVED", "PO_GENERATED"];
 
 const MONTHS = ["All Months", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+
 
 const pick = (r: Row | undefined, k: string): any => r?.[k] ?? r?.[k.toLowerCase()];
 const toNum = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -151,9 +164,9 @@ export function PRDashboardPanel() {
         return {
           label: MONTHS[i + 1].slice(0, 3).toUpperCase(),
           RAISED_COUNT: toNum(pick(f, "RAISED_COUNT")),
-          APPROVED_COUNT: toNum(pick(f, "APPROVED_COUNT")),
+          PO_COUNT: toNum(pick(f, "PO_COUNT")),
           RAISED_AMOUNT: toNum(pick(f, "RAISED_AMOUNT")),
-          APPROVED_AMOUNT: toNum(pick(f, "APPROVED_AMOUNT")),
+          PO_AMOUNT: toNum(pick(f, "PO_AMOUNT")),
         };
       }),
     [d.monthly]
@@ -229,13 +242,15 @@ export function PRDashboardPanel() {
         </div>
       )}
 
-      {/* Hero KPIs */}
-      <section className="finance-dashboard-hero-kpis" style={{ gap: '8px', marginBottom: '2px' }}>
+            {/* Hero KPIs */}
+      <section className="finance-dashboard-hero-kpis" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '8px', marginBottom: '2px' }}>
         <HeroCard title="Total PRs Raised" value={raised.count.toLocaleString()} icon={ShoppingCart} tone="indigo" loading={loading}
           caption={`${currency} ${fmtAmt(raised.amount)} total value`} />
         <HeroCard title="Pending Approval" value={byStatus.PENDING.count.toLocaleString()} icon={Clock} tone="amber" loading={loading}
           caption={`${currency} ${fmtAmt(byStatus.PENDING.amount)} awaiting action`} />
-        <HeroCard title="Approved" value={byStatus.APPROVED.count.toLocaleString()} icon={CheckCircle2} tone="emerald" loading={loading}
+        <HeroCard title="In Progress" value={byStatus.IN_PROGRESS.count.toLocaleString()} icon={Hourglass} tone="indigo" loading={loading}
+          caption={`${currency} ${fmtAmt(byStatus.IN_PROGRESS.amount)} in progress`} />
+        <HeroCard title="Approved (PO Pending)" value={byStatus.APPROVED.count.toLocaleString()} icon={CheckCircle2} tone="emerald" loading={loading}
           caption={`PO pending · ${currency} ${fmtAmt(byStatus.APPROVED.amount)}`} />
         <HeroCard title="PO Generated" value={byStatus.PO_GENERATED.count.toLocaleString()} icon={FileCheck2} tone="emerald" loading={loading}
           caption={`${currency} ${fmtAmt(byStatus.PO_GENERATED.amount)} converted`} />
@@ -252,13 +267,13 @@ export function PRDashboardPanel() {
       {/* Charts */}
       <div className="finance-dashboard-chart-grid" style={{ gap: '10px', marginTop: '2px' }}>
         <TrendChart
-          title={`Monthly PRs Raised vs Approved (${year})`}
+          title={`Monthly PRs Raised vs PO Generated (${year})`}
           icon={Layers}
           rows={monthly}
           loading={loading}
           series={[
             { key: "RAISED_COUNT", label: "Raised", color: "#00378C" },
-            { key: "APPROVED_COUNT", label: "Approved", color: "#059669" },
+            { key: "PO_COUNT", label: "PO Generated", color: "#059669" },
           ]}
           fmt={(v) => v.toLocaleString()}
         />
@@ -269,7 +284,7 @@ export function PRDashboardPanel() {
           loading={loading}
           series={[
             { key: "RAISED_AMOUNT", label: "Raised", color: "#d97706" },
-            { key: "APPROVED_AMOUNT", label: "Approved", color: "#4f46e5" },
+            { key: "PO_AMOUNT", label: "PO Generated", color: "#4f46e5" },
           ]}
           fmt={(v) => fmtAmt(v)}
           axisFmt={compact}
