@@ -47,12 +47,11 @@ import { SendBackDialog } from "../../purchase_sales/purchase/Sendbackdialog";
 import { RejectDialog } from "../../purchase_sales/purchase/Rejectdialog";
 import { AttachmentDialog } from "../../../components/ui/AttachmentDialog";
 import {
-  getPoOrderReportHtml,
-  getPoOrderReportExcel,
   getCompanyInfo,
+  getSalesReturnReportExcel,
+  getSalesReturnReportHtml,
 } from "../../../api/transactions";
 
-import { NewReportDialog } from "../../../components/new_report_format";
 import { FinanceDocumentIdentity } from "../../../components/finance/FinanceDocumentIdentity";
 import { createPortal } from "react-dom";
 
@@ -572,31 +571,33 @@ export function SalesReturnEditor({
   };
 
   // ---- Report Preview ----
+   // ---- Report Preview ----
+  const buildReportParams = () => ({
+    company_code: user?.company_code,
+    doc_type: PO_DOC_TYPE.SOR,
+    doc_no: form.doc_no,
+  });
+
   const handlePrint = async () => {
     if (!form.doc_no) return;
 
-    const params = {
-      company_code: user?.company_code,
-      doc_type: PO_DOC_TYPE.SOR,
-      doc_no: form.doc_no,
-    };
+    const params = buildReportParams();
     const preview = openPurchaseReport(`Sales Return ${form.doc_no}`.trim());
 
     try {
-      const html = await getPoOrderReportHtml(params);
+      const html = await getSalesReturnReportHtml(params);
       preview.ready({
         html,
-        filename: `purchase_order_${form.doc_no}_${new Date().toISOString().slice(0, 10)}`,
+        filename: `sales_return_${form.doc_no}_${new Date().toISOString().slice(0, 10)}`,
         orientation: "portrait",
         onExcel: async () => {
-          await getPoOrderReportExcel(params);
+          await getSalesReturnReportExcel(params);
         },
       });
     } catch (error) {
       preview.fail(error instanceof Error ? error : new Error("Unable to load report"));
     }
   };
-
 
   const handleReportPreviewExcel = async () => {
     if (!form.doc_no) return;
@@ -605,15 +606,11 @@ export function SalesReturnEditor({
     setReportPreviewError("");
 
     try {
-      await getPoOrderReportExcel({
-        company_code: user?.company_code,
-        doc_type: PO_DOC_TYPE.SOR,
-        doc_no: form.doc_no,
-      });
+      await getSalesReturnReportExcel(buildReportParams());
     } catch (error) {
-      setReportPreviewError(
-        error instanceof Error ? error.message : "Unable to export report"
-      );
+      const message = error instanceof Error ? error.message : "Unable to export report";
+      setReportPreviewError(message);
+      setError(message);
     } finally {
       setReportPreviewExporting(false);
     }
@@ -878,7 +875,8 @@ export function SalesReturnEditor({
                      <Button
                         type="button"
                         variant="secondary"
-                        onClick={() => void handleReportPreviewExcel()}
+                          disabled={reportPreviewExporting}
+  onClick={() => void handleReportPreviewExcel()}
                       >
                         <Download size={15} />
                         Excel

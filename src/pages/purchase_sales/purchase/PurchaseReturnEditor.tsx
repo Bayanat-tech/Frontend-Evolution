@@ -41,7 +41,7 @@ import { RejectDialog } from "../../purchase_sales/purchase/Rejectdialog";
 import { PROCESSSO, PurchaseOrderForm, SalesConfig, SalesOrderLineRow, SO_DOC_TYPE } from "../../purchase_sales/sales/SalesOrdertypes";
 import { emptyForm, emptyLineRow, fetchSalesOrderDetail, fetchSalesOrderHeader, runWorkflow } from "../../purchase_sales/sales/SalesOrderutils";
 import { AttachmentDialog } from "../../../components/ui/AttachmentDialog";
-import { getCompanyInfo, getSOrderReportHtml, getSoOrderReportExcel } from "../../../api/transactions";
+import { getCompanyInfo, getPurchaseReturnReportExcel, getPurchaseReturnReportHtml } from "../../../api/transactions";
 import { FinanceDocumentIdentity } from "../../../components/finance/FinanceDocumentIdentity";
 import { createPortal } from "react-dom";
 import { openPurchaseReport } from "../Reports/PurchaseReportPreviewState";
@@ -486,45 +486,43 @@ export function PurchaseReturnEditor({
 
   // ── Print now opens the in-app NewReportDialog (raw HTML, no blob URL) ──
   const openReport = async () => {
-    if (!form.doc_no) {
-      setError("Save the Purchase Return before printing");
-      return;
-    }
+  if (!form.doc_no) {
+    setError("Save the Purchase Return before printing");
+    return;
+  }
 
-    const params = {
-      company_code: user?.company_code,
-      doc_type: SO_DOC_TYPE.LPR,
-      doc_no: form.doc_no,
-    };
-    const preview = openPurchaseReport(`Purchase Return ${form.doc_no}`.trim());
-
-    try {
-      const html = await getSOrderReportHtml(params);
-      preview.ready({
-        html,
-        filename: `purchase_return_${form.doc_no}_${new Date().toISOString().slice(0, 10)}`,
-        orientation: "portrait",
-        onExcel: async () => {
-          await getSoOrderReportExcel(params);
-        },
-      });
-    } catch (printError) {
-      preview.fail(printError instanceof Error ? printError : new Error("Unable to load report"));
-    }
+  const params = {
+    company_code: user?.company_code,
+    doc_no: form.doc_no,
   };
+  const preview = openPurchaseReport(`Purchase Return ${form.doc_no}`.trim());
+
+  try {
+    const html = await getPurchaseReturnReportHtml(params);
+    preview.ready({
+      html,
+      filename: `purchase_return_${form.doc_no}_${new Date().toISOString().slice(0, 10)}`,
+      orientation: "portrait",
+      onExcel: async () => {
+        await getPurchaseReturnReportExcel(params);
+      },
+    });
+  } catch (printError) {
+    preview.fail(printError instanceof Error ? printError : new Error("Unable to load report"));
+  }
+};
 
 
 
-  const handleExportExcel = async () => {
+   const handleExportExcel = async () => {
     if (!form.doc_no) {
       setError("Save the Purchase Return before exporting to Excel");
       return;
     }
     setReportPreviewExporting(true);
     try {
-      await getSoOrderReportExcel({
+      await getPurchaseReturnReportExcel({
         company_code: user?.company_code,
-        doc_type: SO_DOC_TYPE.LPR,
         doc_no: form.doc_no,
       });
     } catch (exportError) {
