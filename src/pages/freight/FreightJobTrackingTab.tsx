@@ -24,6 +24,7 @@ import {
   Plane,
   Plus,
   RefreshCw,
+  Scissors,
   Send,
   Settings,
   ShieldAlert,
@@ -43,6 +44,7 @@ import { useToast } from "../../components/ui/AlertToast";
 import { useAuth } from "../../state/AuthContext";
 import type { FreightWorkspaceTarget } from "./FreightWorkspacePage";
 import { FreightAttachmentDialog } from "./FreightAttachmentDialog";
+import { FreightPdfSplitDialog } from "../../components/freight/FreightPdfSplitDialog";
 import { FreightTrackerSettingsDialog } from "./FreightTrackerSettingsDialog";
 import { FreightDatePicker, FreightDateTimePicker } from "../../components/freight/FreightDatePicker";
 
@@ -331,6 +333,7 @@ export function FreightJobTrackingTab({
 
   // Attachments Dialog
   const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [splitPdfOpen, setSplitPdfOpen] = useState(false);
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [pdfModalUrl, setPdfModalUrl] = useState("");
   const [pdfModalTitle, setPdfModalTitle] = useState("");
@@ -1690,16 +1693,29 @@ export function FreightJobTrackingTab({
                 <FileCheck size={16} className="text-[#00378C]" />
                 <h4 className="text-xs font-bold uppercase tracking-wider m-0">Documents Checklist</h4>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setAttachmentContextDocNr("");
-                  setAttachmentOpen(true);
-                }}
-                className="text-[11px] font-semibold text-[#00378C] hover:underline cursor-pointer"
-              >
-                + Upload
-              </button>
+              <div className="flex items-center gap-2.5">
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setSplitPdfOpen(true)}
+                    title="Split a bundled PDF into separate checklist documents"
+                    className="flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                  >
+                    <Scissors size={12} />
+                    <span>Split PDF</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachmentContextDocNr("");
+                    setAttachmentOpen(true);
+                  }}
+                  className="text-[11px] font-semibold text-[#00378C] hover:underline cursor-pointer"
+                >
+                  + Upload
+                </button>
+              </div>
             </div>
 
             <p className="text-[11px] text-slate-500 m-0 leading-tight">
@@ -2263,6 +2279,20 @@ export function FreightJobTrackingTab({
           </div>
         </div>
       )}
+
+      {/* ── PDF Bundle Splitter Dialog ── */}
+      <FreightPdfSplitDialog
+        open={splitPdfOpen}
+        onClose={() => setSplitPdfOpen(false)}
+        companyCode={companyCode}
+        prinCode={prinCode}
+        jobNo={jobNo}
+        userId={loginId}
+        jobDocs={jobDocs}
+        onSplitSuccess={() => {
+          void loadTracker();
+        }}
+      />
 
       {/* ── Attachments Dialog ── */}
       <FreightAttachmentDialog
