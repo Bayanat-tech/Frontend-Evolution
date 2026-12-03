@@ -16,6 +16,11 @@ const activeInactive = [
   { label: "Inactive", value: "I" },
 ];
 
+const activeInactiveYN = [
+  { label: "Active", value: "Y" },
+  { label: "Inactive", value: "N" },
+];
+
 /* ------------------------------------------------------------------ */
 /*  Shared dropdowns (WMS style: dropdownParam + display/value keys)   */
 /*  WmsMasterForm adds loginid + code1 (company) automatically.        */
@@ -951,7 +956,7 @@ formaldesignation: {
       { name: "section_code", label: "Section Code", required: true, disabledOnEdit: true, width: 150, section: "General" },
       { name: "section_name", label: "Section Name", required: true, width: 260, colSpan: 2, section: "General" },
       { name: "section_short_name", label: "Short Name", width: 140, section: "General" },
-      { name: "status", label: "Status", type: "select", required: true, options: activeInactive, width: 120, section: "General" },
+      { name: "status", label: "Status", type: "select", required: true, options: activeInactiveYN, width: 120, section: "General" },
 
       // Organization
       { name: "div_code", label: "Division", required: true, width: 130, colSpan: 2, ...divisionDropdown, section: "Organization" },
@@ -985,7 +990,10 @@ formaldesignation: {
 
       { name: "remarks", label: "Remarks", table: false, type: "textarea", colSpan: 3, section: "Remarks" },
     ],
-    defaults: { status: "A" },
+    defaults: { status: "Y" },
+    buildSave(form) {
+      return Object.fromEntries(this.fields.map((f) => [f.name, form[f.name]]));
+    },
     deleteMode: "gm",
     ediKey:"SECTION"
   },
