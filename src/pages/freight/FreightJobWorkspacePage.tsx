@@ -168,6 +168,13 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
   }, [initialTab, targetDirection, targetMode]);
 
   useEffect(() => {
+    if (!userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.length === 0) return;
+    if (!userNav.allowed_workspace_tabs.includes(activeTab)) {
+      setActiveTab((userNav.default_workspace_tab as JobTab) || (userNav.allowed_workspace_tabs[0] as JobTab));
+    }
+  }, [activeTab, userNav]);
+
+  useEffect(() => {
     if (!openRecordNo) return;
     if (text(freightSearchRecord || {}, "record_type").toUpperCase() !== "JOB") return;
     const prinCode = text(freightSearchRecord || {}, "prin_code");
@@ -176,8 +183,8 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
       company_code: companyCode,
       prin_code: prinCode,
       job_no: openRecordNo,
-    }), "job");
-  }, [companyCode, freightSearchRecord, openRecordNo]);
+    }), (userNav?.default_workspace_tab as JobTab) || "job");
+  }, [companyCode, freightSearchRecord, openRecordNo, userNav?.default_workspace_tab]);
 
   const columns = useMemo<ColumnDef<LookupRow>[]>(() => [
     {

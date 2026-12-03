@@ -63,13 +63,54 @@ type WorkspaceSummary = {
 };
 
 export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarget }) {
+  const { user } = useAuth();
+  const userRecord = (user ?? {}) as Record<string, unknown>;
+  const companyCode = String(userRecord.company_code || userRecord.COMPANY_CODE || "BSG");
+  const loginId = String(userRecord.loginid || userRecord.user_id || "admin");
+
   const [activeView, setActiveView] = useState<"dashboard" | "control-center">("dashboard");
   const [dashboardTab, setDashboardTab] = useState<"tracker" | "pro-queue" | "dc-station" | "commercial">("tracker");
-   const now = new Date();
+  const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [userNav, setUserNav] = useState<{
+    user_team?: string;
+    allowed_dashboard_tabs?: string[];
+    default_dashboard_tab?: string;
+    can_access_control_center?: boolean;
+    can_manage_settings?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .post<{ success?: boolean; data?: any }>("/api/freight/tracker/user-nav", {
+        company_code: companyCode,
+        loginid: loginId,
+        flow_code: "NORMAL_IMPORT",
+      })
+      .then((res) => {
+        if (!active || !res.data?.success || !res.data?.data) return;
+        const nav = res.data.data;
+        setUserNav(nav);
+        if (nav.default_dashboard_tab) {
+          setDashboardTab(nav.default_dashboard_tab as any);
+        }
+        if (nav.can_access_control_center === false) {
+          setActiveView("dashboard");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [companyCode, loginId]);
+
+  const allowedDashTabs = userNav?.allowed_dashboard_tabs || ["tracker", "pro-queue", "dc-station", "commercial"];
+  const canControlCenter = userNav?.can_access_control_center ?? true;
+  const canManageSettings = userNav?.can_manage_settings ?? false;
 
   return (
     <section className="freight-workspace-home">
@@ -84,75 +125,87 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
         >
           <LayoutDashboard size={15} /> Dashboard
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeView === "control-center"}
-          className={activeView === "control-center" ? "is-active" : ""}
-          onClick={() => setActiveView("control-center")}
-        >
-          <PanelsTopLeft size={15} /> Control Center
-        </button>
+        {canControlCenter && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "control-center"}
+            className={activeView === "control-center" ? "is-active" : ""}
+            onClick={() => setActiveView("control-center")}
+          >
+            <PanelsTopLeft size={15} /> Control Center
+          </button>
+        )}
       </div>
       {activeView === "dashboard" && (
           <div className="flex items-center gap-3">
             <FreightNotificationDrawer />
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              title="Milestone Notifications & Mail Admin Settings"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-all dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
-            >
-              <Settings size={14} className="text-slate-500" />
-              <span>Mail & Alert Admin</span>
-            </button>
+            {canManageSettings && (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                title="Milestone Notifications & Mail Admin Settings"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-all dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+              >
+                <Settings size={14} className="text-slate-500" />
+                <span>Mail & Alert Admin</span>
+              </button>
+            )}
             <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-medium dark:border-slate-800 dark:bg-slate-800">
-              <button
-                type="button"
-                className={`rounded-md px-3 py-1 transition ${
-                  dashboardTab === "tracker"
-                    ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
-                }`}
-                onClick={() => setDashboardTab("tracker")}
-              >
-                Operations Tracker
-              </button>
-              <button
-                type="button"
-                className={`rounded-md px-3 py-1 transition ${
-                  dashboardTab === "pro-queue"
-                    ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
-                }`}
-                onClick={() => setDashboardTab("pro-queue")}
-              >
-                PRO Queue
-              </button>
-              <button
-                type="button"
-                className={`rounded-md px-3 py-1 transition ${
-                  dashboardTab === "dc-station"
-                    ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
-                }`}
-                onClick={() => setDashboardTab("dc-station")}
-              >
-                DC Station
-              </button>
-              <button
-                type="button"
-                className={`rounded-md px-3 py-1 transition ${
-                  dashboardTab === "commercial"
-                    ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
-                }`}
-                onClick={() => setDashboardTab("commercial")}
-              >
-                Commercial Overview
-              </button>
+              {allowedDashTabs.includes("tracker") && (
+                <button
+                  type="button"
+                  className={`rounded-md px-3 py-1 transition ${
+                    dashboardTab === "tracker"
+                      ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
+                  }`}
+                  onClick={() => setDashboardTab("tracker")}
+                >
+                  Operations Tracker
+                </button>
+              )}
+              {allowedDashTabs.includes("pro-queue") && (
+                <button
+                  type="button"
+                  className={`rounded-md px-3 py-1 transition ${
+                    dashboardTab === "pro-queue"
+                      ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
+                  }`}
+                  onClick={() => setDashboardTab("pro-queue")}
+                >
+                  PRO Queue
+                </button>
+              )}
+              {allowedDashTabs.includes("dc-station") && (
+                <button
+                  type="button"
+                  className={`rounded-md px-3 py-1 transition ${
+                    dashboardTab === "dc-station"
+                      ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
+                  }`}
+                  onClick={() => setDashboardTab("dc-station")}
+                >
+                  DC Station
+                </button>
+              )}
+              {allowedDashTabs.includes("commercial") && (
+                <button
+                  type="button"
+                  className={`rounded-md px-3 py-1 transition ${
+                    dashboardTab === "commercial"
+                      ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
+                  }`}
+                  onClick={() => setDashboardTab("commercial")}
+                >
+                  Commercial Overview
+                </button>
+              )}
             </div>
-            {dashboardTab === "commercial" && (
+            {dashboardTab === "commercial" && allowedDashTabs.includes("commercial") && (
               <FreightFilterBar year={year} month={month} onYear={setYear} onMonth={setMonth} onRefresh={() => setRefreshKey(k => k + 1)} />
             )}
           </div>
@@ -171,7 +224,9 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
       ) : (
         <FreightControlCenter target={target} />
       )}
-      <FreightTrackerSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {canManageSettings && (
+        <FreightTrackerSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      )}
     </section>
   );
 }
