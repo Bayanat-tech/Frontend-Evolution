@@ -141,21 +141,35 @@ export function KpiAssignmentPage() {
     return () => { cancelled = true; };
   }, [loginid, companyCode, selectedPeriod, toast]);
 
+  const runPopulate = async (
+  parameter: "POPULATE_DEPT_KPI" | "POPULATE_NEW_DEPT_KPI",
+  employee: string,
+  type: string,
+  period: string,
+) => {
+  const res = await pamsCommonProcedure({
+    parameter,
+    loginid,
+    val1s1: companyCode,
+    val1s2: employee,
+    val1s3: type,
+    val1s4: period,
+  });
+  // P_SQL_OUT response ke kis field mein aata hai, ek baar check karna.
+  const out = String(res.data ?? "");
+  if (out.toUpperCase().startsWith("ERROR")) {
+    throw new Error(out.replace(/^ERROR:\s*/i, ""));
+  }
+  return out;
+};
+
   const loadAssignments = async () => {
     if (!selectedEmployee || !selectedType || !selectedPeriod) return;
     const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
-      await pamsSelect({
-        parameter: "populate_dept_kpi", loginid,
-        code1: companyCode, code2: selectedEmployee,
-        code3: selectedType, code4: selectedPeriod,
-      });
-      await pamsSelect({
-        parameter: "populate_new_dept_kpi", loginid,
-        code1: companyCode, code2: selectedEmployee,
-        code3: selectedType, code4: selectedPeriod,
-      });
+      await runPopulate("POPULATE_DEPT_KPI", selectedEmployee, selectedType, selectedPeriod);
+      await runPopulate("POPULATE_NEW_DEPT_KPI", selectedEmployee, selectedType, selectedPeriod);
       const data = await pamsSelect({
         parameter: "kpi_assignment_page", loginid,
         code1: companyCode, code2: selectedType,
