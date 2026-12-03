@@ -50,7 +50,7 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
     try {
       // TODO: confirm lookup parameter + returned column names
       const res: any = await getDynamicLookup({
-        parameter: "HR_LEAVE_ENTITLEMENT_DETAIL",
+        parameter: "HR_ENTITLEMENT_DETAIL",
         code1: user?.company_code,
         code2: employeeId,
         loginid,
@@ -124,7 +124,9 @@ export function LeaveEntitlementEditor({ onClose, onSaved }: Props) {
         },
       });
 
-      await onSaved("Leave entitlement saved successfully");
+      const successMessage = "Leave entitlement saved successfully";
+      setNotice({ type: "success", message: successMessage });
+      await onSaved(successMessage);
     } catch (error) {
       setNotice({
         type: "error",

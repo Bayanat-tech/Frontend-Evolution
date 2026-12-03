@@ -61,3 +61,10 @@ export async function loadInboundPortLookup(countryCode = "") {
   `);
   return data.map(normalizeRow);
 }
+
+export async function loadInboundCurrencyLookup(COMPANY_CODE = "") {
+  const data = await executeWmsInboundSql(
+    `SELECT CURR_CODE, CURR_NAME FROM MS_CURRENCY WHERE COMPANY_CODE = '${sqlEscape(COMPANY_CODE)}' ORDER BY CURR_NAME`,
+  );
+  return data.map(normalizeRow);
+}
