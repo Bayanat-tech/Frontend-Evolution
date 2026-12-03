@@ -9,9 +9,7 @@ import { Field, SectionPanel } from "../../../components/ui/Formblocks";
 import { LookupField } from "../../../components/ui/LookupField";
 import { useAuth } from "../../../state/AuthContext";
 
-/* ================= CONSTANTS ================= */
-
-const P_DIVISION = "HR_DROPDOWN_MS_DIVISION";
+const P_DIVISION = "HR_DROPDOWN_DIV_PAYCLOSE";
 const PROC_PROCESS_PAYROLL_JV = "PROC_PROCESS_PAYROLL_JV";
 const PROC_PROCESS_PAYROLL_MONTHEND = "PROC_PROCESS_PAYROLL_MONTHEND";
 
