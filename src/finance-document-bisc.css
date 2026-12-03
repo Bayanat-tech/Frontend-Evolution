@@ -503,8 +503,8 @@
   border-radius: 2px;
 }
 
-/* ── BISC Royal Blue thead for ALL Finance Tables ─────────────────────────── */
-:where(.finance-document-ui, .finance-document-editor) table thead th {
+/* ── BISC Royal Blue thead for ALL Finance Document Line Tables (excluding standard DataTable listings) ── */
+:where(.finance-document-ui, .finance-document-editor) :not(.data-table-wrap) table thead th:not([data-column-id]) {
   background: #00378C !important;
   color: #ffffff !important;
   font-size: 11px !important;
@@ -519,7 +519,7 @@
   padding: 0 8px !important;
   white-space: nowrap !important;
 }
-:where(.finance-document-ui, .finance-document-editor) table thead th:last-child {
+:where(.finance-document-ui, .finance-document-editor) :not(.data-table-wrap) table thead th:not([data-column-id]):last-child {
   border-right: none !important;
 }
 
@@ -826,7 +826,7 @@
   text-decoration: none;
 }
 
-:where(.finance-list-page, .finance-utility-page, .finance-page) .data-table-scroll thead th {
+:where(.finance-list-page, .finance-utility-page, .finance-page, .tms-page, .tms-list-page) .data-table-scroll thead th {
   font-family: 'Inter', ui-sans-serif, system-ui, sans-serif !important;
   font-size: 11.5px !important;
   font-weight: 750 !important;
@@ -839,7 +839,7 @@
   background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%) !important;
 }
 
-:where(.finance-list-page, .finance-utility-page, .finance-page) .data-table-pagination {
+:where(.finance-list-page, .finance-utility-page, .finance-page, .tms-page, .tms-list-page) .data-table-pagination {
   border-top: 1.5px solid #94a3b8 !important;
   background: #f8fafc !important;
   padding: 8px 14px !important;
@@ -848,8 +848,8 @@
 }
 
 /* Universal tactile micro-buttons for table actions across all finance pages */
-:where(.finance-list-page, .finance-utility-page, .finance-page) td[data-column-id="actions"] button:not(.group),
-:where(.finance-list-page, .finance-utility-page, .finance-page) .data-table-scroll tbody > tr:not(.finance-allocation-row) > td:last-child:not(.finance-allocation-cell) .flex:not(.finance-allocation-toolbar) button:not(.group) {
+:where(.finance-list-page, .finance-utility-page, .finance-page, .tms-page, .tms-list-page) td[data-column-id="actions"] button:not(.group),
+:where(.finance-list-page, .finance-utility-page, .finance-page, .tms-page, .tms-list-page) .data-table-scroll tbody > tr:not(.finance-allocation-row) > td:last-child:not(.finance-allocation-cell) .flex:not(.finance-allocation-toolbar) button:not(.group) {
   height: 25px !important;
   width: 25px !important;
   min-height: 25px !important;
@@ -1543,9 +1543,13 @@ button.commercial-add-line-btn:hover svg {
   border-top: 2px solid #0f766e;
 }
 .finance-document-editor .commercial-lines-scroll { container-type: inline-size; }
+.finance-alloc-table-scroll {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
 .finance-document-editor .finance-allocation-panel {
-  width: fit-content !important;
-  min-width: 520px !important;
+  width: var(--allocation-panel-width, fit-content) !important;
+  min-width: var(--allocation-panel-min-width, 520px) !important;
   max-width: 100% !important;
   border: 1.5px solid #9fcfc4 !important;
   border-radius: 8px !important;

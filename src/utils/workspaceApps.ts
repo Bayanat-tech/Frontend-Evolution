@@ -8,9 +8,19 @@ export function buildWorkspaceApps(menuTree: MenuNode[]): MenuNode[] {
   // APP_CODE=MASTERS is represented by the BT Masters utility only. Do not
   // expose it again as a standalone core application.
   const visibleApps = normalizedApps.filter(
-    (item) => !isDedicatedMastersApp(item) && !isBtMastersApp(item),
+    (item) => !isDedicatedMastersApp(item) && !isBtMastersApp(item) && !containsOnlyDefaultWmsMasters(item),
   );
   return [...visibleApps, mastersApp];
+}
+function containsOnlyDefaultWmsMasters(app:MenuNode) {
+  if(normalizeTitle(app.title)!=='wms')return false;
+  let defaults=0,other=0;
+  const visit=(nodes:MenuNode[])=>nodes.forEach(node=>{
+    if(node.children?.length)visit(node.children);
+    else if(/^\/?wms\/masters?\/gm\/(uom|division|department|country|currency|port|harmonize)\/?$/i.test(node.url_path||''))defaults++;
+    else if(node.url_path)other++;
+  });
+  visit(app.children||[]);return defaults>0&&other===0;
 }
 
 export function cleanAppCode(value: string) {
@@ -45,37 +55,88 @@ const securityRoutes: Record<string, string> = {
 };
 
 function normalizeApplicationRoutes(app: MenuNode): MenuNode {
-  if (normalizeTitle(app.title) !== "security") return app;
+  if (normalizeTitle(app.title) === "security") {
+    const walk = (nodes: MenuNode[], trail: string[]): MenuNode[] => nodes.map((node) => {
+      const nextTrail = [...trail, normalizeTitle(node.title)];
+      const children = walk(node.children || [], nextTrail);
+      const route = children.length === 0 ? securityRoutes[nextTrail.join("/")] : undefined;
+      return {
+        ...node,
+        ...(route ? { url_path: route, type: "item" as const } : {}),
+        ...(children.length > 0 ? { children } : { children: undefined }),
+      };
+    });
 
-  const walk = (nodes: MenuNode[], trail: string[]): MenuNode[] => nodes.map((node) => {
-    const nextTrail = [...trail, normalizeTitle(node.title)];
-    const children = walk(node.children || [], nextTrail);
-    const route = children.length === 0 ? securityRoutes[nextTrail.join("/")] : undefined;
-    return {
-      ...node,
-      ...(route ? { url_path: route, type: "item" as const } : {}),
-      ...(children.length > 0 ? { children } : { children: undefined }),
-    };
-  });
+    return { ...app, children: walk(app.children || [], []) };
+  }
 
-  return { ...app, children: walk(app.children || [], []) };
+  const titleLower = normalizeTitle(app.title);
+  if (titleLower === "tms" || titleLower.includes("transport")) {
+    const defaultTmsMasters = [
+      { id: "tms-masters-drivers", title: "Driver Master", url_path: "tms/masters/drivers", type: "item" as const },
+      { id: "tms-masters-vehicles", title: "Vehicle Master", url_path: "tms/masters/vehicles", type: "item" as const },
+      { id: "tms-masters-vehicle-types", title: "Vehicle Types & Specs", url_path: "tms/masters/vehicle-types", type: "item" as const },
+      { id: "tms-masters-locations", title: "Source & Destination", url_path: "tms/masters/locations", type: "item" as const },
+      { id: "tms-masters-fuel-types", title: "Fuel Type Master", url_path: "tms/masters/fuel-types", type: "item" as const },
+      { id: "tms-masters-routes", title: "Route Master", url_path: "tms/masters/routes", type: "item" as const },
+      { id: "tms-masters-policy-types", title: "Insurance Policy Types", url_path: "tms/masters/policy-types", type: "item" as const },
+      { id: "tms-masters-fine-types", title: "Traffic Fine Types", url_path: "tms/masters/fine-types", type: "item" as const },
+      { id: "tms-masters-activities", title: "Transport Activities", url_path: "tms/masters/activities", type: "item" as const },
+      { id: "tms-masters-assets", title: "Fleet Asset Register", url_path: "tms/masters/assets", type: "item" as const },
+    ];
+
+    const children = (app.children || []).map((grp) => {
+      if (normalizeTitle(grp.title).includes("master")) {
+        const subItems = [...(grp.children || [])];
+        for (const defMaster of defaultTmsMasters) {
+          const exists = subItems.some((item) =>
+            (item.url_path && item.url_path.toLowerCase() === defMaster.url_path.toLowerCase()) ||
+            normalizeTitle(item.title) === normalizeTitle(defMaster.title)
+          );
+          if (!exists) {
+            subItems.push(defMaster);
+          }
+        }
+        return { ...grp, children: subItems };
+      }
+      return grp;
+    });
+    return { ...app, children };
+  }
+
+  return app;
 }
 
 export function buildBtMastersApp(menuTree: MenuNode[]): MenuNode | null {
   const sourceApp = menuTree.find((app) => isDedicatedMastersApp(app));
   const existingBtMasters = menuTree.find((app) => isBtMastersApp(app));
 
-  if (!sourceApp) return existingBtMasters || null;
+  const extra:MenuNode[]=[];
+  const collect=(nodes:MenuNode[])=>nodes.forEach(node=>{
+    if(node.children?.length)collect(node.children);
+    else if(/^\/?wms\/masters?\/gm\/(uom|division|department|country|currency|port|harmonize)\/?$/i.test(node.url_path||''))extra.push({...node,children:undefined});
+  });
+  menuTree.filter(app=>!isDedicatedMastersApp(app)&&!isBtMastersApp(app)).forEach(app=>collect(app.children||[]));
+  if (!sourceApp && !existingBtMasters && !extra.length) return null;
+  const children=normalizeBtMasterRoutes(sourceApp?.children || existingBtMasters?.children || []);
+  const routes=new Set<string>();
+  const remember=(nodes:MenuNode[])=>nodes.forEach(node=>{if(node.children?.length)remember(node.children);else if(node.url_path)routes.add(node.url_path.toLowerCase());});
+  remember(children);
+  const additional=extra.filter(node=>{const key=(node.url_path||'').toLowerCase();if(routes.has(key))return false;routes.add(key);return true;});
+  if(additional.length)children.push({id:'default-company-masters',title:'Company masters',type:'group',children:additional});
 
   return {
     id: "virtual-bt-masters",
     title: "BT MASTERS",
     type: "group",
-    children: normalizeBtMasterRoutes(sourceApp.children || []),
+    children,
   };
 }
 
 const btMasterRoutes: Record<string, string> = {
+  uom: "wms/masters/gm/uom",
+  "unit of measure": "wms/masters/gm/uom",
+  "unit of charge uoc": "wms/masters/gm/uom",
   company: "security/masters/gm/company",
   division: "wms/masters/gm/division",
   department: "wms/masters/gm/department",

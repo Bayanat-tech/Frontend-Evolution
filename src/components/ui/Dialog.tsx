@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { Button } from "./Button";
 import { cn } from "../../lib/utils";
@@ -11,7 +11,7 @@ type DialogProps = {
   compact?: boolean;
   wide?: boolean;
   contentClassName?: string;
-  children: ReactNode;
+  children?: ReactNode;
   footer?: ReactNode;
   onClose: () => void;
 };
@@ -28,6 +28,28 @@ export function Dialog({
   footer,
   onClose,
 }: DialogProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const focusable = () => Array.from(dialogRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex='0']") || []);
+    (focusable()[0] || dialogRef.current)?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (dialogs[dialogs.length - 1] !== dialogRef.current) return;
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeRef.current(); }
+      if (event.key === "Tab") {
+        const items = focusable(), first = items[0], last = items[items.length - 1];
+        if (!first) { event.preventDefault(); dialogRef.current?.focus(); }
+        else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); previous?.focus(); };
+  }, [open]);
   if (!open) return null;
   const editorDialog = wide || /^(add|edit|new|view)\b/i.test(title);
 
@@ -40,6 +62,11 @@ export function Dialog({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
         className={cn(
           // ← restored: rounded, border, bg, shadow, max-h, overflow-hidden
           "grid max-h-[94vh] w-[min(96vw,560px)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-lg border bg-card text-card-foreground shadow-2xl",
@@ -68,10 +95,12 @@ export function Dialog({
           </Button>
         </div>
 
-{/* Body — scrollable so content never bleeds outside the modal */}
-<div className="min-h-0 overflow-y-auto p-4" onClick={(e) => e.stopPropagation()}>
-  {children}
-</div>
+        {/* Body — scrollable so content never bleeds outside the modal */}
+        {children && (
+          <div className="min-h-0 overflow-y-auto p-4" onClick={(e) => e.stopPropagation()}>
+            {children}
+          </div>
+        )}
         {/* Footer */}
         {footer && (
           <div className="flex items-center justify-end gap-2 border-t bg-secondary/40 p-4">

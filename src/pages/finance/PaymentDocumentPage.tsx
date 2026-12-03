@@ -62,6 +62,7 @@ import { AutoDismissAlert } from "../../components/ui/AutoDismissAlert";
 import { LookupField } from "../../components/ui/LookupField";
 import { isValidPhoneNumber, sanitizePhoneNumber } from "../../utils/inputValidation";
 import { Select } from "../../components/ui/Select";
+import { QuickAddAccountModal, QuickAccountType, CreatedAccountResult } from "../../components/finance/QuickAddAccountModal";
 import { useAuth } from "../../state/AuthContext";
 import { NewReportDialog } from "../../components/new_report_format";
 import { DivisionPickerDialog } from "../../components/finance/DivisionPickerDialog";
@@ -84,7 +85,9 @@ const DOCUMENT_META: Record<TransactionType, { title: string; subtitle: string; 
   SI: { title: "Sales Invoice", subtitle: "Sales invoice document", addLabel: "Add Sales" },
   SV: { title: "Service Invoice", subtitle: "Service billing document", addLabel: "Add Service" },
   JV: { title: "Journal Voucher", subtitle: "General ledger journal", addLabel: "Add Voucher" },
-  RJV: { title: "Reverse JV", subtitle: "Reverse ledger journal", addLabel: "Add Voucher" },
+  RJV: { title: "Provisional / Reverse JV", subtitle: "Provisional & reverse ledger journal", addLabel: "Add Voucher" },
+  EJV: { title: "Year End JV", subtitle: "Year end closing journal", addLabel: "Add Year End JV" },
+  PJV: { title: "PDC Journal Voucher", subtitle: "Post dated cheque journal", addLabel: "Add PDC JV" },
 };
 
 // const today = () => new Date().toISOString().slice(0, 10);
@@ -224,6 +227,30 @@ export function PaymentDocumentPage({ docType, menuTitle }: { docType: Transacti
   useEffect(() => {
     void loadRows();
   }, [fyPeriod, docType, query, pageIndex, pageSize, columnFilters]);
+
+  // Auto-open document if doc_no is passed in query params (e.g. from drilldown report)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const targetDocNo = params.get("doc_no") || params.get("docNo");
+    if (!targetDocNo || editor !== null) return;
+
+    const match = rows.find((r) => String(r.doc_no) === String(targetDocNo));
+    if (match) {
+      setEditor({ mode: "edit", row: match });
+    } else if (!loading) {
+      setEditor({
+        mode: "edit",
+        row: {
+          doc_no: targetDocNo,
+          doc_type: docType,
+          doc_date: "",
+          remarks: "",
+          amount: 0,
+          div_code: "",
+        } as TransactionDocumentRow,
+      });
+    }
+  }, [rows, loading, docType, editor]);
 
 
 
@@ -500,6 +527,15 @@ function PaymentDocumentEditor({
   const [saving, setSaving] = useState(false);
   const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [quickAddModal, setQuickAddModal] = useState<{
+    open: boolean;
+    accountType: QuickAccountType;
+    targetDetailId: string | null;
+  }>({
+    open: false,
+    accountType: "general",
+    targetDetailId: null,
+  });
   const [error, setError] = useState("");
   const [showHeaderDetails, setShowHeaderDetails] = useState(true);
   const [lineSearch, setLineSearch] = useState("");
@@ -587,7 +623,11 @@ function PaymentDocumentEditor({
                             inv_no: balance.inv_no || child.inv_no,
                             ref_no: balance.doc_no || (balance as any).ref_no || child.ref_no || "",
                             inv_amt: balance.original_amount,
-                            c_bal_amt_org: balance.outstanding_amount,
+                  c_bal_amt_org: balance.outstanding_amount,
+                  c_curr_code_origin: (balance as any).curr_code || (balance as any).c_curr_code_origin || (child as any).c_curr_code_origin,
+                  c_ex_rate_origin: (balance as any).ex_rate || (balance as any).c_ex_rate_origin || (child as any).c_ex_rate_origin,
+                  lcur_original_amount: (balance as any).lcur_original_amount,
+                  lcur_outstanding: (balance as any).lcur_outstanding,
                             paid_amt: balance.paid_amount,
                           } as TransactionChildRow;
                         }
@@ -1134,23 +1174,25 @@ function PaymentDocumentEditor({
         mapped = await Promise.all(
           mapped.map(async (m) => {
             try {
-              const invNo = text((m as Record<string, unknown>).inv_no);
+              const invNo = text((m as Record<string, unknown>).inv_no).trim();
               if (!invNo) return m;
               const resp = await getFinanceOutstanding(divCode, invNo, detail.ac_code, docType, editMode ? form.doc_no : undefined);
               const balance = resp?.balances?.[0];
               if (balance && !balance.error && !(balance as any).is_cancelled && balance.original_amount > 0) {
                 return {
                   ...m,
-                  inv_no: balance.inv_no || (m as Record<string, unknown>).inv_no,
+                  inv_no: (balance.inv_no || (m as Record<string, unknown>).inv_no || "").toString().trim(),
                   ref_no: balance.doc_no || (balance as any).ref_no || (m as Record<string, unknown>).ref_no || "",
                   inv_amt: balance.original_amount,
                   c_bal_amt_org: balance.outstanding_amount,
+                  is_fully_paid: (balance as any).is_fully_paid || balance.outstanding_amount <= 0.01,
                 } as TransactionChildRow;
               }
               return {
                 ...m,
                 inv_amt: 0,
                 c_bal_amt_org: 0,
+                is_fully_paid: true,
               } as TransactionChildRow;
             } catch {
               return m;
@@ -1158,10 +1200,11 @@ function PaymentDocumentEditor({
           }),
         );
 
-        // Filter out fully paid or cancelled invoices (outstanding <= 0 and not allocated)
+        // Filter out fully paid or cancelled invoices (outstanding <= 0.01 and not allocated)
         mapped = mapped.filter((m) => {
           const bal = Number(m.c_bal_amt_org != null ? m.c_bal_amt_org : m.inv_amt ?? 0);
-          return bal > 0.001 || (editMode && Number(m.amount || 0) > 0.001);
+          const isFullyPaid = (m as any).is_fully_paid === true || bal <= 0.01;
+          return !isFullyPaid || (editMode && Number(m.amount || 0) > 0.01);
         });
 
         // Auto-allocate if detail line already has an amount
@@ -1743,14 +1786,26 @@ function PaymentDocumentEditor({
                     <div className="finance-payment-header-fields">
                       <div className="col-span-2 max-md:col-span-1">
                         <LookupField
-                          label="Account *"
+                          label="Account"
                           value={form.ac_code}
+                          required
+                          enforceRequired
                           displayValue={form.ac_name ? `${form.ac_code} - ${form.ac_name}` : form.ac_code}
                           columns={[{ field: "ac_code", header: "Code" }, { field: "ac_name", header: "Name" }]}
                           valueField="ac_code"
                           displayFields={["ac_code", "ac_name", 'curr_code']}
                           loadOptions={() => getDocAccounts(form.doc_type, "H", form.div_code)}
                           disabled={disabled || !form.div_code}
+                          onQuickAdd={() => {
+                            const isBankDoc = form.doc_type === "BP" || form.doc_type === "BR" || form.doc_type === "PJV";
+                            const isCashDoc = form.doc_type === "CP" || form.doc_type === "CR";
+                            setQuickAddModal({
+                              open: true,
+                              accountType: isBankDoc ? "bank" : isCashDoc ? "cash" : "general",
+                              targetDetailId: null,
+                            });
+                          }}
+                          quickAddTooltip="Quick Add Account"
                           onChange={async (value, row) => {
                             const expTypeCode = text(getLookupValue(row || {}, "exp_type_code"));
                             if (expTypeCode) {
@@ -1799,7 +1854,9 @@ function PaymentDocumentEditor({
                         />
                       </div>
                       <LookupField
-                        label="Currency *"
+                        label="Currency"
+                        required
+                        enforceRequired
                         value={form.curr_code}
                         displayValue={form.curr_name ? `${form.curr_code} - ${form.curr_name}` : form.curr_code}
                         columns={[{ field: "curr_code", header: "Code" }, { field: "curr_name", header: "Name" }]}
@@ -1827,7 +1884,7 @@ function PaymentDocumentEditor({
                           }));
                         }}
                       />
-                      <Field label="Exchange Rate *">
+                      <Field label="Exchange Rate" required>
                         <ExchangeRateInput
                           disabled={disabled}
                           required
@@ -1924,7 +1981,7 @@ function PaymentDocumentEditor({
                     </tr>
                   </thead>
                   <tbody>
-                    {form.detail.length === 0 ? (
+                    {form.detail.length === 0 ? ( 
                       <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={showAllColumns ? 15 : 9}>No detail lines yet — click "Add Line" to get started</td></tr>
                     ) : filteredDetail.length === 0 ? (
                       <tr><td className="px-3 py-8 text-center text-muted-foreground" colSpan={showAllColumns ? 15 : 9}>No lines match "<strong>{lineSearch}</strong>"</td></tr>
@@ -1945,6 +2002,8 @@ function PaymentDocumentEditor({
                             <div className={`w-full max-w-[460px] truncate ${invalidLineIds.has(detail.id) && !detail.ac_code?.trim() ? "ring-2 ring-rose-400 rounded-md" : ""}`}>
                               <LookupField
                                 label="Detail Account"
+                                required
+                                enforceRequired
                                 compact
                                 placeholder="A/c code"
                                 value={detail.ac_code}
@@ -1954,6 +2013,16 @@ function PaymentDocumentEditor({
                                 displayFields={["ac_code", "ac_name", "curr_code", "exp_type_code"]}
                                 loadOptions={() => getDocAccounts(form.doc_type, "D", form.div_code)}
                                 disabled={disabled}
+                                onQuickAdd={() => {
+                                  const isPayment = form.doc_type === "BP" || form.doc_type === "CP";
+                                  const isReceipt = form.doc_type === "BR" || form.doc_type === "CR";
+                                  setQuickAddModal({
+                                    open: true,
+                                    accountType: isPayment ? "supplier" : isReceipt ? "customer" : "general",
+                                    targetDetailId: detail.id,
+                                  });
+                                }}
+                                quickAddTooltip="Quick Add Account"
                                 onChange={(value, row) => {
                                   void selectDetailAccount(detail, value, row);
                                   if (value) {
@@ -2385,6 +2454,27 @@ function PaymentDocumentEditor({
         loginId={user?.loginid || user?.username || ""}
         flowLevel={2}
         readOnly={form.canceled === "Y"}
+      />
+      <QuickAddAccountModal
+        open={quickAddModal.open}
+        onClose={() => setQuickAddModal((prev) => ({ ...prev, open: false }))}
+        accountType={quickAddModal.accountType}
+        companyCode={user?.company_code}
+        onAccountCreated={(newAcc: CreatedAccountResult) => {
+          if (quickAddModal.targetDetailId) {
+            updateDetail(quickAddModal.targetDetailId, {
+              ac_code: newAcc.ac_code,
+              ac_name: newAcc.ac_name,
+              curr_code: newAcc.curr_code || form.curr_code,
+            });
+          } else {
+            setForm((prev) => ({
+              ...prev,
+              ac_code: newAcc.ac_code,
+              ac_name: newAcc.ac_name,
+            }));
+          }
+        }}
       />
       <ConfirmDialog
         open={cancelConfirmOpen}
@@ -3176,8 +3266,9 @@ function dateInput(value: unknown) {
   return date.toISOString().slice(0, 10);
 }
 
-function formatAmount(value: number, decimals = 2) {
-  const amount = Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+function formatAmount(value: number, decimals?: number) {
+  const effectiveDecimals = decimals ?? (typeof window !== "undefined" && (window as any).__APP_DECIMALS__ != null ? (window as any).__APP_DECIMALS__ : 2);
+  const amount = Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: effectiveDecimals, maximumFractionDigits: effectiveDecimals });
   return value < 0 ? `(${amount})` : amount;
 }
 
@@ -3186,7 +3277,8 @@ function formatExRate(value: number) {
   return value < 0 ? `(${amount})` : amount;
 }
 
-function formatNumber(value: number, decimals = 2) {
-  if (!Number.isFinite(value)) return (0).toFixed(decimals);
-  return value.toFixed(decimals);
+function formatNumber(value: number, decimals?: number) {
+  const effectiveDecimals = decimals ?? (typeof window !== "undefined" && (window as any).__APP_DECIMALS__ != null ? (window as any).__APP_DECIMALS__ : 2);
+  if (!Number.isFinite(value)) return (0).toFixed(effectiveDecimals);
+  return value.toFixed(effectiveDecimals);
 }

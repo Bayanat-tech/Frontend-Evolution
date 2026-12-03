@@ -85,7 +85,7 @@ const P_DIVISION = "HR_DROPDOWN_MS_DIVISION";
 const P_DEPARTMENT = "HR_DROPDOWN_MS_DEPARTMENT";
 const P_SECTION = "HR_DROPDOWN_MS_SECTION";
 const P_EMPLOYEE = "HR_DROPDOWN_MS_HR_EMPLOYEE";
-const P_RETRIEVE = "MST_HR_EMPLOYEE_PAY_UNITS_SELECT";
+const P_RETRIEVE = "MST_HR_EMPLOYEE_PAY_UNITS_SELECT";0
 
 const P_PAY_UNIT = "MST_HR_CONSOLIDATE_PAY_UNIT";
 /* ================= HELPERS ================= */
@@ -509,9 +509,6 @@ export function HrEmployeePayUnits() {
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <Button type="button" size="sm" variant="outline" onClick={handleClearAll} disabled={saving}>
-            <RefreshCw size={14} /> Refresh
-          </Button>
           <Button type="button" size="sm" variant="outline" onClick={addRow} disabled={!employeeReady || saving}>
             <Plus size={14} /> Add
           </Button>

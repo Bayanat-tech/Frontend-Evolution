@@ -77,18 +77,15 @@ function getSectionIcon(sectionName: string) {
   return FileText;
 }
 
-function getGridColsClass(fields: WmsMasterField[]) {
+function getGridColsClass(fields: WmsMasterField[], targetCols = 3) {
   const hasSpans = fields.some((f) => f.colSpan && f.colSpan > 1);
-  if (!hasSpans && fields.length === 4) {
-    return "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5";
+  if (hasSpans) {
+    return "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3";
   }
-  if (!hasSpans && fields.length === 3) {
-    return "grid grid-cols-1 sm:grid-cols-3 gap-2.5";
+  if (targetCols === 4 && fields.length >= 4) {
+    return "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3";
   }
-  if (!hasSpans && fields.length === 2) {
-    return "grid grid-cols-1 sm:grid-cols-2 gap-2.5";
-  }
-  return "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5";
+  return "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3";
 }
 
 export function WmsMasterForm({
@@ -97,6 +94,7 @@ export function WmsMasterForm({
   tabs,
   title = "Master",
   formId = "wms-master-form",
+  fieldsPerRow = 3,
   form,
   editMode,
   saving,
@@ -485,10 +483,33 @@ export function WmsMasterForm({
       const isPhone = /(^|_)(phone|mobile|tel|telephone|fax)(_|$|[0-9])/i.test(field.name);
       const isEmail = field.type === "email" || /(^|_)(email|e_mail)(_|$)/i.test(field.name);
       const tooLong = field.maxLength && String(value ?? "").length > field.maxLength;
+      const normalizeDateToYMD = (val: unknown): string => {
+        if (!val) return "";
+        if (val instanceof Date) {
+          if (isNaN(val.getTime())) return "";
+          return val.toISOString().slice(0, 10);
+        }
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+        const dmyMatch = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+        if (dmyMatch) {
+          const day = dmyMatch[1].padStart(2, '0');
+          const month = dmyMatch[2].padStart(2, '0');
+          const year = dmyMatch[3];
+          return `${year}-${month}-${day}`;
+        }
+        const parsed = new Date(s);
+        if (!isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+        return "";
+      };
+      const formattedDateVal = field.type === "date"
+        ? normalizeDateToYMD(value)
+        : String(value ?? "");
       control = (
         <TextControl
           {...(characterLimitCards ? { maxBytes: field.maxLength } : {})}
           disabled={disabled}
+          min={field.min}
           maxLength={characterLimitCards ? field.maxLength : undefined}
           type={
             field.type === "number"
@@ -501,7 +522,7 @@ export function WmsMasterForm({
               ? "date"
               : "text"
           }
-          value={String(value ?? "")}
+          value={formattedDateVal}
           placeholder={isAuto ? "Auto Generated" : field.placeholder}
           onChange={(e) => {
             if (isAuto) return;
@@ -541,7 +562,7 @@ export function WmsMasterForm({
     const defaultTitle = hasTabs ? tabs!.find((t) => t.key === tabKey)?.label ?? "Details" : `${title} Details`;
 
     return (
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-3 w-full">
         {Array.from(sectionMap.entries()).map(([sectionKey, sectionFields]) => {
           const SectionIcon = getSectionIcon(sectionKey === "__default" ? defaultTitle : sectionKey);
           return (
@@ -558,7 +579,7 @@ export function WmsMasterForm({
                 </span>
               </div>
               <div className="freight-master-form-body">
-                <div className={getGridColsClass(sectionFields)}>
+                <div className={getGridColsClass(sectionFields, fieldsPerRow)}>
                   {sectionFields.map(renderField)}
                 </div>
               </div>

@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import { useAuth } from "../../state/AuthContext";
 import { pamsSelect } from "../../api/pams";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+
 type Row = Record<string, unknown>;
 
 interface Props {
@@ -21,7 +21,7 @@ interface RowState {
 
 const ALLOWED_RATINGS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+
 function text(val: unknown): string {
   if (val === null || val === undefined) return "";
   return String(val);
@@ -54,7 +54,7 @@ function getClosestAllowedRating(value: number): number {
   return closest;
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
+
 const S = {
   wrapper: {
     width: "100%", height: "420px", overflowY: "auto" as const,
@@ -96,7 +96,9 @@ const S = {
     padding: "3px 6px", fontSize: "11px", textAlign: "center" as const,
     outline: "none", backgroundColor: "#fff", cursor: "pointer",
   },
-  totalGreen: { color: "#2e7d32", fontWeight: 700 },
+
+  totalGreen: { color: "#2e7d32", fontWeight: 600 },
+  totalBlue: { color: "#1976d2", fontSize: "12px", fontWeight: 700 },
   emptyMsg: { padding: "40px", textAlign: "center" as const, color: "#9ca3af", fontSize: "13px" },
   activityLine: { display: "flex", gap: "6px", padding: "2px 0", lineHeight: 1.4, alignItems: "flex-start" as const },
 
@@ -109,7 +111,7 @@ const S = {
   },
 };
 
-// ─── Component ────────────────────────────────────────────────────────────────
+
 const TaskDetailsAppraisalTab: React.FC<Props> = ({
   docNo, employeeCode, onRowsChange, onGrandTotalChange,
 }) => {
@@ -151,7 +153,7 @@ const TaskDetailsAppraisalTab: React.FC<Props> = ({
       .finally(() => setLoading(false));
   }, [docNo, employeeCode, loginid, companyCode]);
 
-  // ── Notify parent of row changes ───────────────────────────────────────────
+
   useEffect(() => {
     if (!rows.length || !onRowsChange) return;
     const updated = rows.map((row) => {
@@ -164,7 +166,7 @@ const TaskDetailsAppraisalTab: React.FC<Props> = ({
     onRowsChange(updated);
   }, [rowStates, rows, onRowsChange]);
 
-  // ── Grand total (Total column) ─────────────────────────────────────────────
+
   const grandTotal = useMemo(() => {
     let t = 0;
     rows.forEach((row) => {
@@ -174,7 +176,7 @@ const TaskDetailsAppraisalTab: React.FC<Props> = ({
     return Math.round(t);
   }, [rows, rowStates]);
 
-  // ── Grand total (Standard Weightage column) ────────────────────────────────
+
   const grandWeightage = useMemo(() => {
     let w = 0;
     rows.forEach((row) => {
@@ -193,7 +195,7 @@ const TaskDetailsAppraisalTab: React.FC<Props> = ({
     if (onGrandTotalChange) onGrandTotalChange(grandTotal);
   }, [grandTotal, onGrandTotalChange]);
 
-  // ── Rating change ──────────────────────────────────────────────────────────
+
   const handleRatingChange = (row: Row, value: string) => {
     const key = text(row.KPI_CODE);
     if (value === "") {
@@ -213,7 +215,7 @@ const TaskDetailsAppraisalTab: React.FC<Props> = ({
     });
   };
 
-  // ─────────────────────────────────────────────────────────────────────────────
+
   return (
     <div style={S.wrapper}>
       <table style={S.table}>
@@ -314,7 +316,7 @@ const TaskDetailsAppraisalTab: React.FC<Props> = ({
           })}
         </tbody>
 
-        {/* ─── Sticky Footer ─────────────────────────────────────────────── */}
+
         <tfoot>
           <tr>
             <td style={S.tdPinned} />
@@ -328,7 +330,7 @@ const TaskDetailsAppraisalTab: React.FC<Props> = ({
             <td style={S.tdPinned} />
 
             {/* Total column total */}
-            <td style={{ ...S.tdPinned, textAlign: "center", ...S.totalGreen }}>
+            <td style={{ ...S.tdPinned, textAlign: "center", ...S.totalBlue }}>
               {grandTotal}
             </td>
           </tr>

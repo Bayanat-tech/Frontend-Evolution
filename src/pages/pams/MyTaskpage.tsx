@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../state/AuthContext";
 import { pamsSelect, pamsDelete, pamsSave } from "../../api/pams";
-import { CheckCircle, Eye, Edit2, Save, Users, User, Loader2 } from "lucide-react";
+import { CheckCircle, Eye, Edit2, Save, Loader2 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { Card, CardContent, CardHeader } from "../../components/ui/Card";
@@ -14,9 +14,9 @@ import type { LookupRow } from "../../api/lookups";
 import { useToast } from "../../components/ui/AlertToast";
 import { DataTable } from "../../components/ui/DataTablePams";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+
 type Row = Record<string, unknown>;
-type EmpType = "MANAGER" | "NON-MANAGER";
+type EmpType = "ALL" | "MANAGER" | "NON-MANAGER";
 
 interface MyTaskPageProps {
   initialTab?: number;
@@ -40,19 +40,10 @@ interface ActiveWeightage {
   isHrDefined: boolean;
 }
 
-interface HodBatch {
-  PERIOD_NUMBER: string;
-  READY_COUNT: number | string;
-  PENDING_COUNT: number | string;
-}
-
-const TAB_STATUS = ["PENDING", "IN PROGRESS", "REJECTED", "SENT BACK", "APPROVED"] as const;
+const TAB_STATUS = ["PENDING", "IN PROGRESS", "REJECTED", "SENTBACK_TAB", "APPROVED"] as const;
 const TAB_LABELS = ["Pending", "In Progress", "Rejected", "Sent Back", "Closed"] as const;
 const IN_PROGRESS_TAB = 1; // is tab me checkbox selection nahi dikhega
 const HR_APPROVERS = ["2021060535", "2010080001", "2018030473"];
-const HOD_READY_FLOW_LEVEL = 3;
-// COO aur usse upar ke levels. Apne flow ke hisaab se number adjust karo.
-const COO_MIN_FLOW_LEVEL = 4;
 const taskPageCache = new Map<string, Row[]>();
 
 function text(val: unknown): string {
@@ -117,6 +108,110 @@ function isManagerRow(row: Row): boolean {
   return text(row.EMPLOYEE_TYPE).toUpperCase() === "MANAGER";
 }
 
+function getAvg(row: Row, weightage: ActiveWeightage | null): number {
+  const taskScore = Number(row.TASK_TOTAL ?? row.task_total ?? 0);
+  const charScore = Number(row.CHAR_TOTAL ?? row.char_total ?? 0);
+  return taskScore > 0 || charScore > 0
+    ? computeFinalRating(taskScore, charScore, weightage)
+    : Math.round(Number(row.FINAL_RATING || 0));
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function fmtRangeDate(v: unknown): string {
+  if (!v) return "";
+  const s = String(v);
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return "";
+  return `${String(d.getDate()).padStart(2, "0")} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function desgLabel(r: Row): string {
+  const c = text(r.DESG_CODE);
+  const n = text(r.DESG_NAME);
+  return c && n ? `${c} - ${n}` : c || n;
+}
+
+function nextActionLabel(r: Row): string {
+  const c = text(r.NEXT_ACTION_BY);
+  const n = text(r.NEXT_ACTION_BY_NAME);
+  return c ? (n ? `${c} - ${n}` : c) : "";
+}
+
+function employeeLabel(r: Row): string {
+  return `${text(r.EMPLOYEE_CODE)} - ${text(r.EMPLOYEE_NAME)}`;
+}
+
+function statusLabelOf(r: Row): string {
+  return getStatusMeta(text(r.LAST_ACTION), Number(r.FLOW_LEVEL_RUNNING || 0), text(r.STATUS)).label;
+}
+
+function reasonInfo(r: Row): { reason: string; by: string; byLabel: string; kind: "SENTBACK" | "REJECTED" | "" } {
+  const sbReason = text(r.SENT_BACK_REASON).trim();
+  const sbByCode = text(r.SENT_BACK_BY).trim();
+  const sbByName = text(r.SENT_BACK_BY_NAME).trim();
+  const rjReason = text(r.REJECT_REASON).trim();
+  const rjByCode = text(r.REJECT_BY).trim();
+  const rjByName = text(r.REJECT_BY_NAME).trim();
+  const action = text(r.LAST_ACTION).toUpperCase().replace(/[\s_]/g, "");
+  const isRejected = action === "REJECTED";
+
+  const sbBy = sbByCode && sbByName ? `${sbByCode} - ${sbByName}` : sbByCode || sbByName;
+  const rjBy = rjByCode && rjByName ? `${rjByCode} - ${rjByName}` : rjByCode || rjByName;
+
+  if (isRejected && rjReason) return { reason: rjReason, by: rjBy, byLabel: "Rejected by", kind: "REJECTED" };
+  if (sbReason) return { reason: sbReason, by: sbBy, byLabel: "Sent back by", kind: "SENTBACK" };
+  if (rjReason) return { reason: rjReason, by: rjBy, byLabel: "Rejected by", kind: "REJECTED" };
+  return { reason: "", by: "", byLabel: "", kind: "" };
+}
+
+function rowDiv(r: Row, empDiv: Record<string, string>, divName: Record<string, string>) {
+  let code = text(r.DIV_CODE ?? r.DIVISION_CODE).trim();
+  let name = text(r.DIV_NAME ?? r.DIVISION_NAME).trim();
+  if (!code) code = empDiv[text(r.EMPLOYEE_CODE).trim().toUpperCase()] || "";
+  if (code && !name) name = divName[code] || "";
+  return { key: code || name, label: code && name ? `${code} - ${name}` : code || name };
+}
+
+function rowDept(r: Row) {
+  const code = text(r.DEPT_CODE ?? r.DEPARTMENT_CODE).trim();
+  const name = text(r.DEPT_NAME ?? r.DEPARTMENT_NAME).trim();
+  return { key: code || name, label: code && name ? `${code} - ${name}` : code || name };
+}
+
+function buildSearchText(
+  r: Row,
+  w: ActiveWeightage | null,
+  empDiv: Record<string, string>,
+  divName: Record<string, string>
+): string {
+  return [
+    text(r.APPRAISAL_DOC_NO),
+    fmtDate(r.APPRAISAL_DOC_DATE),
+    text(r.PERIOD_NUMBER),
+    formatPeriodDisplay(r.PERIOD_NUMBER),
+    text(r.EMPLOYEE_CODE),
+    text(r.EMPLOYEE_NAME),
+    employeeLabel(r),
+    desgLabel(r),
+    text(r.DEPT_NAME),
+    rowDiv(r, empDiv, divName).label,
+    rowDept(r).label,
+    fmtRangeDate(r.APPRAISAL_FROM),
+    fmtRangeDate(r.APPRAISAL_TO),
+    String(getAvg(r, w) || ""),
+    nextActionLabel(r),
+    text(r.SENT_BACK_REASON),
+    text(r.SENT_BACK_BY),
+    text(r.SENT_BACK_BY_NAME),
+    text(r.REJECT_REASON),
+    text(r.REJECT_BY),
+    text(r.REJECT_BY_NAME),
+    statusLabelOf(r),
+  ].join(" | ");
+}
+
 const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -124,12 +219,10 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const loginid = user?.loginid || user?.username || "";
   const companyCode = user?.company_code || "";
   const isHRApprover = HR_APPROVERS.includes(loginid);
-
   const cacheKey = useCallback(
     (tabIdx: number) => `${loginid}-${companyCode}-${TAB_STATUS[tabIdx]}`,
     [loginid, companyCode]
   );
-
   const [activeTab, setActiveTab] = useState(initialTab);
   const [rows, setRows] = useState<Row[]>(
     () => taskPageCache.get(`${loginid}-${companyCode}-${TAB_STATUS[initialTab]}`) ?? []
@@ -143,7 +236,9 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const [notice, setNotice] = useState<{ type: "success" | "error" | "warning"; message: string } | null>(null);
   const [selectedRows, setSelectedRows] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
-  const [empType, setEmpType] = useState<EmpType>("NON-MANAGER");
+  const [empType, setEmpType] = useState<EmpType>("ALL");
+  const [divFilter, setDivFilter] = useState("ALL");
+  const [deptFilter, setDeptFilter] = useState("ALL");
   const [activeWeightage, setActiveWeightage] = useState<ActiveWeightage | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState(false);
@@ -160,39 +255,147 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const [employees, setEmployees] = useState<Row[]>([]);
   const fetchRequestId = useRef(0);
   const prevUserKeyRef = useRef(`${loginid}-${companyCode}`);
-  const [hodBatches, setHodBatches] = useState<HodBatch[]>([]);
-  const [notifying, setNotifying] = useState<string | null>(null);
+
+  // ── Notify Next Level state (Direct Button) ──
+  const [notifying, setNotifying] = useState(false);
+
   const showSelection = isHRApprover && activeTab !== IN_PROGRESS_TAB;
   const [approving, setApproving] = useState(false);
   const [approveProgress, setApproveProgress] = useState({ done: 0, total: 0 });
   const APPROVE_CHUNK_SIZE = 50;
-  const showTypeTabs =
-    activeTab === 0 &&
-    rows.some((r) => Number(r.FLOW_LEVEL_RUNNING || 0) >= COO_MIN_FLOW_LEVEL);
+
+  // ── Bulk approve confirmation dialog ──
+  const [approveConfirmOpen, setApproveConfirmOpen] = useState(false);
+
+  // ── Current page ids (from DataTable) — for Gmail-style "select all on page" ──
+  const [currentPageIds, setCurrentPageIds] = useState<string[]>([]);
+
+  const resetFilters = () => {
+    setQuery("");
+    setEmpType("ALL");
+    setDivFilter("ALL");
+    setDeptFilter("ALL");
+  };
+
+  // Division master + employee->division map
+  const [divMaster, setDivMaster] = useState<Row[]>([]);
+  const [empDivMap, setEmpDivMap] = useState<Record<string, string>>({});
+
+  // employees lookup se code -> name map
+  const empNameByCode = useMemo(() => {
+    const m: Record<string, string> = {};
+    employees.forEach((e) => {
+      const code = text(e.EMPLOYEE_CODE).trim().toUpperCase();
+      const name = text(e.RPT_NAME || e.EMP_NAME).trim();
+      if (code && name) m[code] = name;
+    });
+    return m;
+  }, [employees]);
+
+  const divNameMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    divMaster.forEach((d) => {
+      const c = text(d.DIV_CODE).trim();
+      if (c) m[c] = text(d.DIV_NAME).trim();
+    });
+    return m;
+  }, [divMaster]);
+
+  useEffect(() => {
+    if (!isHRApprover || !companyCode) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const divs = (await pamsSelect({ parameter: "division", loginid, code1: companyCode })).map(normalizeRow);
+        if (cancelled) return;
+        setDivMaster(divs);
+        const map: Record<string, string> = {};
+        await Promise.all(
+          divs.map(async (d) => {
+            const code = text(d.DIV_CODE).trim();
+            if (!code) return;
+            try {
+              const emps = await pamsSelect({
+                parameter: "get_employees_by_division",
+                loginid, code1: companyCode, code2: code,
+              });
+              emps.forEach((e) => {
+                const ec = text(normalizeRow(e as Row).EMPLOYEE_CODE).trim().toUpperCase();
+                if (ec) map[ec] = code;
+              });
+            } catch {
+              /* ek division fail ho to baaki chalte rahein */
+            }
+          })
+        );
+        if (!cancelled) setEmpDivMap(map);
+      } catch (error) {
+        console.error("Error loading divisions:", error);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isHRApprover, loginid, companyCode]);
 
   const typeCounts = useMemo(() => ({
-    MANAGER: rows.filter((r) => isManagerRow(r)).length,
+    MANAGER: rows.filter(isManagerRow).length,
     "NON-MANAGER": rows.filter((r) => !isManagerRow(r)).length,
   }), [rows]);
 
+  const divOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    rows.forEach((r) => {
+      const d = rowDiv(r, empDivMap, divNameMap);
+      if (d.key) m.set(d.key, d.label);
+    });
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [rows, empDivMap, divNameMap]);
+
+  const deptOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    rows.forEach((r) => {
+      if (divFilter !== "ALL" && rowDiv(r, empDivMap, divNameMap).key !== divFilter) return;
+      const d = rowDept(r);
+      if (d.key) m.set(d.key, d.label);
+    });
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [rows, divFilter, empDivMap, divNameMap]);
+
+  const decoratedRows = useMemo(
+    () => rows.map((r): Row => ({ ...r, _SEARCH: buildSearchText(r, activeWeightage, empDivMap, divNameMap) })),
+    [rows, activeWeightage, empDivMap, divNameMap]
+  );
+
   const visibleRows = useMemo(() => {
-    if (!showTypeTabs) return rows;
-    return rows.filter((r) => (empType === "MANAGER" ? isManagerRow(r) : !isManagerRow(r)));
-  }, [rows, showTypeTabs, empType]);
+    const q = query.trim().toLowerCase();
+    return decoratedRows.filter((r) => {
+      if (isHRApprover) {
+        if (empType === "MANAGER" && !isManagerRow(r)) return false;
+        if (empType === "NON-MANAGER" && isManagerRow(r)) return false;
+        if (divFilter !== "ALL" && rowDiv(r, empDivMap, divNameMap).key !== divFilter) return false;
+        if (deptFilter !== "ALL" && rowDept(r).key !== deptFilter) return false;
+      }
+      return !q || text(r._SEARCH).toLowerCase().includes(q);
+    });
+  }, [decoratedRows, query, isHRApprover, empType, divFilter, deptFilter, empDivMap, divNameMap]);
 
-  const loadHodBatches = useCallback(async () => {
-    try {
-      const data = await pamsSelect({
-        parameter: "hod_ready_batches",
-        loginid, code1: companyCode,
-      });
-      setHodBatches((data as unknown as HodBatch[]) ?? []);
-    } catch (error) {
-      console.error("Error loading HOD batches:", error);
-    }
-  }, [loginid, companyCode]);
+  // ── Eligible Check: Next Action, Supervisor, Creator, HOD ──
+  const isEligibleToNotify = useMemo(() => {
+    return visibleRows.some((r) => {
+      if (text(r.FINAL_APPROVED).toUpperCase() === "YES") return false;
 
-  useEffect(() => { void loadHodBatches(); }, [loadHodBatches]);
+      const nextAction = text(r.NEXT_ACTION_BY).trim();
+      const sup = text(r.IMMEDIATE_SUPERVISOR).trim();
+      const creator = text(r.CREATED_BY).trim();
+      const hod = text(r.HOD).trim();
+
+      return (
+        (nextAction && nextAction === loginid) ||
+        (sup && sup === loginid) ||
+        (creator && creator === loginid) ||
+        (hod && hod === loginid)
+      );
+    });
+  }, [visibleRows, loginid]);
 
   useEffect(() => {
     if (!companyCode) return;
@@ -227,7 +430,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     void loadLookups();
   }, [loginid, companyCode]);
 
-  // ── Saare tabs ke counts (aur cache) ek saath load karo ──
   const loadTabCounts = useCallback(async () => {
     if (!loginid || !companyCode) return;
     const results = await Promise.all(
@@ -306,6 +508,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     setSelectedRows({});
     setTabCounts(TAB_STATUS.map(() => 0));
     setLoading(true);
+    resetFilters();
     void fetchData(activeTab, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loginid, companyCode]);
@@ -327,6 +530,10 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
     setActiveTab(index);
     setQuery("");
+    setEmpType("ALL");
+    setDivFilter("ALL");
+    setDeptFilter("ALL");
+    setCurrentPageIds([]);
   }, [activeTab, cacheKey]);
 
   const openAppraisalTabsPage = (row: Row, mode: "view" | "edit" | "open" = "open") => {
@@ -440,7 +647,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     }
   };
 
-  // ── Selection (sirf visible rows par kaam karta hai) ──
+  // ── Selection: poore filtered set ke ids (bulk-action ke liye) ──
   const visibleIds = useMemo(
     () => visibleRows.map((r) => text(r.APPRAISAL_DOC_NO)).filter(Boolean),
     [visibleRows]
@@ -450,10 +657,30 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     [visibleIds, selectedRows]
   );
 
+  // ── Current PAGE ids (DataTable se) — Gmail-style select-all on page ──
+  const pageIds = currentPageIds;
+
+  const selectedOnPage = useMemo(
+    () => pageIds.filter((id) => selectedRows[id]),
+    [pageIds, selectedRows]
+  );
+  const allOnPageChecked = pageIds.length > 0 && selectedOnPage.length === pageIds.length;
+  const someOnPageChecked = selectedOnPage.length > 0 && !allOnPageChecked;
+
   const toggleSelect = (id: string, checked: boolean) =>
     setSelectedRows((prev) => ({ ...prev, [id]: checked }));
 
+  // Header checkbox → sirf current page ke rows
   const toggleSelectAll = (checked: boolean) => {
+    setSelectedRows((prev) => {
+      const next = { ...prev };
+      pageIds.forEach((id) => { next[id] = checked; });
+      return next;
+    });
+  };
+
+  // Optional: "select all N filtered" banner ke liye
+  const toggleSelectAllVisible = (checked: boolean) => {
     setSelectedRows((prev) => {
       const next = { ...prev };
       visibleIds.forEach((id) => { next[id] = checked; });
@@ -461,16 +688,27 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     });
   };
 
-  const handleBulkApprove = async () => {
-    if (approving) return; // double click guard
-
+  // ── Button click → sirf confirmation dialog kholo ──
+  const handleBulkApprove = () => {
+    if (approving) return;
     const ids = selectedVisibleIds;
     if (!ids.length) {
       setNotice({ type: "warning", message: "Please select at least one appraisal!" });
       return;
     }
-    if (!window.confirm(`Are you sure you want to approve ${ids.length} appraisal(s)?`)) return;
+    setApproveConfirmOpen(true);
+  };
 
+  // ── Dialog me "Yes, Approve" → actual approve chalao ──
+  const runBulkApprove = async () => {
+    if (approving) return;
+    const ids = selectedVisibleIds;
+    if (!ids.length) {
+      setApproveConfirmOpen(false);
+      return;
+    }
+
+    setApproveConfirmOpen(false);
     setApproving(true);
     setApproveProgress({ done: 0, total: ids.length });
     setNotice(null);
@@ -481,10 +719,13 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     for (let i = 0; i < ids.length; i += APPROVE_CHUNK_SIZE) {
       const chunk = ids.slice(i, i + APPROVE_CHUNK_SIZE);
       try {
-        await pamsSelect({
-          parameter: "proc_update_pams_doc_status_bulk", loginid,
-          code1: companyCode, code2: chunk.join(","), code3: "A", code4: "",
-        });
+        await pamsSave({
+  parameter: "proc_update_pams_doc_status_bulk", 
+  loginid: loginid,
+  val1s1: companyCode,       
+  val1s2: chunk.join(","),  
+  val1s3: "A",               
+});
         approvedCount += chunk.length;
       } catch {
         failedIds.push(...chunk);
@@ -496,8 +737,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       toast.success(`${approvedCount} appraisal(s) approved successfully.`);
       setSelectedRows({});
     } else {
-      toast.warning(`${approvedCount} approved, ${failedIds.length} failed. Failed records selected rehenge, dobara try karo.`);
-      // sirf failed wale selected rakho
+      toast.warning(`${approvedCount} approved, ${failedIds.length} failed. Failed records selected`);
       const next: Record<string, boolean> = {};
       failedIds.forEach((id) => { next[id] = true; });
       setSelectedRows(next);
@@ -508,56 +748,82 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     void loadTabCounts();
   };
 
-  const handleNotifyNextLevel = async (flowLevel: number, periodNumber: string) => {
-    const key = `${flowLevel}-${periodNumber}`;
-    setNotifying(key);
+  // ── Notify Next Level (auto-pick period from active rows) ──
+  const handleNotifyNextLevel = async () => {
+    const eligibleRow = visibleRows.find((r) => {
+      if (text(r.FINAL_APPROVED).toUpperCase() === "YES") return false;
+      const nextAction = text(r.NEXT_ACTION_BY).trim();
+      const sup = text(r.IMMEDIATE_SUPERVISOR).trim();
+      const creator = text(r.CREATED_BY).trim();
+      const hod = text(r.HOD).trim();
+      return (
+        (nextAction && nextAction === loginid) ||
+        (sup && sup === loginid) ||
+        (creator && creator === loginid) ||
+        (hod && hod === loginid)
+      );
+    });
+
+    const periodToNotify = eligibleRow ? text(eligibleRow.PERIOD_NUMBER) : "";
+
+    if (!periodToNotify) {
+      toast.warning("No active period found to notify.");
+      return;
+    }
+
+    setNotifying(true);
     try {
       const res = await pamsSelect({
         parameter: "notify_next_level_hod_bulk",
-        loginid, code1: companyCode,
-        code2: String(flowLevel - 1),
-        code3: periodNumber,
+        loginid,
+        code1: companyCode,
+        code2: periodToNotify,
       });
       const result = text((res as unknown as Row[])?.[0]?.P_RESULT);
 
       if (result === "SUCCESS") {
-        toast.success(`Period ${periodNumber} has been sent to the next level for review.`);
-      } else if (result?.startsWith("PENDING")) {
-        const pendingCount = result.split(":")[1];
-        toast.warning(`${pendingCount} employee appraisal(s) are still pending your review. Please complete all reviews before notifying the next level.`);
+        toast.success(`Period ${periodToNotify} has been sent to the next level.`);
       } else if (result === "NOTHING_TO_NOTIFY") {
         toast.warning("There are no completed appraisals ready to notify at this time.");
       } else {
         toast.error(result || "Something went wrong while notifying the next level.");
       }
-
-      void loadHodBatches();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to notify the next level. Please try again.");
     } finally {
-      setNotifying(null);
+      setNotifying(false);
     }
+  };
+
+  const resolveByLabel = (code: string, name: string): string => {
+    const c = code.trim();
+    const n = name.trim();
+    if (c && n) return `${c} - ${n}`;
+    if (c && !n) {
+      const fromLookup = empNameByCode[c.toUpperCase()];
+      return fromLookup ? `${c} - ${fromLookup}` : c;
+    }
+    return n;
   };
 
   const columns = useMemo<ColumnDef<Row>[]>(() => {
     const cols: ColumnDef<Row>[] = [];
 
-    // ── Appraisal Doc No: header me Select All, cell me row checkbox ──
+    // ── 1. Appraisal Doc No (with page-level select-all checkbox) ──
     cols.push({
       accessorKey: "APPRAISAL_DOC_NO",
-      size: 220,
+      size: 240,
+      minSize: 180,
       header: () => {
         if (!showSelection) return <span>Appraisal Doc No</span>;
-        const allChecked = visibleIds.length > 0 && selectedVisibleIds.length === visibleIds.length;
-        const someChecked = selectedVisibleIds.length > 0 && !allChecked;
         return (
           <span style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
             <input
               type="checkbox"
-              checked={allChecked}
-              ref={(el) => { if (el) el.indeterminate = someChecked; }}
-              disabled={visibleIds.length === 0}
-              title={`Select all (${visibleIds.length})`}
+              checked={allOnPageChecked}
+              ref={(el) => { if (el) el.indeterminate = someOnPageChecked; }}
+              disabled={pageIds.length === 0}
+              title={`Select all on this page (${pageIds.length})`}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => toggleSelectAll(e.target.checked)}
               style={{ width: "16px", height: "16px", cursor: "pointer", accentColor: "#082A89" }}
@@ -578,7 +844,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
             style={{
               display: "flex", alignItems: "center", gap: "8px",
               cursor: "pointer", whiteSpace: "nowrap",
-              overflow: "hidden", textOverflow: "ellipsis"
             }}
           >
             {showSelection && (
@@ -592,7 +857,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
             <span
               style={{
                 color: "#082A89", fontWeight: 600, fontSize: "0.82rem",
-                cursor: "pointer", display: "inline-block", minWidth: 80
+                cursor: "pointer", display: "inline-block",
               }}
               onMouseEnter={(e) => (e.currentTarget.style.textDecoration = "underline")}
               onMouseLeave={(e) => (e.currentTarget.style.textDecoration = "none")}
@@ -604,17 +869,24 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
+    // ── 2. Appraisal Date ──
     cols.push({
       accessorKey: "APPRAISAL_DOC_DATE",
       header: "Appraisal Date",
-      size: 110,
-      cell: ({ row }) => fmtDate(row.original.APPRAISAL_DOC_DATE),
+      size: 140,
+      minSize: 120,
+      cell: ({ row }) => (
+        <span style={{ whiteSpace: "nowrap" }}>{fmtDate(row.original.APPRAISAL_DOC_DATE)}</span>
+      ),
     });
 
+    // ── 3. Period No ──
     cols.push({
-      accessorKey: "PERIOD_NUMBER",
+      id: "PERIOD_NUMBER",
+      accessorFn: (r) => formatPeriodDisplay(r.PERIOD_NUMBER),
       header: "Period No",
-      size: 130,
+      size: 150,
+      minSize: 110,
       cell: ({ row }) => {
         const periodNumber = text(row.original.PERIOD_NUMBER);
         if (!periodNumber) return <span style={{ color: "#9ca3af" }}>—</span>;
@@ -626,10 +898,13 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
+    // ── 4. Employee ──
     cols.push({
-      accessorKey: "EMPLOYEE_CODE",
+      id: "EMPLOYEE_CODE",
+      accessorFn: (r) => employeeLabel(r),
       header: "Employee",
-      size: 280,
+      size: 340,
+      minSize: 220,
       cell: ({ row }) => (
         <span style={{ fontWeight: 500, whiteSpace: "nowrap" }}>
           {text(row.original.EMPLOYEE_CODE)} - {text(row.original.EMPLOYEE_NAME)}
@@ -637,46 +912,29 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       ),
     });
 
+    // ── 5. Designation ──
     cols.push({
-      accessorKey: "DESG_NAME",
+      id: "DESG_NAME",
+      accessorFn: (r) => desgLabel(r),
       header: "Designation",
-      size: 200,
-      cell: ({ row }) => {
-        const desgCode = text(row.original.DESG_CODE);
-        const desgName = text(row.original.DESG_NAME);
-        const desgLabel = desgCode && desgName ? `${desgCode} - ${desgName}` : desgCode || desgName || "—";
-        return <span style={{ whiteSpace: "nowrap" }}>{desgLabel}</span>;
-      },
+      size: 260,
+      minSize: 180,
+      cell: ({ row }) => (
+        <span style={{ whiteSpace: "nowrap" }}>{desgLabel(row.original) || "—"}</span>
+      ),
     });
 
+    // ── 6. Period Range ──
     cols.push({
-      accessorKey: "PERIOD_RANGE",
+      id: "PERIOD_RANGE",
+      accessorFn: (r) => `${fmtRangeDate(r.APPRAISAL_FROM)} ${fmtRangeDate(r.APPRAISAL_TO)}`.trim(),
       header: "Period Range",
-      size: 210,
+      size: 260,
+      minSize: 200,
       cell: ({ row }) => {
-        const fromDate = row.original.APPRAISAL_FROM;
-        const toDate = row.original.APPRAISAL_TO;
-
-        const getMonthAbbreviation = (monthIndex: number) => {
-          const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-          return months[monthIndex];
-        };
-
-        const formatDateRange = (dateVal: unknown) => {
-          if (!dateVal) return null;
-          const dateStr = String(dateVal);
-          if (/^\d{2}\/\d{2}\/\d{4}$/.test(dateStr)) return dateStr;
-          const d = new Date(dateStr);
-          if (isNaN(d.getTime())) return null;
-          const day = String(d.getDate()).padStart(2, "0");
-          return `${day} ${getMonthAbbreviation(d.getMonth())} ${d.getFullYear()}`;
-        };
-
-        const from = formatDateRange(fromDate);
-        const to = formatDateRange(toDate);
-
+        const from = fmtRangeDate(row.original.APPRAISAL_FROM);
+        const to = fmtRangeDate(row.original.APPRAISAL_TO);
         if (!from && !to) return <span style={{ color: "#9ca3af" }}>—</span>;
-
         return (
           <span style={{ whiteSpace: "nowrap", fontSize: "0.8rem" }}>
             <span style={{ color: "#0c0e11" }}>{from || "—"}</span>
@@ -687,26 +945,22 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
+    // ── 7. Avg Score ──
     cols.push({
-      accessorKey: "FINAL_RATING",
+      id: "FINAL_RATING",
+      accessorFn: (r) => getAvg(r, activeWeightage) || "",
       header: "Avg Score",
-      size: 110,
+      size: 120,
+      minSize: 100,
       cell: ({ row }) => {
-        const taskScore = Number(row.original.TASK_TOTAL ?? row.original.task_total ?? 0);
-        const charScore = Number(row.original.CHAR_TOTAL ?? row.original.char_total ?? 0);
-        const avg = (taskScore > 0 || charScore > 0)
-          ? computeFinalRating(taskScore, charScore, activeWeightage)
-          : Math.round(Number(row.original.FINAL_RATING || 0));
-
+        const avg = getAvg(row.original, activeWeightage);
         if (!avg) return <span style={{ color: "#9ca3af" }}>—</span>;
-
         let bg = "#f3f4f6", color = "#374151", border = "#d1d5db";
         if (avg >= 5) { bg = "#f6fefe"; color = "#35a074"; border = "#6bff15"; }
         else if (avg >= 4) { bg = "#e6f9f0"; color = "#4d4dc1"; border = "#b7ebd4"; }
         else if (avg >= 3) { bg = "#f3e8fe"; color = "#6b21a8"; border = "#d9b3f5"; }
         else if (avg >= 2) { bg = "#fff4e5"; color = "#0e9289"; border = "#fcd38a"; }
         else if (avg >= 1) { bg = "#fdecea"; color = "#d80a0a"; border = "#f5b3b3"; }
-
         return (
           <span style={{
             display: "inline-block", padding: "2px 12px", borderRadius: "999px",
@@ -718,44 +972,74 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
+    // ── 8. Next Action By ──
     cols.push({
-      accessorKey: "NEXT_ACTION_BY",
+      id: "NEXT_ACTION_BY",
+      accessorFn: (r) => nextActionLabel(r),
       header: "Next Action By",
-      size: 190,
+      size: 280,
+      minSize: 200,
       cell: ({ row }) => {
-        const code = text(row.original.NEXT_ACTION_BY);
-        const name = text(row.original.NEXT_ACTION_BY_NAME);
-        if (!code) return <span style={{ color: "#9ca3af" }}>—</span>;
-        return <span style={{ fontWeight: 500, whiteSpace: "nowrap" }}>{code}{name ? ` - ${name}` : ""}</span>;
+        const label = nextActionLabel(row.original);
+        if (!label) return <span style={{ color: "#9ca3af" }}>—</span>;
+        return <span style={{ fontWeight: 500, whiteSpace: "nowrap" }}>{label}</span>;
       },
     });
 
+    // ── 9. Reason ──
     cols.push({
-      accessorKey: "SENT_BACK_REASON",
-      header: "Sent Back Remarks",
-      size: 230,
+      id: "SENT_BACK_REASON",
+      accessorFn: (r) => {
+        const i = reasonInfo(r);
+        return `${i.reason} ${i.by}`.trim();
+      },
+      header: "Reason",
+      size: 380,
+      minSize: 350,
       cell: ({ row }) => {
-        const reason = text(row.original.SENT_BACK_REASON);
-        const by = text(row.original.SENT_BACK_BY);
-        if (!reason) return <span style={{ color: "#9ca3af" }}>—</span>;
+        const info = reasonInfo(row.original);
+        if (!info.reason) return <span style={{ color: "#9ca3af" }}>—</span>;
+        const byColor = info.kind === "REJECTED" ? "#b91c1c" : "#6b21a8";
+
+        const rawCode = info.kind === "REJECTED"
+          ? text(row.original.REJECT_BY)
+          : text(row.original.SENT_BACK_BY);
+        const rawName = info.kind === "REJECTED"
+          ? text(row.original.REJECT_BY_NAME)
+          : text(row.original.SENT_BACK_BY_NAME);
+        const byDisplay = resolveByLabel(rawCode, rawName) || info.by;
+
         return (
-          <div style={{ lineHeight: 1.4 }}>
-            <div title={reason} style={{
-              maxWidth: "210px", overflow: "hidden",
-              textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: "0.8rem", fontWeight: 500
+          <div
+            style={{ lineHeight: 1.35 }}
+            title={byDisplay ? `${info.reason} (${info.byLabel} ${byDisplay})` : info.reason}
+          >
+            <div style={{
+              fontSize: "0.8rem", fontWeight: 500,
+              whiteSpace: "normal", wordBreak: "break-word",
             }}>
-              {reason}
+              {info.reason}
             </div>
-            {by && <div style={{ fontSize: "0.7rem", color: "#9ca3af", marginTop: "2px" }}>by {by}</div>}
+            {byDisplay && (
+              <div style={{
+                fontSize: "10px", fontWeight: 600, color: byColor, marginTop: "2px",
+                whiteSpace: "normal", wordBreak: "break-word",
+              }}>
+                {info.byLabel}: {byDisplay}
+              </div>
+            )}
           </div>
         );
       },
     });
 
+    // ── 10. Status ──
     cols.push({
-      accessorKey: "LAST_ACTION",
+      id: "LAST_ACTION",
+      accessorFn: (r) => statusLabelOf(r),
       header: "Status",
-      size: 140,
+      size: 160,
+      minSize: 130,
       cell: ({ row }) => {
         const status = getStatusMeta(
           text(row.original.LAST_ACTION),
@@ -774,13 +1058,15 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
+    // ── 11. Actions ──
     cols.push({
       id: "actions",
       header: "Actions",
-      size: 100,
+      size: 110,
+      minSize: 90,
+      enableColumnFilter: false,
       cell: ({ row }) => (
         <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-          {/* Edit sirf Pending tab me */}
           {activeTab === 0 && (
             <Button size="sm" variant="ghost" title="Edit"
               onClick={(e) => { e.stopPropagation(); openAppraisalTabsPage(row.original, "edit"); }}
@@ -788,8 +1074,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
               <Edit2 size={14} />
             </Button>
           )}
-
-          {/* View har tab me, hamesha read-only */}
           <Button size="sm" variant="ghost" title="View"
             onClick={(e) => { e.stopPropagation(); openAppraisalTabsPage(row.original, "view"); }}
             style={{ padding: "4px", height: "28px", width: "28px" }}>
@@ -801,104 +1085,179 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
     return cols;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showSelection, selectedRows, visibleIds, selectedVisibleIds, activeWeightage, activeTab]);
+  }, [
+    showSelection, selectedRows, pageIds, allOnPageChecked, someOnPageChecked,
+    visibleIds, activeWeightage, activeTab, empNameByCode,
+  ]);
 
-  // ── Manager / Non Manager toggle (DataTable toolbar me) ──
-  const typeToggle = showTypeTabs ? (
-    <div
-      style={{
-        display: "inline-flex", alignItems: "center", gap: "4px",
-        padding: "4px", background: "#eef2f7", borderRadius: "12px",
-      }}
-    >
-      {([
-        { key: "NON-MANAGER", label: "Non Manager", Icon: User },
-        { key: "MANAGER", label: "Manager", Icon: Users },
-      ] as { key: EmpType; label: string; Icon: typeof User }[]).map(({ key, label, Icon }) => {
-        const active = empType === key;
-        return (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setEmpType(key)}
-            style={{
-              display: "inline-flex", alignItems: "center", gap: "6px",
-              padding: "7px 14px", fontSize: "13px",
-              fontWeight: active ? 700 : 600,
-              borderRadius: "9px", border: "none", cursor: "pointer",
-              whiteSpace: "nowrap", transition: "all 0.15s",
-              background: active ? "#0b1b3f" : "transparent",
-              color: active ? "#fff" : "#64748b",
-            }}
-          >
-            <Icon size={14} />
-            {label} ({typeCounts[key]})
-          </button>
-        );
-      })}
+  // HR users ke liye: search box ke right side me 3 dropdown
+  const empTypeLookupRows = useMemo(
+    () => [
+      { CODE: "ALL", LABEL: `All Employees (${rows.length})` },
+      { CODE: "NON-MANAGER", LABEL: `Non Manager (${typeCounts["NON-MANAGER"]})` },
+      { CODE: "MANAGER", LABEL: `Manager (${typeCounts.MANAGER})` },
+    ] as LookupRow[],
+    [rows.length, typeCounts]
+  );
+  const divLookupRows = useMemo(
+    () => [
+      { CODE: "ALL", LABEL: "All Divisions" },
+      ...divOptions.map(([k, label]) => ({ CODE: k, LABEL: label })),
+    ] as LookupRow[],
+    [divOptions]
+  );
+  const deptLookupRows = useMemo(
+    () => [
+      { CODE: "ALL", LABEL: "All Departments" },
+      ...deptOptions.map(([k, label]) => ({ CODE: k, LABEL: label })),
+    ] as LookupRow[],
+    [deptOptions]
+  );
+
+  const labelOf = (list: LookupRow[], code: string) =>
+    text(list.find((r) => text(r.CODE) === code)?.LABEL);
+
+  const filterToolbar = isHRApprover ? (
+    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+      <div style={{ width: "190px" }}>
+        <LookupField
+          compact
+          label="Employee Type"
+          value={empType}
+          displayValue={labelOf(empTypeLookupRows, empType)}
+          placeholder="Employee type"
+          columns={[{ field: "LABEL", header: "Employee Type" }]}
+          valueField="CODE"
+          displayFields={["LABEL"]}
+          popoverWidth={260}
+          loadOptions={async () => empTypeLookupRows}
+          onChange={(v) => setEmpType((v || "ALL") as EmpType)}
+        />
+      </div>
+
+      <div style={{ width: "230px" }}>
+        <LookupField
+          compact
+          label="Division"
+          value={divFilter}
+          displayValue={labelOf(divLookupRows, divFilter)}
+          placeholder="Division"
+          columns={[{ field: "LABEL", header: "Division" }]}
+          valueField="CODE"
+          displayFields={["LABEL"]}
+          popoverWidth={340}
+          loadOptions={async () => divLookupRows}
+          onChange={(v) => { setDivFilter(v || "ALL"); setDeptFilter("ALL"); }}
+        />
+      </div>
+
+      <div style={{ width: "230px" }}>
+        <LookupField
+          compact
+          label="Department"
+          value={deptFilter}
+          displayValue={labelOf(deptLookupRows, deptFilter)}
+          placeholder="Department"
+          columns={[{ field: "LABEL", header: "Department" }]}
+          valueField="CODE"
+          displayFields={["LABEL"]}
+          popoverWidth={340}
+          loadOptions={async () => deptLookupRows}
+          onChange={(v) => setDeptFilter(v || "ALL")}
+        />
+      </div>
     </div>
   ) : null;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "16px", padding: "16px" }}>
 
-      <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "13px", color: "#6b7280" }}>
-        <a href="/dashboard" style={{ color: "#6b7280", textDecoration: "none" }}>Home</a>
-        <span style={{ color: "#d1d5db" }}>/</span>
-        <a href="/pams/masters" style={{ color: "#6b7280", textDecoration: "none" }}>Master</a>
-        <span style={{ color: "#d1d5db" }}>/</span>
-        <span style={{ color: "#111827", fontWeight: 500 }}>Appraisal</span>
-      </div>
-
       <NoticeToast notice={notice} onClose={() => setNotice(null)} />
 
-      {/* ── Tabs (Purchase Request jaisa pill UI + count) ── */}
-      {/* ── Tabs ── */}
-<div style={{ display: "flex", alignItems: "center", gap: "2px", borderBottom: "2px solid #e5e7eb" }}>
-  {TAB_LABELS.map((label, index) => (
-    <button
-      key={index}
-      onClick={() => handleTabChange(index)}
-      style={{
-        padding: "8px 20px", fontSize: "14px",
-        fontWeight: activeTab === index ? 700 : 500,
-        color: activeTab === index ? "#082A89" : "#6b7280",
-        background: activeTab === index ? "#f0f4ff" : "transparent",
-        border: "none",
-        borderBottom: activeTab === index ? "2px solid #082A89" : "2px solid transparent",
-        borderRadius: "8px 8px 0 0", cursor: "pointer",
-        marginBottom: "-2px", whiteSpace: "nowrap",
-      }}
-    >
-      {label}
-    </button>
-  ))}
-</div>
-
-      {hodBatches
-        .filter((b) => Number(b.PENDING_COUNT) === 0 && Number(b.READY_COUNT) > 0)
-        .map((batch) => {
-          const key = `${HOD_READY_FLOW_LEVEL}-${batch.PERIOD_NUMBER}`;
+      {/* Tabs UI */}
+      <div
+        style={{
+          display: "flex", alignItems: "flex-end", gap: "4px",
+          padding: "3px 7px 0 8px", overflowX: "auto",
+          background: "#f1f5f9",
+          border: "1px solid #e2e8f0",
+          borderBottom: "1px solid #cbd5e1",
+          borderRadius: "10px",
+        }}
+      >
+        {TAB_LABELS.map((label, index) => {
+          const active = activeTab === index;
           return (
-            <div key={batch.PERIOD_NUMBER} style={{
-              display: "flex", alignItems: "center", justifyContent: "space-between",
-              padding: "10px 14px", background: "#f0f4ff", border: "1px solid #b3caf5",
-              borderRadius: "8px", marginBottom: "8px",
-            }}>
-              <span style={{ fontSize: "13px", color: "#082A89", fontWeight: 500 }}>
-                Period {batch.PERIOD_NUMBER} — {Number(batch.READY_COUNT)} employees reviewed, ready for next level
-              </span>
-              <Button
-                size="sm"
-                disabled={notifying === key}
-                onClick={() => handleNotifyNextLevel(HOD_READY_FLOW_LEVEL, batch.PERIOD_NUMBER)}
-                style={{ background: "#082a89" }}
+            <button
+              key={TAB_STATUS[index]}
+              type="button"
+              onClick={() => handleTabChange(index)}
+              style={{
+                display: "inline-flex", alignItems: "center", gap: "8px",
+                padding: "10px 16px", fontSize: "12.5px",
+                fontWeight: active ? 700 : 500,
+                color: active ? "#082A89" : "#475569",
+                background: active ? "#e8f0ff" : "transparent",
+                border: "none",
+                borderBottom: active ? "2px solid #082A89" : "2px solid transparent",
+                borderRadius: "10px 10px 0 0",
+                cursor: "pointer", whiteSpace: "nowrap",
+                transition: "background 0.15s, color 0.15s",
+              }}
+              onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = "#e8eef7"; }}
+              onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = "transparent"; }}
+            >
+              <span>{label}</span>
+              <span
+                style={{
+                  minWidth: "20px", padding: "1px 7px", borderRadius: "999px",
+                  fontSize: "11px", fontWeight: 700, textAlign: "center",
+                  background: active ? "#082A89" : "#cbd5e1",
+                  color: active ? "#fff" : "#334155",
+                }}
               >
-                <CheckCircle size={14} /> {notifying === key ? "Sending..." : "Completed Appraisal"}
-              </Button>
-            </div>
+                {tabCounts[index] ?? 0}
+              </span>
+            </button>
           );
         })}
+        {isEligibleToNotify && (
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", paddingBottom: "4px", paddingLeft: "12px" }}>
+            <Button
+              size="sm"
+              onClick={handleNotifyNextLevel}
+              disabled={notifying}
+              style={{ background: "#082a89", opacity: notifying ? 0.85 : 1, whiteSpace: "nowrap" }}
+            >
+              <CheckCircle size={14} />
+              {notifying ? "Sending..." : "Complete Appraisal"}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* Gmail-style "select all N" banner (optional) */}
+      {showSelection && allOnPageChecked && visibleIds.length > pageIds.length && (
+        <div style={{
+          display: "flex", alignItems: "center", gap: "8px",
+          padding: "6px 12px", background: "#e8f0fe",
+          border: "1px solid #b3caf5", borderRadius: "8px",
+          fontSize: "12.5px", color: "#1a4fa0",
+        }}>
+          <span>All <strong>{pageIds.length}</strong> on this page are selected.</span>
+          <button
+            type="button"
+            onClick={() => toggleSelectAllVisible(true)}
+            style={{
+              background: "none", border: "none", color: "#082A89",
+              fontWeight: 700, cursor: "pointer", textDecoration: "underline",
+            }}
+          >
+            Select all {visibleIds.length}
+          </button>
+        </div>
+      )}
+
       <div style={{ position: "relative" }}>
         <DataTable
           columns={columns}
@@ -907,17 +1266,18 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
           searchValue={query}
           onSearchChange={setQuery}
           searchPlaceholder="Search appraisal..."
-          toolbar={typeToggle}
+          toolbar={filterToolbar}
           enableExport={false}
           loading={loading}
           loaderType="circle"
           height={550}
-          minWidth={1300}
+          minWidth={1800}
           density="compact"
           enablePagination
           pageSize={100}
           enableColumnFilters={true}
           getRowId={(row) => text(row.APPRAISAL_DOC_NO)}
+          onVisiblePageRowsChange={setCurrentPageIds}
         />
         {approving && (
           <div
@@ -941,7 +1301,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       </div>
 
       {showSelection && selectedVisibleIds.length > 0 && (
-        <div style={{ marginTop: "10px", display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "12px" }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "5px" }}>
           {approving && (
             <span style={{ fontSize: "12px", color: "#6b7280" }}>
               Please wait, do not close this page...
@@ -964,6 +1324,40 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
           </Button>
         </div>
       )}
+
+      {/* ─── Bulk Approve confirmation dialog ─── */}
+      <Dialog
+        open={approveConfirmOpen}
+        title="Confirm Approval"
+        description="Please confirm before approving the selected appraisals."
+        onClose={() => { if (!approving) setApproveConfirmOpen(false); }}
+        footer={
+          <>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => setApproveConfirmOpen(false)}
+              disabled={approving}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={runBulkApprove}
+              disabled={approving}
+              style={{ background: "#082a89", opacity: approving ? 0.85 : 1 }}
+            >
+              <CheckCircle size={15} /> Yes, Approve ({selectedVisibleIds.length})
+            </Button>
+          </>
+        }
+      >
+        <div style={{ fontSize: "13.5px", lineHeight: 1.6, color: "#334155" }}>
+          You have selected <strong style={{ color: "#082A89" }}>{selectedVisibleIds.length}</strong> appraisal(s).
+          <br />
+          Are you sure you want to approve the selected appraisal(s)?
+        </div>
+      </Dialog>
 
       <Dialog
         open={dialogOpen}

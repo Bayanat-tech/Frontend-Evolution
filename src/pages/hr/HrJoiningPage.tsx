@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import {
-  Edit2, Eye, Loader2, Plus, RefreshCw, Save, Trash2, UserCheck, X,
+  Edit2, Eye, Loader2, Plus, Printer, RefreshCw, Save, Trash2, UserCheck, X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { executeDynamicDelete, getDynamicLookup } from "../../api/lookups";
@@ -11,6 +11,7 @@ import { Dialog } from "../../components/ui/Dialog";
 import { useAuth } from "../../state/AuthContext";
 import {
   AddHrJoiningForm,
+  useJoiningReport,
   type FormMode,
   type HrJoiningFormHandle,
 } from "./AddHrJoiningForm";
@@ -35,6 +36,9 @@ type JoiningRow = {
   cand_no?: string | number;
   cand_name?: string;
   division?: string;
+  dept_code?: string;
+  section_code?:string;
+  grade_code?:string;
   desig?: string;
   join_date?: string;
   bank?: string;
@@ -196,6 +200,9 @@ export function HrJoiningPage() {
         cand_no: pick(r, "cand_no") as string | number,
         cand_name: String(pick(r, "cand_name") ?? ""),
         division: String(pick(r, "division") ?? ""),
+        dept_code: String(pick(r, "dept_code") ?? ""),
+        section_code: String(pick(r, "section_code") ?? ""),
+        grade_code: String(pick(r, "grade_code") ?? ""),
         desig: String(pick(r, "desig") ?? ""),
         join_date: String(pick(r, "join_date") ?? ""),
         bank: String(pick(r, "bank") ?? ""),
@@ -307,6 +314,9 @@ export function HrJoiningPage() {
     }
   };
 
+  // ── Print (Actions column) ───────────────────────────────────────────────
+  const { openReport, reportDialog } = useJoiningReport(loginid, companyCode);
+
   // ── Delete ───────────────────────────────────────────────────────────────
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -353,7 +363,7 @@ export function HrJoiningPage() {
       {
         id: "actions",
         header: "Actions",
-        size: 110,
+        size: 140,
         enableSorting: false,
         enableColumnFilter: false,
         cell: ({ row }) => (
@@ -376,6 +386,14 @@ export function HrJoiningPage() {
             </button>
             <button
               type="button"
+              className="h-6 w-6 grid place-items-center text-slate-500 hover:text-[#00378C] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+              onClick={() => void openReport(row.original, true)}
+              title="Print"
+            >
+              <Printer size={13} />
+            </button>
+            <button
+              type="button"
               className="h-6 w-6 grid place-items-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
               onClick={() => setDeleteTarget(row.original)}
               title="Delete"
@@ -388,7 +406,7 @@ export function HrJoiningPage() {
     ],
     // openRow depends on fetchRowDetail → payCompDescMap, so the grid must
     // rebuild when the pay-component master list arrives
-    [openRow],
+    [openRow, openReport],
   );
 
   const formBadge = formMode === "add" ? "Draft" : editing ? "Editing" : "View only";
@@ -432,15 +450,6 @@ export function HrJoiningPage() {
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => void loadRows()}
-            disabled={busy || saving}
-          >
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Refresh
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
             onClick={() => openForm("add")}
             disabled={opening || saving}
           >
@@ -450,6 +459,15 @@ export function HrJoiningPage() {
             <>
               <Button type="button" size="sm" variant="outline" onClick={closeForm} disabled={saving}>
                 <X size={14} /> Close
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => formRef.current?.print()}
+                disabled={saving}
+              >
+                <Printer size={14} /> Print
               </Button>
               {!readonly && (
                 <Button type="button" size="sm" onClick={() => void handleHeaderSave()} disabled={saving}>
@@ -512,6 +530,8 @@ export function HrJoiningPage() {
           Confirm delete for document <strong>{String(deleteTarget?.doc_no ?? "")}</strong>?
         </p>
       </Dialog>
+
+      {reportDialog}
     </section>
   );
 }

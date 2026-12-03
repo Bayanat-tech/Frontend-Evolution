@@ -1,12 +1,3 @@
-// Addapplicantform.tsx
-//
-// Applicant Info form — Freight-style:
-//  • forwardRef + useImperativeHandle → page header "Save as Draft" / "Submit"
-//    buttons call saveDraft() / submit()
-//  • SectionPanel / Field from shared Formblocks
-//  • toast for validation / API feedback (no inline alert banners)
-//  • No bottom button row — Close / Save as Draft / Submit live in the page header
-
 import { IdCard, MessageSquare } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { executeDynamicMutationColumn90, getDynamicLookup } from "../../api/lookups";
@@ -14,14 +5,18 @@ import { useToast } from "../../components/ui/AlertToast";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
 import { Field, SectionPanel } from "../../components/ui/Formblocks";
+import { ParamLookup } from "../../components/ui/HrLookups";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
+import { getApplicantInfoReportHtml } from "../../api/transactions";
+import { NewReportDialog } from "../../components/new_report_format";
 import { useAuth } from "../../state/AuthContext";
 
 /* ✅ Exposed to the parent (header buttons) */
 export type ApplicantFormHandle = {
   saveDraft: () => Promise<void>;
   submit: () => void;
+  print: () => void;
 };
 
 export type TApplicantInfo = {
@@ -46,9 +41,12 @@ export type TApplicantInfo = {
   sign_4?: string;
 };
 
-type DeptOption = {
-  dept_code: string;
-  dept_name: string;
+type ManReqOption = {
+  doc_no: string;
+  doc_ref_no: string;
+  pos_title: string;
+  dept: string;
+  dept_mgr: string;
 };
 
 export type FormMode = "add" | "edit" | "view";
@@ -105,6 +103,130 @@ const buildInitial = (mode: FormMode, existingData?: Partial<TApplicantInfo> | n
     : { ...EMPTY };
 
 /* ─────────────────────────────────────────────────────────────
+   Report (form aur list page dono isko use karte hain)
+   ───────────────────────────────────────────────────────────── */
+type LookupRow = Record<string, unknown>;
+
+const clean = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
+
+// lowercase aur UPPERCASE dono keys handle karta hai
+const pick = (row: LookupRow, key: string): string => clean(row[key] ?? row[key.toUpperCase()]);
+
+// code ke badle naam; lookup fail ho ya match na mile to code wapas
+async function lookupName(
+  parameter: string,
+  loginid: string,
+  companyCode: string,
+  code: unknown,
+  codeKey: string,
+  nameKey: string,
+): Promise<string> {
+  const wanted = clean(code);
+  if (!wanted) return "";
+  try {
+    const res: unknown = await getDynamicLookup({ parameter, loginid, code1: companyCode });
+    const data = Array.isArray(res) ? res : (res as { data?: unknown } | null)?.data;
+    const rows = Array.isArray(data) ? (data as LookupRow[]) : [];
+    const match = rows.find((r) => pick(r, codeKey) === wanted);
+    return (match && pick(match, nameKey)) || wanted;
+  } catch {
+    return wanted;
+  }
+}
+
+/**
+ * openReport(data, true)  -> saved record, backend DB se padhega (Actions column)
+ * openReport(data)        -> screen ka data print hoga (Add / Edit / View)
+ * reportDialog ko component ke JSX mein render karna zaroori hai.
+ */
+export function useApplicantReport(loginid: string, companyCode: string) {
+  const [open, setOpen] = useState(false);
+  const [html, setHtml] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const openReport = useCallback(
+    async (data: Record<string, unknown>, saved = false) => {
+      setOpen(true);
+      setHtml(null);
+      setError("");
+      setLoading(true);
+      try {
+        const [deptName, interviewerName] = await Promise.all([
+          lookupName("HR_CAM_DEPARTMENT_DEPTCODE", loginid, companyCode, data.dept, "dept_code", "dept_name"),
+          lookupName("HR_DROPDOWN_MS_HR_EMPLOYEE", loginid, companyCode, data.intvr_name, "employee_id", "rpt_name"),
+        ]);
+        setHtml(
+          await getApplicantInfoReportHtml({
+            parameter: "HR_APPLICANT_INFO_REPORT",
+            loginid,
+            company_code: companyCode,
+            dept_name: deptName,
+            interviewer_name: interviewerName,
+            ...(saved ? { doc_no: data.doc_no } : { record: data }),
+          }),
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load report. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loginid, companyCode],
+  );
+
+  const openInNewWindow = () => {
+    if (!html) return;
+    const url = window.URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    const win = window.open(url, "_blank");
+    if (win) setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+    else window.URL.revokeObjectURL(url);
+  };
+
+  const downloadPdf = () => {
+    if (!html) return;
+    document.getElementById("applicant-print-iframe")?.remove();
+    const frame = document.createElement("iframe");
+    frame.id = "applicant-print-iframe";
+    frame.setAttribute("sandbox", "allow-same-origin allow-scripts allow-modals");
+    frame.style.cssText =
+      "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+    frame.onload = () =>
+      setTimeout(() => {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      }, 300);
+    frame.srcdoc = html;
+    document.body.appendChild(frame);
+  };
+
+  const reportDialog = (
+    <NewReportDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+        setHtml(null);
+      }}
+      title="Interview Evaluation Form II"
+      htmlContent={html}
+      loading={loading}
+      error={error || null}
+      meta={{
+        companyName: companyCode,
+        user: loginid,
+        period: "-",
+        status: "Applicant Info",
+        generatedAt: new Date().toLocaleString(),
+      }}
+      onOpenInNewWindow={openInNewWindow}
+      onDownloadPdf={downloadPdf}
+    />
+  );
+
+  return { openReport, reportDialog };
+}
+
+/* ─────────────────────────────────────────────────────────────
    Main Form (forwardRef so parent can trigger save / submit)
    ───────────────────────────────────────────────────────────── */
 export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function AddApplicantForm(
@@ -119,46 +241,58 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
   const [form, setForm] = useState<TApplicantInfo>(() => buildInitial(mode, existingData));
   const [errors, setErrors] = useState<Partial<Record<keyof TApplicantInfo, string>>>({});
   const [saving, setSaving] = useState(false);
-  const [deptList, setDeptList] = useState<DeptOption[]>([]);
+  const [manReqList, setManReqList] = useState<ManReqOption[]>([]);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
 
-  // ── Load departments — parameter "HR_CAM_DEPARTMENT_DEPTCODE" ──────────
-  const loadDepts = useCallback(async () => {
+  // ── Load manpower requisitions — parameter "MSEHR_TRANSACTIONS_HR_MAN_REQ" ──
+  // Used only to autofill pos_appl_for / dept / intvr_name when a Doc Ref No is
+  // picked; the dropdown itself is rendered by ParamLookup.
+  const loadManReqs = useCallback(async () => {
     try {
       const res = await getDynamicLookup({
-        parameter: "HR_CAM_DEPARTMENT_DEPTCODE",
+        parameter: "MSEHR_TRANSACTIONS_HR_MAN_REQ",
         loginid: user?.loginid ?? "",
         code1: user?.company_code ?? "",
-        code2: "",
-        code3: "",
-        code4: "",
-        number1: 0,
-        number2: 0,
-        number3: 0,
-        number4: 0,
-        date1: null,
-        date2: null,
-        date3: null,
-        date4: null,
       });
-      const list = Array.isArray(res) ? (res as Record<string, unknown>[]) : [];
-      setDeptList(
-        list.map((d) => ({
-          dept_code: String(d.DEPT_CODE ?? d.dept_code ?? ""),
-          dept_name: String(d.DEPT_NAME ?? d.dept_name ?? ""),
+      // handle both `[...]` and `{ success, data: [...] }` response shapes
+      const rows = Array.isArray(res)
+        ? res
+        : Array.isArray((res as { data?: unknown })?.data)
+          ? (res as { data: unknown[] }).data
+          : [];
+      setManReqList(
+        (rows as Record<string, unknown>[]).map((r) => ({
+          doc_no: String(r.doc_no ?? r.DOC_NO ?? ""),
+          doc_ref_no: String(r.doc_ref_no ?? r.DOC_REF_NO ?? ""),
+          pos_title: String(r.pos_title ?? r.POS_TITLE ?? ""),
+          dept: String(r.dept ?? r.DEPT ?? ""),
+          dept_mgr: String(r.dept_mgr ?? r.DEPT_MGR ?? ""),
         })),
       );
     } catch {
-      // non-critical; dropdown will simply be empty
+      // non-critical; autofill simply won't happen
     }
   }, [user?.loginid, user?.company_code]);
 
   useEffect(() => {
-    void loadDepts();
-  }, [loadDepts]);
+    void loadManReqs();
+  }, [loadManReqs]);
 
   const set = (field: keyof TApplicantInfo, value: unknown) =>
     setForm((prev) => ({ ...prev, [field]: value }));
+
+  // Selecting a requisition fills pos_appl_for / dept / intvr_name (employee_id).
+  // Clearing the lookup clears them again.
+  const handleManReqChange = (docNo: string) => {
+    const req = manReqList.find((r) => r.doc_no === String(docNo));
+    setForm((prev) => ({
+      ...prev,
+      doc_ref_no: docNo,
+      pos_appl_for: req?.pos_title ?? "",
+      dept: req?.dept ?? "",
+      intvr_name: req?.dept_mgr ?? "",
+    }));
+  };
 
   // ── Validation ───────────────────────────────────────────────────────────
   const validate = (): string | null => {
@@ -234,10 +368,17 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
     await handleSave();
   };
 
+  // Print — screen par jo data hai wahi report mein jata hai (Add / Edit / View)
+  const { openReport, reportDialog } = useApplicantReport(
+    user?.loginid ?? "",
+    user?.company_code ?? "",
+  );
+
   /* ✅ Expose to parent */
   useImperativeHandle(ref, () => ({
     saveDraft: handleSave,
     submit: handleSubmitClick,
+    print: () => void openReport(form),
   }));
 
   const text = (key: keyof TApplicantInfo, type: "text" | "date" = "text") => ({
@@ -246,6 +387,8 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
     value: String(form[key] ?? ""),
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value),
   });
+
+  const lockClass = readonly ? "pointer-events-none opacity-70" : "";
 
   // ── UI ───────────────────────────────────────────────────────────────────
   return (
@@ -256,40 +399,54 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
             <Input {...text("doc_date", "date")} />
           </Field>
           <Field label="Doc Ref No">
-            <Input {...text("doc_ref_no")} />
+            {/* stores the requisition doc_no; the lookup displays its position title */}
+            <div className={lockClass}>
+              <ParamLookup
+                parameter="MSEHR_TRANSACTIONS_HR_MAN_REQ"
+                valueField="doc_no"
+                descField="pos_title"
+                descHeader="Doc Ref No"
+                value={form.doc_ref_no ?? ""}
+                onChange={(v) => handleManReqChange(String(v ?? ""))}
+              />
+            </div>
           </Field>
           <Field label="Candidate Name" required error={errors.cand_name}>
             <Input {...text("cand_name")} />
           </Field>
           <Field label="Department" required error={errors.dept}>
-            <Select
-              disabled={readonly}
-              value={
-                deptList.some((d) => d.dept_code === String(form.dept ?? ""))
-                  ? String(form.dept ?? "")
-                  : ""
-              }
-              onChange={(e) => set("dept", e.target.value)}
-            >
-              <option value="">-- Select Department --</option>
-              {deptList.map((d) => (
-                <option key={d.dept_code} value={d.dept_code}>
-                  {d.dept_code} - {d.dept_name}
-                </option>
-              ))}
-            </Select>
+            <div className={lockClass}>
+              <ParamLookup
+                parameter="HR_CAM_DEPARTMENT_DEPTCODE"
+                valueField="dept_code"
+                descField="dept_name"
+                descHeader="Department"
+                value={form.dept ?? ""}
+                onChange={(v) => set("dept", v)}
+              />
+            </div>
           </Field>
 
-          <Field label="Position Applied">
+          <Field label="Position Applied For">
             <Input {...text("pos_appl_for")} />
           </Field>
           <Field label="Interviewer Name">
-            <Input {...text("intvr_name")} />
+            {/* stores employee_id; the lookup displays the employee name */}
+            <div className={lockClass}>
+              <ParamLookup
+                parameter="HR_DROPDOWN_MS_HR_EMPLOYEE"
+                valueField="employee_id"
+                descField="rpt_name"
+                descHeader="Interviewer Name"
+                value={form.intvr_name ?? ""}
+                onChange={(v) => set("intvr_name", v)}
+              />
+            </div>
           </Field>
           <Field label="Interview Date">
             <Input {...text("intrvw_date", "date")} />
           </Field>
-          <Field label="Hire">
+          <Field label="Hiring Recommendation">
             <Select
               disabled={readonly}
               value={form.hire_flag ?? ""}
@@ -305,28 +462,28 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
 
       <SectionPanel title="Comments & Signatories" icon={MessageSquare}>
         <div className="grid gap-3 md:grid-cols-2">
-          <Field label="Dept Head Comment 1">
+          <Field label="Department Head Comments/Telephonic">
             <Input {...text("dept_head_comment1")} />
           </Field>
-          <Field label="Sign 1">
+          <Field label="Signature 1">
             <Input {...text("sign_1")} />
           </Field>
-          <Field label="Dept Head Comment 2">
+          <Field label="Department Head Face to Face">
             <Input {...text("dept_head_comment2")} />
           </Field>
-          <Field label="Sign 2">
+          <Field label="Signature 2">
             <Input {...text("sign_2")} />
           </Field>
-          <Field label="Admin HR Comment">
+          <Field label="Admin Department Comment">
             <Input {...text("admin_hr_comment")} />
           </Field>
-          <Field label="Sign 3">
+          <Field label="Signature 3">
             <Input {...text("sign_3")} />
           </Field>
-          <Field label="CEO Comment">
+          <Field label="CEO Comments Approval">
             <Input {...text("ceo_comment")} />
           </Field>
-          <Field label="Sign 4">
+          <Field label="Signature 4">
             <Input {...text("sign_4")} />
           </Field>
         </div>
@@ -355,6 +512,8 @@ export const AddApplicantForm = forwardRef<ApplicantFormHandle, Props>(function 
           <strong>{form.cand_name || "(new candidate)"}</strong>.
         </p>
       </Dialog>
+
+      {reportDialog}
     </div>
   );
 });

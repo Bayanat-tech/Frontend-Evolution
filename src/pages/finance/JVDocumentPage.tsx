@@ -81,7 +81,9 @@ const DOCUMENT_META: Record<TransactionType, { title: string; subtitle: string; 
   SI: { title: "Sales", subtitle: "Sales invoice document", addLabel: "Add Sales" },
   SV: { title: "Service Invoice", subtitle: "Service billing document", addLabel: "Add Service" },
   JV: { title: "Journal Voucher", subtitle: "General ledger journal", addLabel: "Add Voucher" },
-  RJV: { title: "Journal Voucher", subtitle: "Reverse ledger journal", addLabel: "Add Voucher" },
+  RJV: { title: "Provisional Journal Voucher", subtitle: "Provisional general ledger journal entry", addLabel: "Add Provisional JV" },
+  EJV: { title: "Year End JV", subtitle: "Year end closing journal", addLabel: "Add Year End JV" },
+  PJV: { title: "PDC Journal Voucher", subtitle: "Post dated cheque journal", addLabel: "Add PDC JV" },
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -181,6 +183,30 @@ export function JVDocumentEditor({ docType }: { docType: TransactionType }) {
   useEffect(() => {
     void loadRows();
   }, [fyPeriod, docType, query, pageIndex, pageSize, columnFilters]);
+
+  // Auto-open document if doc_no is passed in query params (e.g. from drilldown report)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const targetDocNo = params.get("doc_no") || params.get("docNo");
+    if (!targetDocNo || editor !== null) return;
+
+    const match = rows.find((r) => String(r.doc_no) === String(targetDocNo));
+    if (match) {
+      setEditor({ mode: "edit", row: match });
+    } else if (!loading) {
+      setEditor({
+        mode: "edit",
+        row: {
+          doc_no: targetDocNo,
+          doc_type: docType,
+          doc_date: "",
+          remarks: "",
+          amount: 0,
+          div_code: "",
+        } as TransactionDocumentRow,
+      });
+    }
+  }, [rows, loading, docType, editor]);
 
 
 
@@ -664,6 +690,18 @@ function JVDocument({
             }
           }
 
+          if (!resolvedCurrCode) {
+            try {
+              const ci = await getCompanyInfo();
+              if (ci && (ci.currency || (ci as any).CURRENCY)) {
+                resolvedCurrCode = String(ci.currency || (ci as any).CURRENCY).trim().toUpperCase();
+              }
+            } catch {}
+            if (!resolvedCurrCode) {
+              resolvedCurrCode = (user?.company_code || "").toUpperCase() === "AMKSA" ? "SAR" : "SAR";
+            }
+          }
+
           if (resolvedCurrCode) {
             try {
               const currencyRows = await getDynamicFinanceLookup({
@@ -936,7 +974,7 @@ function JVDocument({
         mapped = await Promise.all(
           mapped.map(async (m) => {
             try {
-              const invNo = text((m as Record<string, unknown>).inv_no);
+              const invNo = text((m as Record<string, unknown>).inv_no).trim();
               if (!invNo) return m;
               const resp = await getFinanceOutstanding(divCode, invNo, detail.ac_code, docType, editMode ? form.doc_no : undefined);
               const balance = resp?.balances?.[0];
@@ -947,12 +985,14 @@ function JVDocument({
                   ref_no: balance.doc_no || (balance as any).ref_no || (m as Record<string, unknown>).ref_no || "",
                   inv_amt: balance.original_amount,
                   c_bal_amt_org: balance.outstanding_amount,
+                  is_fully_paid: (balance as any).is_fully_paid ?? false,
                 } as TransactionChildRow;
               }
               return {
                 ...m,
                 inv_amt: 0,
                 c_bal_amt_org: 0,
+                is_fully_paid: true,
               } as TransactionChildRow;
             } catch {
               return m;
@@ -960,11 +1000,12 @@ function JVDocument({
           }),
         );
 
-        // Filter out fully paid invoices (outstanding <= 0 and not allocated) when creating a new transaction
+        // Filter out fully paid invoices (outstanding <= 0.01 and not allocated) when creating a new transaction
         if (!editMode) {
           mapped = mapped.filter((m) => {
             const bal = Number(m.c_bal_amt_org != null ? m.c_bal_amt_org : m.inv_amt ?? 0);
-            return bal > 0.001 || Number(m.amount || 0) > 0.001;
+            const isFullyPaid = (m as any).is_fully_paid === true || bal <= 0.01;
+            return !isFullyPaid || Number(m.amount || 0) > 0.01;
           });
         }
 
@@ -2486,6 +2527,7 @@ function buildBulkAccountEntryPayload(originalForm: TransactionHeader, docType: 
     create_user: loginid,
     edit_user: loginid,
     canceled: originalForm.canceled || "N",
+    auto_reverse: docType === "RJV" ? "Y" : ((originalForm as any).auto_reverse || "N"),
     last_dtl_serial_no: originalForm.detail.length,
     sys_gen: "N",
   };
@@ -2632,8 +2674,9 @@ function dateInput(value: unknown) {
   return date.toISOString().slice(0, 10);
 }
 
-function formatAmount(value: number, decimals = 2) {
-  const amount = Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+function formatAmount(value: number, decimals?: number) {
+  const effectiveDecimals = decimals ?? (typeof window !== "undefined" && (window as any).__APP_DECIMALS__ != null ? (window as any).__APP_DECIMALS__ : 2);
+  const amount = Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: effectiveDecimals, maximumFractionDigits: effectiveDecimals });
   return value < 0 ? `(${amount})` : amount;
 }
 
@@ -2642,7 +2685,8 @@ function formatExRate(value: number) {
   return value < 0 ? `(${amount})` : amount;
 }
 
-function formatNumber(value: number, decimals = 2) {
-  if (!Number.isFinite(value)) return (0).toFixed(decimals);
-  return value.toFixed(decimals);
+function formatNumber(value: number, decimals?: number) {
+  const effectiveDecimals = decimals ?? (typeof window !== "undefined" && (window as any).__APP_DECIMALS__ != null ? (window as any).__APP_DECIMALS__ : 2);
+  if (!Number.isFinite(value)) return (0).toFixed(effectiveDecimals);
+  return value.toFixed(effectiveDecimals);
 }

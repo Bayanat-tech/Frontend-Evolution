@@ -4,6 +4,7 @@
 //  • Freight-style transaction header with Refresh / Save buttons
 //  • Filters in a SectionPanel (Division → Department → Section → Employee)
 //  • Education grid in a DataTable with "Add Row" inside the toolbar
+//  • Grid dropdowns use the same LookupField UI as the filters
 //  • toast feedback instead of NoticeToast
 //  • Mandatory fields: red * in headers/labels + red cell border on failed save
 //
@@ -20,7 +21,6 @@ import { useToast } from "../../components/ui/AlertToast";
 import { Button } from "../../components/ui/Button";
 import { DataTable } from "../../components/ui/DataTable";
 import { Input } from "../../components/ui/Input";
-import { Select } from "../../components/ui/Select";
 import { LookupField } from "../../components/ui/LookupField";
 import { useAuth } from "../../state/AuthContext";
 import hrEmpEducationServiceInstance from "./upsertHrEmpEducation";
@@ -50,6 +50,15 @@ type EduRow = {
   studied_at: string;
   status_flag: string;
 };
+
+// Stable empty defaults (avoids a new array on every render while loading)
+const EMPTY_LEVELS: EduLevelOption[] = [];
+const EMPTY_DISCS: EduDiscOption[] = [];
+
+const STATUS_OPTIONS = [
+  { status_code: "A", status_name: "Active" },
+  { status_code: "I", status_name: "Inactive" },
+];
 
 // Mandatory columns (End Date is optional)
 const REQUIRED_FIELDS: { key: keyof EduRow; label: string }[] = [
@@ -169,8 +178,8 @@ function Field({
   );
 }
 
-// Red border for an invalid cell (works on the inner <input>/<select>)
-const INVALID_CLASS = "[&_input]:!border-red-500 [&_select]:!border-red-500";
+// Red border for an invalid cell (works on the inner <input>)
+const INVALID_CLASS = "[&_input]:!border-red-500";
 
 // ── Inline editable text cell ─────────────────────────────────────────────────
 
@@ -203,31 +212,51 @@ function EditableTextCell({
   );
 }
 
-// ── Inline editable select cell ───────────────────────────────────────────────
+// ── Inline lookup cell (same UI as Division / Department / Section / Employee) ─
 
-function EditableSelectCell({
+function EditableLookupCell({
   value,
+  description,
   options,
-  disabled = false,
+  codeField,
+  descField,
+  header,
   invalid = false,
   onChange,
 }: {
   value: string;
-  options: { code: string; label: string }[];
-  disabled?: boolean;
+  description?: string;
+  options: Record<string, unknown>[];
+  codeField: string;
+  descField: string;
+  header: string;
   invalid?: boolean;
   onChange: (value: string) => void;
 }) {
+  const loadOptions = useCallback(async () => options, [options]);
+
+  // If a saved row has no description, take it from the option list
+  const selected = options.find((o) => String(o[codeField] ?? "") === value);
+  const desc = description || String(selected?.[descField] ?? "");
+
   return (
-    <div className={invalid ? INVALID_CLASS : ""}>
-      <Select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Select...</option>
-        {options.map((o) => (
-          <option key={o.code} value={o.code}>
-            {o.label}
-          </option>
-        ))}
-      </Select>
+    <div className={`freight-field-label ${invalid ? INVALID_CLASS : ""}`}>
+      <LookupField
+        // Remount when options arrive so the field gets the fresh list
+        key={`${codeField}-${options.length}`}
+        compact
+        label=""
+        value={value}
+        displayValue={value ? (desc ? `${value} - ${desc}` : value) : ""}
+        columns={[
+          { field: codeField, header: "Code" },
+          { field: descField, header },
+        ]}
+        valueField={codeField}
+        displayFields={[codeField, descField]}
+        loadOptions={loadOptions}
+        onChange={(_, row) => onChange(row ? String(row[codeField] ?? "") : "")}
+      />
     </div>
   );
 }
@@ -270,7 +299,7 @@ export function HrEmpEducationPage() {
   const skipHydrateForEmployeeRef = useRef<string | null>(null);
 
   // ── Master data — edu level + discipline ───────────────────────────────────
-  const { data: eduLevelOpts = [] } = useQuery<EduLevelOption[]>({
+  const { data: eduLevelOpts = EMPTY_LEVELS } = useQuery<EduLevelOption[]>({
     queryKey: ["edu-level", companyCode],
     staleTime: 10 * 60 * 1000,
     queryFn: async () => {
@@ -281,7 +310,7 @@ export function HrEmpEducationPage() {
     },
   });
 
-  const { data: eduDiscOpts = [] } = useQuery<EduDiscOption[]>({
+  const { data: eduDiscOpts = EMPTY_DISCS } = useQuery<EduDiscOption[]>({
     queryKey: ["edu-discipline", companyCode],
     staleTime: 10 * 60 * 1000,
     queryFn: async () => {
@@ -378,11 +407,11 @@ export function HrEmpEducationPage() {
         prev.map((r) => {
           if (r._rowId !== rowId) return r;
           if (field === "edu_desc_code") {
-            const opt = eduDiscOpts.find((x) => x.edu_disc_code === value);
+            const opt = eduDiscOpts.find((x) => String(x.edu_disc_code) === value);
             return { ...r, edu_desc_code: value, edu_disc_desc: opt?.edu_disc_desc ?? "" };
           }
           if (field === "edu_level_code") {
-            const opt = eduLevelOpts.find((x) => x.edu_level_code === value);
+            const opt = eduLevelOpts.find((x) => String(x.edu_level_code) === value);
             return { ...r, edu_level_code: value, edu_level_desc: opt?.edu_level_desc ?? "" };
           }
           return { ...r, [field]: value };
@@ -426,10 +455,14 @@ export function HrEmpEducationPage() {
         header: requiredHeader("Educational Discipline"),
         size: 240,
         cell: ({ row }) => (
-          <EditableSelectCell
+          <EditableLookupCell
             value={row.original.edu_desc_code}
+            description={row.original.edu_disc_desc}
+            options={eduDiscOpts}
+            codeField="edu_disc_code"
+            descField="edu_disc_desc"
+            header="Educational Discipline"
             invalid={bad(row.original.edu_desc_code)}
-            options={eduDiscOpts.map((o) => ({ code: o.edu_disc_code, label: o.edu_disc_desc }))}
             onChange={(v) => updateRowSelect(row.original._rowId, "edu_desc_code", v)}
           />
         ),
@@ -439,10 +472,14 @@ export function HrEmpEducationPage() {
         header: requiredHeader("Educational Level"),
         size: 200,
         cell: ({ row }) => (
-          <EditableSelectCell
+          <EditableLookupCell
             value={row.original.edu_level_code}
+            description={row.original.edu_level_desc}
+            options={eduLevelOpts}
+            codeField="edu_level_code"
+            descField="edu_level_desc"
+            header="Educational Level"
             invalid={bad(row.original.edu_level_code)}
-            options={eduLevelOpts.map((o) => ({ code: o.edu_level_code, label: o.edu_level_desc }))}
             onChange={(v) => updateRowSelect(row.original._rowId, "edu_level_code", v)}
           />
         ),
@@ -502,15 +539,15 @@ export function HrEmpEducationPage() {
       {
         accessorKey: "status_flag",
         header: requiredHeader("Status"),
-        size: 130,
+        size: 160,
         cell: ({ row }) => (
-          <EditableSelectCell
+          <EditableLookupCell
             value={row.original.status_flag}
+            options={STATUS_OPTIONS}
+            codeField="status_code"
+            descField="status_name"
+            header="Status"
             invalid={bad(row.original.status_flag)}
-            options={[
-              { code: "A", label: "Active" },
-              { code: "I", label: "Inactive" },
-            ]}
             onChange={(v) => updateRowSelect(row.original._rowId, "status_flag", v)}
           />
         ),
@@ -688,7 +725,7 @@ export function HrEmpEducationPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <Button type="button" size="sm" variant="outline" onClick={handleRefresh}>
+          <Button type="button" size="sm" variant="outline" disabled={mutation.isPending} onClick={handleRefresh}>
             <RefreshCw size={14} /> Refresh
           </Button>
           <Button type="button" size="sm" disabled={!canSave} onClick={() => mutation.mutate()}>
@@ -751,7 +788,7 @@ export function HrEmpEducationPage() {
           </Field>
 
           {/* Section — keyed on Division + Department so it always re-fetches scoped */}
-          <Field label="Section" required>
+          <Field label="Section">
             <LookupField
               key={`section-${resetKey}-${division?.div_code ?? ""}-${department?.dept_code ?? ""}`}
               compact

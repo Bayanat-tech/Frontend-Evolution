@@ -325,7 +325,7 @@ export function MasterWithReportPage({ config }: { config: MasterReportConfig })
                           type={field.type === "email" ? "text" : field.type || "text"}
                           value={field.type === "date" ? String(value ?? "").slice(0, 10) : String(value ?? "")}
                           disabled={disabled}
-                          placeholder={field.Placeholder}
+                          placeholder={field.placeholder}
                           onChange={(event) => setForm((current) => ({
                             ...current,
                             [field.name]: field.type === "number" ? Number(event.target.value || 0) : event.target.value,
@@ -372,15 +372,6 @@ export function MasterWithReportPage({ config }: { config: MasterReportConfig })
         exportFilename={`hr-${config.keyField}-list.csv`}
         toolbar={
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void loadRows()}
-              title="Refresh"
-              className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-sm transition-all hover:bg-secondary"
-            >
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-              Refresh
-            </button>
             <button
               type="button"
               onClick={() => void handlePrintAll()}
