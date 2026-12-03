@@ -719,10 +719,13 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     for (let i = 0; i < ids.length; i += APPROVE_CHUNK_SIZE) {
       const chunk = ids.slice(i, i + APPROVE_CHUNK_SIZE);
       try {
-        await pamsSelect({
-          parameter: "proc_update_pams_doc_status_bulk", loginid,
-          code1: companyCode, code2: chunk.join(","), code3: "A", code4: "",
-        });
+        await pamsSave({
+  parameter: "proc_update_pams_doc_status_bulk", 
+  loginid: loginid,
+  val1s1: companyCode,       
+  val1s2: chunk.join(","),  
+  val1s3: "A",               
+});
         approvedCount += chunk.length;
       } catch {
         failedIds.push(...chunk);

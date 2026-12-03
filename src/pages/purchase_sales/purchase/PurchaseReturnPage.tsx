@@ -1,7 +1,7 @@
 import { Download, Edit2, Eye, Plus, Printer, RefreshCw } from "lucide-react";
 import type { ColumnDef, ColumnFiltersState } from "@tanstack/react-table";
 import { useEffect, useMemo, useState } from "react";
-import { Division, getDivisions, getSoOrderReportExcel, getSOrderReportHtml } from "../../../api/transactions";
+import { Division, getDivisions, getPurchaseReturnReportExcel, getPurchaseReturnReportHtml } from "../../../api/transactions";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { DataTable } from "../../../components/ui/DataTable";
@@ -227,24 +227,23 @@ export function PurchaseReturnPage({ onClose }: { onClose?: () => void } = {}) {
   ]);
 
   // ── Row-level print handler ───────────────────────────────────────────────
-  const handlePrintSalesOrder = async (row: SalesOrderRow) => {
+  const handlePrintPurchaseReturn = async (row: SalesOrderRow) => {
     if (!row.doc_no) return;
 
     const params = {
       company_code: user?.company_code,
-      doc_type: row.doc_type,
       doc_no: row.doc_no,
     };
     const preview = openPurchaseReport(`Purchase Return ${row.doc_no}`.trim());
 
     try {
-      const html = await getSOrderReportHtml(params);
+      const html = await getPurchaseReturnReportHtml(params);
       preview.ready({
         html,
-        filename: `sales_order_${row.doc_no}_${new Date().toISOString().slice(0, 10)}`,
+        filename: `purchase_return_${row.doc_no}_${new Date().toISOString().slice(0, 10)}`,
         orientation: "portrait",
         onExcel: async () => {
-          await getSoOrderReportExcel(params);
+          await getPurchaseReturnReportExcel(params);
         },
       });
     } catch (error) {
@@ -324,34 +323,35 @@ export function PurchaseReturnPage({ onClose }: { onClose?: () => void } = {}) {
       enableSorting: false,
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
-          <Button size="icon" variant="ghost" onClick={() => setEditor({ mode: "edit", row: row.original as any })} title={isViewOnlyTab ? "View" : "Edit"}>
-            {isViewOnlyTab ? <Eye size={15} /> : <Edit2 size={15} />}
-          </Button>
-          <Button size="icon" variant="ghost" title="Print / PDF" onClick={() => void handlePrintSalesOrder(row.original)}>
-            <Printer size={15} />
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            title="Excel"
-            onClick={async () => {
-              try {
-                await getSoOrderReportExcel({
-                  company_code: user?.company_code,
-                  doc_type: row.original.doc_type,
-                  doc_no: row.original.doc_no,
-                });
-              } catch (error) {
-                setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to export report" });
-              }
-            }}
-          >
-            <Download size={15} />
-          </Button>
-        </div>
+  <Button size="icon" variant="ghost" onClick={() => setEditor({ mode: "edit", row: row.original as any })} title={isViewOnlyTab ? "View" : "Edit"}>
+    {isViewOnlyTab ? <Eye size={15} /> : <Edit2 size={15} />}
+  </Button>
+
+  <Button size="icon" variant="ghost" title="Print / PDF" onClick={() => void handlePrintPurchaseReturn(row.original)}>
+    <Printer size={15} />
+  </Button>
+
+  <Button
+    size="icon"
+    variant="ghost"
+    title="Excel"
+    onClick={async () => {
+      try {
+        await getPurchaseReturnReportExcel({
+          company_code: user?.company_code,
+          doc_no: row.original.doc_no,
+        });
+      } catch (error) {
+        setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to export report" });
+      }
+    }}
+  >
+    <Download size={15} />
+  </Button>
+</div>
       ),
     },
-  ], [isViewOnlyTab]);
+], [isViewOnlyTab, user?.company_code]);
 
   const openCreateForDivision = (division: Division) => {
     setDivisionPicker(false);
@@ -416,16 +416,16 @@ export function PurchaseReturnPage({ onClose }: { onClose?: () => void } = {}) {
                   setPageIndex(0);
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${active
-                    ? "bg-[#00378C] text-white shadow-sm font-semibold"
-                    : "border border-border bg-card text-foreground hover:bg-secondary"
+                  ? "bg-[#00378C] text-white shadow-sm font-semibold"
+                  : "border border-border bg-card text-foreground hover:bg-secondary"
                   }`}
               >
                 <span>{item.label}</span>
 
                 <span
                   className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${active
-                      ? "bg-white/20 text-white"
-                      : "bg-muted text-muted-foreground"
+                    ? "bg-white/20 text-white"
+                    : "bg-muted text-muted-foreground"
                     }`}
                 >
                   {getTabCount(item.value)}
