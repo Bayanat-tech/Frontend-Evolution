@@ -502,7 +502,7 @@ export function HrMasterPage({ config }: { config: HrMasterConfig }) {
           config.gmEndpoint,
           cleanPayload(finalPayload),
           editMode ? "put" : "post",
-          config.gmEndpoint === "formaldesignation" ? { omitUser: true } : undefined,
+          config.gmEndpoint === "formaldesignation" || config.gmEndpoint === "section" ? { omitUser: true } : undefined,
         );
       }
 

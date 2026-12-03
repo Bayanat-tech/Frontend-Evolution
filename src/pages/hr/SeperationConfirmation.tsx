@@ -8,14 +8,20 @@
 //  • Employee lookup comes from the proc API (getDynamicLookup → MSEHR_TRANSACTIONS_MS_HR_EMPLOYEE),
 //    the same source the Employee Master list uses
 //  • Everything else goes through executeWmsInboundSql (raw SQL)
+//  • Procedures (draft / final settlement / process) are called exactly like Payroll Processing:
+//    POST /api/wms/common/procBuildCommonProcedurewmc with val1s1..val1sN
 //
 // Flow:
 //  Company (read-only) → Division → Department → Section → Employee
 //  • blank Division / Department / Section behaves like '%' in the lookups
 //  • picking a lower level back-fills the parent
-//  • Employee lookup only lists employees whose separation was already initiated
+//  • picking an Employee directly back-fills Division / Department / Section
+//    (taken from the proc row; when the proc does not return them, resolved from VW_HR_EMP_MASTER
+//     and the Division / Department / Section masters — see resolveOrg)
 //  • picking an Employee loads HR_EMP_SEPARATIONS (company + employee id) + the final settlement grid
-//  • Save updates the confirmation fields on the same HR_EMP_SEPARATIONS row
+//  • Save updates the confirmation fields on the same HR_EMP_SEPARATIONS row, then runs final settlement
+//  • Draft Figure runs PROC_SEPARATION_DRAFT_SETTLEMENT
+//  • Process Separation runs PROCESS_SEPARATION_PARAMETER (see constant below)
 
 import { useCallback, useState } from "react";
 import { BadgeCheck, ClipboardList, FileText, RotateCcw, Save, Users, X } from "lucide-react";
@@ -28,6 +34,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { useToast } from "../../components/ui/AlertToast";
 import { executeWmsInboundSql } from "../../api/wms"; // adjust path to wherever this actually lives
 import { getDynamicLookup, getLookupValue } from "../../api/lookups";
+import { api } from "../../api/client";
 import { useAuth } from "../../state/AuthContext";
 import { useNavigate } from "react-router-dom";
 
@@ -43,8 +50,8 @@ type ConfirmForm = {
   noticeStart: string; // read-only here
   noticeEnd: string; // read-only here
   separationReason: string; // description, read-only here
-  separationReasonCode: string; // passed to the draft settlement procedure
-  finalSettlementDone: string; // FINAL_SETTLEMENT_DONE, passed to the draft settlement procedure
+  separationReasonCode: string; // passed to the settlement procedures
+  finalSettlementDone: string; // FINAL_SETTLEMENT_DONE (kept for reference; procs now use settlementStatus)
   lcCancelled: "Y" | "N";
   lcCancelledDate: string;
   visaCancelled: "Y" | "N";
@@ -55,6 +62,9 @@ type ConfirmForm = {
   settlementDate: string; // "Expected Settlement Date"
   remarks: string;
 };
+
+type CodeName = { code: string; name: string };
+type Org = { div: CodeName; dept: CodeName; sect: CodeName };
 
 // Column names from HR_SEPERATION_CONFIRMATION_PAGE
 const COL_LC_DATE = "LABOUR_CARD_CANCEL_DATE";
@@ -69,6 +79,19 @@ const EMPLOYEE_LOOKUP_PARAMETER = "MSEHR_TRANSACTIONS_MS_HR_EMPLOYEE";
  * picking a non-initiated employee still shows "Separation is not initiated for this employee".
  */
 const ONLY_SEPARATION_INITIATED = false;
+
+/** Procs return "STATUS = <n>"; this is the value that means success. */
+const PROC_SUCCESS_STATUS = 1;
+
+/**
+ * API parameter name for the Process Separation button (the WHEN '...' in the common proc).
+ *
+ * PROC_SEPARATION_FINAL_SETTLEMENT takes SEVEN values (same list Save sends):
+ *   company, division, employee id, separation date (DD/MM/YYYY), notice start, notice end, reason.
+ * If Process Separation is meant to call a DIFFERENT proc (one that also takes the settlement
+ * status), change this name AND the argument list in handleProcessSeparation to match that proc.
+ */
+const PROCESS_SEPARATION_PARAMETER = "PROC_SEPARATION_FINAL_SETTLEMENT";
 
 // TODO: confirm against prod: SELECT DISTINCT STATUS_FLAG / SETTLEMENT_STATUS FROM HR_EMP_SEPARATIONS
 const STATUS_OPTIONS = [
@@ -123,14 +146,55 @@ const toDmy = (ymd: string) => {
   return y && m && d ? `${d}-${m}-${y}` : "";
 };
 
+/** yyyy-mm-dd → dd/mm/yyyy (what PROC_SEPARATION_FINAL_SETTLEMENT's TO_DATE(...,'DD/MM/YYYY') expects) */
+const toDmySlash = (ymd: string) => {
+  const [y, m, d] = ymd.split("-");
+  return y && m && d ? `${d}/${m}/${y}` : "";
+};
+
 /**
- * Calls an "API parameter" (e.g. PROC_SEPARATION_DRAFT_SETTLEMENT) and returns its P_SQL_OUT string.
- * TODO: wire this ONE function to whatever client you already use for API-parameter calls
- * (vals map to P_VAL1S1..P_VAL1S8, login id goes as P_LOGINID).
+ * Calls an "API parameter" (e.g. PROC_SEPARATION_DRAFT_SETTLEMENT) the same way Payroll Processing does:
+ * POST /api/wms/common/procBuildCommonProcedurewmc with val1s1..val1sN (→ P_VAL1S1..P_VAL1SN).
+ * Returns the proc's P_SQL_OUT text.
  */
-async function callApiParameter(apiName: string, vals: Record<string, string>): Promise<string> {
-  void vals;
-  throw new Error(`callApiParameter is not wired yet (${apiName})`);
+async function callApiParameter(apiName: string, loginId: string, vals: string[]): Promise<string> {
+  const payload: Record<string, string> = {
+    parameter: apiName,
+    loginid: loginId || "",
+  };
+  vals.forEach((v, i) => {
+    payload[`val1s${i + 1}`] = v ?? "";
+  });
+
+  try {
+    const res = await api.post("/api/wms/common/procBuildCommonProcedurewmc", payload);
+    const body = res.data as unknown;
+
+    if (typeof body === "string") return body;
+
+    const r = (body ?? {}) as Record<string, unknown>;
+    const out = r.p_sql_out ?? r.P_SQL_OUT ?? r.message ?? r.data;
+    const text = typeof out === "string" ? out : JSON.stringify(out ?? "");
+
+    if (r.success === false && !text) {
+      throw new Error("Procedure call failed");
+    }
+    return text;
+  } catch (e) {
+    const err = e as {
+      response?: { data?: { details?: string; message?: string } };
+      message?: string;
+    } | null;
+    const d = err?.response?.data;
+    throw new Error(d?.details || d?.message || err?.message || "Procedure call failed");
+  }
+}
+
+/** P_SQL_OUT = "STATUS = <n>\nMESSAGE = <text>" */
+function parseProcOut(out: string): { status: number | null; message: string } {
+  const st = /STATUS\s*=\s*(-?\d+)/.exec(out)?.[1];
+  const message = /MESSAGE\s*=\s*([\s\S]*)$/.exec(out)?.[1]?.trim() || out;
+  return { status: st == null ? null : Number(st), message: message === "NULL" ? "" : message };
 }
 
 const pick = (row: Row | undefined, key: string) => {
@@ -167,6 +231,106 @@ const str = (row: Row, key: string) => (row[key] == null ? "" : String(row[key])
 /** Cascade filter. If the proc does not return that column at all, the filter is skipped. */
 const matchesLevel = (row: Row, key: string, selected: string) =>
   !selected || !(key in row) || str(row, key) === selected.trim();
+
+/**
+ * Division / Department / Section of the picked employee.
+ *  1) whatever the proc row already carries (codes and names)
+ *  2) missing codes/names → VW_HR_EMP_MASTER (matched by employee id ignoring leading zeros, or by employee code)
+ *  3) codes known but names still blank → the Division / Department / Section masters
+ * Every step is best-effort; failures are logged and never block the separation load.
+ */
+async function resolveOrg(
+  companyCode: string,
+  employeeId: string,
+  employeeCode: string,
+  row: Parameters<typeof getLookupValue>[0],
+): Promise<Org> {
+  const org: Org = {
+    div: { code: lv(row, "DIV_CODE"), name: lv(row, "DIV_NAME") },
+    dept: { code: lv(row, "DEPT_CODE"), name: lv(row, "DEPT_NAME") },
+    sect: { code: lv(row, "SECTION_CODE"), name: lv(row, "SECTION_NAME") },
+  };
+
+  const incomplete = () =>
+    !org.div.code || !org.div.name || !org.dept.code || !org.dept.name || !org.sect.code || !org.sect.name;
+
+  // 2) employee view
+  if (incomplete()) {
+    try {
+      const idPart = employeeId
+        ? `LTRIM(EMPLOYEE_ID,'0') = LTRIM('${sqlEscape(employeeId)}','0')`
+        : "1 = 0";
+      const codePart = employeeCode ? `EMPLOYEE_CODE = '${sqlEscape(employeeCode)}'` : "1 = 0";
+      const extra = (
+        await runSql(`
+          SELECT DIV_CODE, DIV_NAME, DEPT_CODE, DEPT_NAME, SECTION_CODE, SECTION_NAME
+          FROM VW_HR_EMP_MASTER
+          WHERE COMPANY_CODE = '${sqlEscape(companyCode)}'
+            AND (${idPart} OR ${codePart})
+            AND ROWNUM = 1
+        `)
+      )[0];
+      if (extra) {
+        org.div = { code: org.div.code || pick(extra, "DIV_CODE"), name: org.div.name || pick(extra, "DIV_NAME") };
+        org.dept = { code: org.dept.code || pick(extra, "DEPT_CODE"), name: org.dept.name || pick(extra, "DEPT_NAME") };
+        org.sect = {
+          code: org.sect.code || pick(extra, "SECTION_CODE"),
+          name: org.sect.name || pick(extra, "SECTION_NAME"),
+        };
+      }
+    } catch (err) {
+      console.warn("resolveOrg: VW_HR_EMP_MASTER lookup failed", err);
+    }
+  }
+
+  // 3) names from the masters
+  if (org.div.code && !org.div.name) {
+    try {
+      const r = (
+        await runSql(`
+          SELECT DIV_NAME FROM MS_HR_DIVISION
+          WHERE COMPANY_CODE = '${sqlEscape(companyCode)}' AND DIV_CODE = '${sqlEscape(org.div.code)}' AND ROWNUM = 1
+        `)
+      )[0];
+      org.div.name = pick(r, "DIV_NAME");
+    } catch (err) {
+      console.warn("resolveOrg: division name lookup failed", err);
+    }
+  }
+  if (org.dept.code && !org.dept.name) {
+    try {
+      const r = (
+        await runSql(`
+          SELECT DEPT_NAME FROM MS_HR_DEPARTMENT
+          WHERE COMPANY_CODE = '${sqlEscape(companyCode)}'
+            AND DIV_CODE LIKE '${likeValue(org.div.code)}'
+            AND DEPT_CODE = '${sqlEscape(org.dept.code)}' AND ROWNUM = 1
+        `)
+      )[0];
+      org.dept.name = pick(r, "DEPT_NAME");
+    } catch (err) {
+      console.warn("resolveOrg: department name lookup failed", err);
+    }
+  }
+  if (org.sect.code && !org.sect.name) {
+    try {
+      const r = (
+        await runSql(`
+          SELECT SECTION_NAME FROM MS_HR_SECTION
+          WHERE COMPANY_CODE = '${sqlEscape(companyCode)}'
+            AND DIV_CODE LIKE '${likeValue(org.div.code)}'
+            AND DEPT_CODE LIKE '${likeValue(org.dept.code)}'
+            AND SECTION_CODE = '${sqlEscape(org.sect.code)}' AND ROWNUM = 1
+        `)
+      )[0];
+      org.sect.name = pick(r, "SECTION_NAME");
+    } catch (err) {
+      console.warn("resolveOrg: section name lookup failed", err);
+    }
+  }
+
+  return org;
+}
 
 /* ── queries ── */
 function buildSeparationQuery(companyCode: string, employeeId: string) {
@@ -338,8 +502,9 @@ export default function SeparationConfirmationPage() {
   const [loadingRecord, setLoadingRecord] = useState(false);
   const [saving, setSaving] = useState(false);
   const [drafting, setDrafting] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const navigate = useNavigate();
-  const busy = loadingRecord || saving || drafting;
+  const busy = loadingRecord || saving || drafting || processing;
   const hasEmployee = Boolean(empId);
 
   const setField = <K extends keyof ConfirmForm>(key: K, value: ConfirmForm[K]) => {
@@ -543,42 +708,15 @@ export default function SeparationConfirmationPage() {
 
     setLoadingRecord(true);
     try {
-      // The proc row may not carry the org hierarchy → fetch it from the employee view when missing
-      // (Draft Figure needs the Division code).
-      let div = { code: lv(row, "DIV_CODE"), name: lv(row, "DIV_NAME") };
-      let dept = { code: lv(row, "DEPT_CODE"), name: lv(row, "DEPT_NAME") };
-      let sect = { code: lv(row, "SECTION_CODE"), name: lv(row, "SECTION_NAME") };
-
-      if (!div.code || !dept.code || !sect.code) {
-        try {
-          const extra = (
-            await runSql(`
-              SELECT DIV_CODE, DIV_NAME, DEPT_CODE, DEPT_NAME, SECTION_CODE, SECTION_NAME
-              FROM VW_HR_EMP_MASTER
-              WHERE COMPANY_CODE = '${sqlEscape(companyCode)}'
-                AND EMPLOYEE_ID = '${sqlEscape(pickedEmpId)}'
-                AND ROWNUM = 1
-            `)
-          )[0];
-          if (extra) {
-            div = { code: div.code || pick(extra, "DIV_CODE"), name: div.name || pick(extra, "DIV_NAME") };
-            dept = { code: dept.code || pick(extra, "DEPT_CODE"), name: dept.name || pick(extra, "DEPT_NAME") };
-            sect = {
-              code: sect.code || pick(extra, "SECTION_CODE"),
-              name: sect.name || pick(extra, "SECTION_NAME"),
-            };
-          }
-        } catch {
-          /* hierarchy is a convenience; the separation load below still decides success */
-        }
-      }
-
-      setDivCode(div.code);
-      setDivDisplay(div.name);
-      setDeptCode(dept.code);
-      setDeptDisplay(dept.name);
-      setSectCode(sect.code);
-      setSectDisplay(sect.name);
+      // Division / Department / Section: from the proc row, else resolved from the employee view + masters
+      // (Draft Figure / Save / Process need the Division code).
+      const org = await resolveOrg(companyCode, pickedEmpId, value, row);
+      setDivCode(org.div.code);
+      setDivDisplay(org.div.name);
+      setDeptCode(org.dept.code);
+      setDeptDisplay(org.dept.name);
+      setSectCode(org.sect.code);
+      setSectDisplay(org.sect.name);
 
       const rows = await runSql(buildSeparationQuery(companyCode, pickedEmpId));
       if (rows.length === 0) {
@@ -617,70 +755,108 @@ export default function SeparationConfirmationPage() {
     setDirty(true);
   };
 
-  /* ── save ── */
-  const handleSave = useCallback(async () => {
+  /* ── validation shared by Save / Draft Figure / Process Separation ── */
+  const validate = (): boolean => {
     if (!empId) {
       toast.warning("Select an Employee");
-      return;
+      return false;
     }
     if (!form.payMonth) {
       toast.warning("Pay Month is required");
-      return;
+      return false;
     }
     if (!form.payYear) {
       toast.warning("Pay Year is required");
-      return;
+      return false;
     }
     if (!form.statusFlag) {
       toast.warning("Status is required");
-      return;
+      return false;
     }
     if (!form.settlementStatus) {
       toast.warning("Settlement Status is required");
-      return;
+      return false;
     }
     if (!form.actSeparationDate) {
       toast.warning("Actual Separation Date is required");
-      return;
+      return false;
     }
     if (!form.settlementDate) {
       toast.warning("Expected Settlement Date is required");
-      return;
+      return false;
     }
+    return true;
+  };
+
+  /** Draft Figure / Process Separation are usable as soon as the required fields are filled (no prior Save needed). */
+  const canAct =
+    !busy &&
+    hasEmployee &&
+    Boolean(
+      form.payMonth &&
+        form.payYear &&
+        form.statusFlag &&
+        form.settlementStatus &&
+        form.actSeparationDate &&
+        form.settlementDate,
+    );
+
+  /* ── save ── */
+  const handleSave = useCallback(async () => {
+    if (!validate()) return;
 
     setSaving(true);
     try {
+      // 1) persist the confirmation fields on the separation row
       await executeWmsInboundSql(buildUpdateQuery(companyCode, empId, loginid, form));
-      toast.success("Separation confirmed successfully");
       setDirty(false);
+
+      // 2) run the final settlement proc (P_VAL1S1..S7), then refresh the settlement grid
+      const out = await callApiParameter("PROC_SEPARATION_FINAL_SETTLEMENT", loginid, [
+        companyCode, // P_VAL1S1 company
+        divCode, // P_VAL1S2 division
+        empId, // P_VAL1S3 employee id
+        toDmySlash(form.actSeparationDate), // P_VAL1S4 separation date
+        toDmySlash(form.noticeStart), // P_VAL1S5 notice start
+        toDmySlash(form.noticeEnd), // P_VAL1S6 notice end
+        form.separationReasonCode, // P_VAL1S7 separation reason
+      ]);
+      const { status, message } = parseProcOut(out);
+      if (status !== null && status !== PROC_SUCCESS_STATUS) {
+        toast.warning(message || "Separation saved, but final settlement failed");
+      } else {
+        toast.success(message || "Separation confirmed successfully");
+      }
+      await loadSettlement(empId);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Unable to save separation");
     } finally {
       setSaving(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [empId, form, companyCode, loginid]);
+  }, [empId, form, companyCode, loginid, divCode, loadSettlement, toast]);
 
   /* ── PB action buttons ── */
   // Draft Figure → PROC_SEPARATION_DRAFT_SETTLEMENT (P_VAL1S1..S8), then refresh the settlement grid
   const handleDraftFigure = async () => {
-    if (!empId) return;
-    if (!form.actSeparationDate) {
-      toast.warning("Actual Separation Date is required");
-      return;
-    }
+    if (!validate()) return;
     setDrafting(true);
     try {
-      const out = await callApiParameter("PROC_SEPARATION_DRAFT_SETTLEMENT", {
-        val1s1: companyCode,
-        val1s2: divCode,
-        val1s3: empId,
-        val1s4: form.finalSettlementDone || "N",
-        val1s5: toDmy(form.actSeparationDate),
-        val1s6: toDmy(form.noticeStart),
-        val1s7: toDmy(form.noticeEnd),
-        val1s8: form.separationReasonCode,
-      });
+      // persist pending edits first so the draft runs against what is on screen
+      if (dirty) {
+        await executeWmsInboundSql(buildUpdateQuery(companyCode, empId, loginid, form));
+        setDirty(false);
+      }
+      const out = await callApiParameter("PROC_SEPARATION_DRAFT_SETTLEMENT", loginid, [
+        companyCode, // P_VAL1S1
+        divCode, // P_VAL1S2
+        empId, // P_VAL1S3
+        form.settlementStatus || "N", // P_VAL1S4 — follows the Settlement Status dropdown
+        toDmy(form.actSeparationDate), // P_VAL1S5
+        toDmy(form.noticeStart), // P_VAL1S6
+        toDmy(form.noticeEnd), // P_VAL1S7
+        form.separationReasonCode, // P_VAL1S8
+      ]);
       // P_SQL_OUT = "STATUS = <n>\nMESSAGE = <text>"
       const message = /MESSAGE\s*=\s*([\s\S]*)$/.exec(out)?.[1]?.trim() || out;
       toast.info(message || "Draft settlement completed");
@@ -692,10 +868,50 @@ export default function SeparationConfirmationPage() {
     }
   };
 
-  // TODO: wire to the procedure the PB "Process Separation" button calls.
+  // Process Separation → PROCESS_SEPARATION_PARAMETER, then reload the record + settlement grid
+  const handleProcessSeparation = async () => {
+    if (!validate()) return;
+    if (!window.confirm("Process separation for this employee? This cannot be undone.")) return;
 
-  const handleProcessSeparation = () => {
-    toast.info("Process Separation is not wired yet");
+    setProcessing(true);
+    try {
+      // persist pending edits first so the proc runs against what is on screen
+      if (dirty) {
+        await executeWmsInboundSql(buildUpdateQuery(companyCode, empId, loginid, form));
+        setDirty(false);
+      }
+
+      // PROC_SEPARATION_FINAL_SETTLEMENT = 7 values, same order as Save.
+      // (Sending the draft-style 8-value list put the settlement status "Y" into the separation-date
+      //  slot → TO_DATE('Y', ...) → ORA-01858.) If PROCESS_SEPARATION_PARAMETER is changed to another
+      //  proc, match this list to that proc's P_VAL1S1..N.
+      const out = await callApiParameter(PROCESS_SEPARATION_PARAMETER, loginid, [
+        companyCode, // P_VAL1S1 company
+        divCode, // P_VAL1S2 division
+        empId, // P_VAL1S3 employee id
+        toDmySlash(form.actSeparationDate), // P_VAL1S4 separation date (DD/MM/YYYY)
+        toDmySlash(form.noticeStart), // P_VAL1S5 notice start
+        toDmySlash(form.noticeEnd), // P_VAL1S6 notice end
+        form.separationReasonCode, // P_VAL1S7 separation reason
+      ]);
+
+      const { status, message } = parseProcOut(out);
+      if (status !== null && status !== PROC_SUCCESS_STATUS) {
+        toast.warning(message || "Separation could not be processed");
+        return;
+      }
+      toast.success(message || "Separation processed successfully");
+
+      // reload the record + grid so the screen shows the processed state
+      const rows = await runSql(buildSeparationQuery(companyCode, empId));
+      if (rows[0]) setForm(mapRowToForm(rows[0]));
+      setDirty(false);
+      await loadSettlement(empId);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unable to process separation");
+    } finally {
+      setProcessing(false);
+    }
   };
 
   /* ─────────────────────────────────────────────────────────── */
@@ -974,7 +1190,7 @@ export default function SeparationConfirmationPage() {
               size="sm"
               variant="outline"
               onClick={() => void handleDraftFigure()}
-              disabled={busy || !hasEmployee || dirty}
+              disabled={!canAct}
             >
               {drafting ? "Drafting" : "Draft Figure"}
             </Button>
@@ -982,10 +1198,10 @@ export default function SeparationConfirmationPage() {
               type="button"
               size="sm"
               variant="outline"
-              onClick={handleProcessSeparation}
-              disabled={busy || !hasEmployee || dirty}
+              onClick={() => void handleProcessSeparation()}
+              disabled={!canAct}
             >
-              Process Separation
+              {processing ? "Processing" : "Process Separation"}
             </Button>
           </div>
 

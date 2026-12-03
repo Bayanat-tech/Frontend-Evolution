@@ -1,6 +1,6 @@
 import { CompanyLogoField } from "./CompanyLogoField";
 import { LookupField } from "../../components/ui/LookupField";
-import { loadInboundCountryLookup } from "../../utils/lookupLoaders";
+import { loadInboundCountryLookup, loadInboundCurrencyLookup } from "../../utils/lookupLoaders";
 import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Edit2, Eye, EyeOff, FileText, Plus, Save, Search, Trash2, X } from "lucide-react";
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ColumnDef, ColumnFiltersState } from "@tanstack/react-table";
@@ -22,7 +22,7 @@ type SecurityField = {
   requiredOnCreate?: boolean;
   disabledOnAdd?: boolean;
   disabledOnEdit?: boolean;
-  type?: "text" | "number" | "email" | "password" | "select" | "date" | "year" | "textarea";
+  type?: "text" | "number" | "email" | "password" | "select" | "date" | "year" | "textarea" | "checkbox";
   options?: { label: string; value: string }[];
   optionsFromMaster?: string;
   optionValue?: string;
@@ -39,6 +39,8 @@ type SecurityField = {
   nullable?: boolean; // number field: empty stays empty (NULL) instead of 0
   clearOnEdit?: boolean; // blank this field when opening edit (e.g. passwords)
   param?: string; // procedure slot, e.g. "val1s2" / "val1n1" (Column90 saves)
+  // when this field changes, returns other form values to set (e.g. payroll date -> pay month/year)
+  onChangeSet?: (value: unknown, form: Record<string, unknown>) => Record<string, unknown>;
 };
 
 export type SecurityMutationContext = {
@@ -93,6 +95,24 @@ const MONTHS = [
 const withSection = (section: string, fields: SecurityField[]): SecurityField[] =>
   fields.map((field) => ({ ...field, section }));
 
+/**
+ * Reads month/year out of a date value.
+ * Accepts "YYYY-MM-DD" (also ISO with time), "DD/MM/YYYY", "DD-MM-YYYY" or a Date.
+ * Month is returned as "1".."12" to match the MONTHS option values.
+ */
+const getMonthYear = (value: unknown): { month: string; year: string } | null => {
+  if (!value) return null;
+  if (value instanceof Date && !isNaN(value.getTime())) {
+    return { month: String(value.getMonth() + 1), year: String(value.getFullYear()) };
+  }
+  const s = String(value).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return { month: String(Number(m[2])), year: m[1] };
+  m = s.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})/);
+  if (m) return { month: String(Number(m[2])), year: m[3] };
+  return null;
+};
+
 /** Maps form fields -> procedure slots (field.param) for executeDynamicMutationColumn90. */
 function buildColumn90Params(
   parameter: string,
@@ -131,6 +151,15 @@ const getCompanyViaProc: SecurityListFn = async ({ page, limit, search, loginId 
   const start = (page - 1) * limit;
   return { tableData: filtered.slice(start, start + limit), count: filtered.length };
 };
+
+/** Keeps only rows of the given company. Rows without a company_code column are returned untouched. */
+function filterRowsByCompany(rows: Record<string, unknown>[], companyCode: string): Record<string, unknown>[] {
+  if (!Array.isArray(rows) || !companyCode) return rows;
+  const codeOf = (row: Record<string, unknown>) => row.company_code ?? row.COMPANY_CODE ?? row.companyCode;
+  if (!rows.some((row) => codeOf(row) !== undefined)) return rows;
+  const wanted = companyCode.trim().toUpperCase();
+  return rows.filter((row) => String(codeOf(row) ?? "").trim().toUpperCase() === wanted);
+}
 
 function getLoginId(user: unknown) {
   const u = (user ?? {}) as Record<string, unknown>;
@@ -258,11 +287,11 @@ export const securityMasterConfigs: Record<string, SecurityMasterConfig> = {
         { name: "city", param: "val1s6", maxLength: 20, label: "City", table: true, width: 140 },
         { name: "country", param: "val1s7", maxLength: 5, label: "Country", table: true, width: 140 },
         { name: "comp_short_name", param: "val1s20", maxLength: 10, label: "Short Name", table: false },
+        { name: "emp_document_path", param: "val1s39", maxLength: 200, label: "Employee Document Path", table: false },
         { name: "contact_number", param: "val1s19", maxLength: 30, label: "Contact Number", table: false },
         { name: "phone", param: "val1s21", maxLength: 25, label: "Phone", table: false },
         { name: "fax", param: "val1s22", maxLength: 25, label: "Fax", table: false },
         { name: "email", param: "val1s23", maxLength: 50, type: "email", label: "Email", table: false },
-        { name: "curr_code", param: "val1s24", maxLength: 3, label: "Currency Code", table: false },
         { name: "enterprice_code", param: "val1s31", maxLength: 5, label: "Enterprise Code", table: false },
         { name: "default_div", param: "val1s44", maxLength: 3, label: "Default Division", table: false },
         { name: "emp_prefix", param: "val1s43", maxLength: 1, label: "Employee Prefix", table: false },
@@ -271,60 +300,51 @@ export const securityMasterConfigs: Record<string, SecurityMasterConfig> = {
         { name: "company_logo", param: "val1s17", label: "Company Logo", maxLength: 225, table: false }, // rendered by CompanyLogoField
         { name: "company_logo_awsurl", param: "val1s18", maxLength: 500, label: "Company Logo AWS URL", table: false },
       ]),
-      ...withSection("Billing, Licence & Paths", [
+      // ---- Payroll Setup: only the fields shown on the original screen ----
+      ...withSection("Payroll Setup", [
+        { name: "fin_year_start", param: "val1s37", type: "date", label: "Financial Year Start", table: false },
+        { name: "fin_year_end", param: "val1s38", type: "date", label: "Financial Year End", table: false },
+        { name: "curr_code", param: "val1s24", maxLength: 3, label: "Currency", table: false },
+        {
+          name: "payroll_date",
+          param: "val1s25",
+          type: "date",
+          label: "Payroll Date",
+          table: false,
+          // picking a payroll date auto-fills Pay Month and Pay Year (both stay editable under "Others")
+          onChangeSet: (value) => {
+            const my = getMonthYear(value);
+            return my ? { pay_month: my.month, pay_year: my.year } : {};
+          },
+        },
+        { name: "normal_working_hrs", param: "val1n4", type: "number", nullable: true, label: "Normal Working Hrs", table: false },
+        { name: "probation_period", param: "val1n3", type: "number", nullable: true, label: "Probation Days", table: false },
+        { name: "payroll_calc_type", param: "val1s34", type: "select", options: CALC_TYPE, label: "Payroll Calculation Type", table: false },
+        { name: "day_off1", param: "val1s32", maxLength: 1, label: "Day Off 1", table: false },
+        { name: "day_off1_half_day", param: "val1s35", type: "checkbox", label: "Day Off 1 Half Day", table: false },
+        { name: "day_off2", param: "val1s33", maxLength: 1, label: "Day Off 2", table: false },
+        { name: "day_off2_half_day", param: "val1s36", type: "checkbox", label: "Day Off 2 Half Day", table: false },
+        { name: "tax_included", param: "val1s27", type: "select", options: YN, label: "Tax Applicable (Y/N)", table: false },
+        { name: "midmonth_payroll", param: "val1s28", type: "select", options: YN, label: "Midmonth Payroll Applicable (Y/N)", table: false },
+        { name: "payroll_status", param: "val1s26", type: "select", options: [{ label: "Draft", value: "D" }, { label: "Final", value: "F" }], label: "Payroll Status", table: false },
+      ]),
+      ...withSection("SIF Details", [
+        { name: "employer_cr_no", param: "val1s45", maxLength: 20, label: "Employer CR No", table: false },
+        { name: "pay_cr_no", param: "val1s46", maxLength: 20, label: "Payer CR No", table: false },
+        { name: "wips_file_path", param: "val1s47", maxLength: 500, label: "WPS File Path", table: false },
+      ]),
+      ...withSection("Billing & Licence", [
         { name: "bl_section_1", param: "val1s8", type: "textarea", fullWidth: true, maxLength: 4000, label: "BL Section 1", table: false },
         { name: "bl_section_2", param: "val1s9", type: "textarea", fullWidth: true, maxLength: 4000, label: "BL Section 2", table: false },
         { name: "stmt_of_accounts", param: "val1s10", type: "textarea", fullWidth: true, maxLength: 500, label: "Statement of Accounts", table: false },
         { name: "picking_path", param: "val1s12", type: "textarea", fullWidth: true, maxLength: 4000, label: "Picking Path", table: false },
         { name: "app_license_001", param: "val1s11", maxLength: 30, label: "App Licence", table: false },
-        { name: "wips_file_path", param: "val1s47", maxLength: 500, label: "WIPS File Path", table: false },
-        { name: "emp_document_path", param: "val1s39", maxLength: 200, label: "Employee Document Path", table: false },
       ]),
       ...withSection("Mail Settings", [
         { name: "mail_server", param: "val1s13", maxLength: 250, label: "Mail Server", table: false },
         { name: "mail_email", param: "val1s14", maxLength: 250, label: "Mail Email", table: false },
         { name: "mail_pwd", param: "val1s15", maxLength: 50, type: "password", clearOnEdit: true, placeholder: "Enter password", editPlaceholder: "Leave blank to keep current password", label: "Mail Password", table: false },
         { name: "bill_auth_pwd", param: "val1s16", maxLength: 20, type: "password", clearOnEdit: true, placeholder: "Enter password", editPlaceholder: "Leave blank to keep current password", label: "Bill Auth Password", table: false },
-      ]),
-      ...withSection("Payroll", [
-        { name: "payroll_date", param: "val1s25", type: "date", label: "Payroll Date", table: false },
-        { name: "pay_month", param: "val1n1", type: "select", options: MONTHS, label: "Pay Month", table: false },
-        { name: "pay_year", param: "val1n2", type: "year", label: "Pay Year", table: false },
-        { name: "payroll_status", param: "val1s26", type: "select", options: YN, label: "Payroll Status", table: false },
-        { name: "payroll_calc_type", param: "val1s34", type: "select", options: CALC_TYPE, label: "Payroll Calc Type", table: false },
-        { name: "month_payroll_calc", param: "val1s50", type: "select", options: CALC_TYPE, label: "Month Payroll Calc", table: false },
-        { name: "payroll_day", param: "val1n6", type: "number", nullable: true, label: "Payroll Day", table: false },
-        { name: "payroll_cutoff_date", param: "val1s42", type: "date", label: "Payroll Cutoff Date", table: false },
-        { name: "prev_payroll_month", param: "val1n7", type: "select", options: MONTHS, label: "Prev Payroll Month", table: false },
-        { name: "prev_payroll_year", param: "val1n8", type: "year", label: "Prev Payroll Year", table: false },
-        { name: "prev_payroll_day", param: "val1s63", type: "number", nullable: true, label: "Prev Payroll Day", table: false },
-        { name: "tax_included", param: "val1s27", type: "select", options: YN, label: "Tax Included", table: false },
-        { name: "midmonth_payroll", param: "val1s28", type: "select", options: YN, label: "Mid-month Payroll", table: false },
-        { name: "payroll_lock", param: "val1s48", type: "select", options: YN, label: "Payroll Lock", table: false },
-        { name: "current_payroll_run", param: "val1s61", type: "select", options: YN, label: "Current Payroll Run", table: false },
-        { name: "jv_pass_mandatory", param: "val1s51", type: "select", options: YN, label: "JV Pass Mandatory", table: false },
-        { name: "multi_currency", param: "val1s58", type: "select", options: YN, label: "Multi Currency", table: false },
-        { name: "sal_reg_fmt", param: "val1s49", maxLength: 2, label: "Salary Register Format", table: false },
-        { name: "ot_format", param: "val1s60", maxLength: 2, label: "OT Format", table: false },
-        { name: "employer_cr_no", param: "val1s45", maxLength: 20, label: "Employer CR No", table: false },
-        { name: "pay_cr_no", param: "val1s46", maxLength: 20, label: "Pay CR No", table: false },
-        { name: "cola_threshold_val", param: "val1n9", type: "number", nullable: true, label: "COLA Threshold", table: false },
-        { name: "cola_low_val", param: "val1n10", type: "number", nullable: true, label: "COLA Low", table: false },
-        { name: "cola_high_val", param: "val1s62", type: "number", nullable: true, label: "COLA High", table: false },
-      ]),
-      ...withSection("Working Time, Leave & Financial Year", [
-        { name: "normal_working_hrs", param: "val1n4", type: "number", nullable: true, label: "Normal Working Hours", table: false },
-        { name: "probation_period", param: "val1n3", type: "number", nullable: true, label: "Probation Period", table: false },
-        { name: "lieu_days_extra_hours", param: "val1n5", type: "number", nullable: true, label: "Lieu Days Extra Hours", table: false },
-        { name: "day_off1", param: "val1s32", maxLength: 1, label: "Day Off 1", table: false },
-        { name: "day_off2", param: "val1s33", maxLength: 1, label: "Day Off 2", table: false },
-        { name: "day_off1_half_day", param: "val1s35", type: "select", options: YN, label: "Day Off 1 Half Day", table: false },
-        { name: "day_off2_half_day", param: "val1s36", type: "select", options: YN, label: "Day Off 2 Half Day", table: false },
-        { name: "lve_resume_validate", param: "val1s52", type: "select", options: YN, label: "Leave Resume Validate", table: false },
-        { name: "lve_days_calc", param: "val1s59", type: "select", options: YN, label: "Leave Days Calc", table: false },
-        { name: "fin_year_start", param: "val1s37", type: "date", label: "Financial Year Start", table: false },
-        { name: "fin_year_end", param: "val1s38", type: "date", label: "Financial Year End", table: false },
-        { name: "annvy_leave_dt", param: "val1s41", type: "date", label: "Anniversary Leave Date", table: false },
       ]),
       ...withSection("HR Payroll E-mail", [
         { name: "hr_payroll_email", param: "val1s40", maxLength: 50, label: "HR Payroll Email", table: false },
@@ -333,6 +353,31 @@ export const securityMasterConfigs: Record<string, SecurityMasterConfig> = {
         { name: "hr_payroll_email_mesg", param: "val1s55", maxLength: 50, label: "Email Message", table: false },
         { name: "hr_payroll_email_filepath", param: "val1s56", maxLength: 250, label: "Email File Path", table: false },
         { name: "hr_payroll_email_cc", param: "val1s57", maxLength: 155, label: "Email CC", table: false },
+      ]),
+      // ---- Everything else from the old Payroll / Working Time sections ----
+      ...withSection("Others", [
+        // auto-filled from Payroll Date, still editable
+        { name: "pay_month", param: "val1n1", type: "select", options: MONTHS, label: "Pay Month", table: false },
+        { name: "pay_year", param: "val1n2", type: "year", label: "Pay Year", table: false },
+        //{ name: "month_payroll_calc", param: "val1s50", type: "select", options: CALC_TYPE, label: "Month Payroll Calc", table: false },
+        { name: "payroll_day", param: "val1n6", type: "number", nullable: true, label: "Payroll Day", table: false },
+        //{ name: "payroll_cutoff_date", param: "val1s42", type: "date", label: "Payroll Cutoff Date", table: false },
+        //{ name: "prev_payroll_month", param: "val1n7", type: "select", options: MONTHS, label: "Prev Payroll Month", table: false },
+        //{ name: "prev_payroll_year", param: "val1n8", type: "year", label: "Prev Payroll Year", table: false },
+        { name: "prev_payroll_day", param: "val1s63", type: "number", nullable: true, label: "Prev Payroll Day", table: false },
+        { name: "payroll_lock", param: "val1s48", type: "select", options: YN, label: "Payroll Lock", table: false },
+        { name: "current_payroll_run", param: "val1s61", type: "select", options: YN, label: "Current Payroll Run", table: false },
+        { name: "jv_pass_mandatory", param: "val1s51", type: "select", options: YN, label: "JV Pass Mandatory", table: false },
+        { name: "multi_currency", param: "val1s58", type: "select", options: YN, label: "Multi Currency", table: false },
+        { name: "sal_reg_fmt", param: "val1s49", maxLength: 2, label: "Salary Register Format", table: false },
+        { name: "ot_format", param: "val1s60", maxLength: 2, label: "OT Format", table: false },
+        { name: "cola_threshold_val", param: "val1n9", type: "number", nullable: true, label: "COLA Threshold", table: false },
+        { name: "cola_low_val", param: "val1n10", type: "number", nullable: true, label: "COLA Low", table: false },
+        { name: "cola_high_val", param: "val1s62", type: "number", nullable: true, label: "COLA High", table: false },
+        { name: "lieu_days_extra_hours", param: "val1n5", type: "number", nullable: true, label: "Lieu Days Extra Hours", table: false },
+        { name: "lve_resume_validate", param: "val1s52", type: "select", options: YN, label: "Leave Resume Validate", table: false },
+        { name: "lve_days_calc", param: "val1s59", type: "select", options: YN, label: "Leave Days Calc", table: false },
+        { name: "annvy_leave_dt", param: "val1s41", type: "date", label: "Anniversary Leave Date", table: false },
       ]),
     ],
     deleteEnabled: true,
@@ -478,6 +523,25 @@ const textareaClass = inputClass.replace("h-7", "min-h-[72px] py-1");
 export function SecurityMasterPage({ config }: { config: SecurityMasterConfig }) {
   const { user } = useAuth();
   const ownCompanyOnly = config.master === "sec_company" && user?.isPlatformAdmin !== true;
+  const authCompanyCode = String(user?.company_code ?? "");
+
+  // Country dropdown: existing loader, limited to the logged-in company
+  const loadCountryOptions = useMemo(
+    () => async (...args: Parameters<typeof loadInboundCountryLookup>) => {
+      const rows = (await loadInboundCountryLookup(...args)) as unknown as Record<string, unknown>[];
+      return filterRowsByCompany(rows, authCompanyCode) as any;
+    },
+    [authCompanyCode],
+  );
+
+  // Currency dropdown: same pattern as country, loader lives in utils/lookupLoaders
+  const loadCurrencyOptions = useMemo(
+    () => async () => {
+      const rows = (await loadInboundCurrencyLookup(authCompanyCode)) as unknown as Record<string, unknown>[];
+      return rows as any; // already filtered by company_code in the SQL
+    },
+    [authCompanyCode],
+  );
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [query, setQuery] = useState("");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -724,6 +788,8 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
   const updateFormField = (field: SecurityField, value: unknown) => {
     setForm((current) => {
       const next = { ...current, [field.name]: value };
+      // generic hook: a field can set other fields when it changes (e.g. payroll date -> pay month/year)
+      if (field.onChangeSet) Object.assign(next, field.onChangeSet(value, next));
       if (isModuleData) {
         if (field.name === "app_code") {
           next.app_code = String(value ?? "").toUpperCase();
@@ -788,14 +854,25 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
       key={field.name}
       className={field.fullWidth ? "col-span-full" : undefined}
     >
-      {config.master === "sec_company" && field.name === "country" ? (
+      {config.master === "sec_company" && field.name === "curr_code" ? (
+        <LookupField
+          compact
+          value={String(form.curr_code || "")}
+          valueField="curr_code"
+          displayFields={["curr_code", "curr_name"]}
+          columns={[{ field: "curr_code", header: "Code" }, { field: "curr_name", header: "Currency" }]}
+          loadOptions={loadCurrencyOptions}
+          onChange={(value) => updateFormField(field, value)}
+          disabled={saving || logoUploading}
+        />
+      ) : config.master === "sec_company" && field.name === "country" ? (
         <LookupField
           compact
           value={String(form.country || "")}
           valueField="country_code"
           displayFields={["country_code", "country_name"]}
           columns={[{ field: "country_code", header: "Code" }, { field: "country_name", header: "Country" }]}
-          loadOptions={loadInboundCountryLookup}
+          loadOptions={loadCountryOptions}
           onChange={(value) => updateFormField(field, value)}
           disabled={saving || logoUploading}
         />
@@ -1180,6 +1257,21 @@ function renderInput(
   }
   if (field.type === "year") {
     return <YearPicker value={value} disabled={disabled} placeholder={field.placeholder} onChange={onChange} />;
+  }
+  if (field.type === "checkbox") {
+    // stored as "Y" / "N"
+    return (
+      <label className="flex h-7 items-center gap-2 text-sm text-slate-700">
+        <input
+          type="checkbox"
+          disabled={disabled}
+          checked={String(value ?? "").trim().toUpperCase() === "Y"}
+          onChange={(event) => onChange(event.target.checked ? "Y" : "N")}
+          className="h-4 w-4 rounded border-slate-300 accent-[#00378C]"
+        />
+        Half Day
+      </label>
+    );
   }
   if (field.type === "select") {
     const options = selectOptions.length ? selectOptions : field.options || [];

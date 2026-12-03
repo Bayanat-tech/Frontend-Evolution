@@ -690,6 +690,18 @@ function JVDocument({
             }
           }
 
+          if (!resolvedCurrCode) {
+            try {
+              const ci = await getCompanyInfo();
+              if (ci && (ci.currency || (ci as any).CURRENCY)) {
+                resolvedCurrCode = String(ci.currency || (ci as any).CURRENCY).trim().toUpperCase();
+              }
+            } catch {}
+            if (!resolvedCurrCode) {
+              resolvedCurrCode = (user?.company_code || "").toUpperCase() === "AMKSA" ? "SAR" : "SAR";
+            }
+          }
+
           if (resolvedCurrCode) {
             try {
               const currencyRows = await getDynamicFinanceLookup({
@@ -962,7 +974,7 @@ function JVDocument({
         mapped = await Promise.all(
           mapped.map(async (m) => {
             try {
-              const invNo = text((m as Record<string, unknown>).inv_no);
+              const invNo = text((m as Record<string, unknown>).inv_no).trim();
               if (!invNo) return m;
               const resp = await getFinanceOutstanding(divCode, invNo, detail.ac_code, docType, editMode ? form.doc_no : undefined);
               const balance = resp?.balances?.[0];
@@ -973,12 +985,14 @@ function JVDocument({
                   ref_no: balance.doc_no || (balance as any).ref_no || (m as Record<string, unknown>).ref_no || "",
                   inv_amt: balance.original_amount,
                   c_bal_amt_org: balance.outstanding_amount,
+                  is_fully_paid: (balance as any).is_fully_paid ?? false,
                 } as TransactionChildRow;
               }
               return {
                 ...m,
                 inv_amt: 0,
                 c_bal_amt_org: 0,
+                is_fully_paid: true,
               } as TransactionChildRow;
             } catch {
               return m;
@@ -986,11 +1000,12 @@ function JVDocument({
           }),
         );
 
-        // Filter out fully paid invoices (outstanding <= 0 and not allocated) when creating a new transaction
+        // Filter out fully paid invoices (outstanding <= 0.01 and not allocated) when creating a new transaction
         if (!editMode) {
           mapped = mapped.filter((m) => {
             const bal = Number(m.c_bal_amt_org != null ? m.c_bal_amt_org : m.inv_amt ?? 0);
-            return bal > 0.001 || Number(m.amount || 0) > 0.001;
+            const isFullyPaid = (m as any).is_fully_paid === true || bal <= 0.01;
+            return !isFullyPaid || Number(m.amount || 0) > 0.01;
           });
         }
 

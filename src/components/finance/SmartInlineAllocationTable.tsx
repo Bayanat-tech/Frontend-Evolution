@@ -154,8 +154,8 @@ export function SmartInlineAllocationTable({
     childTable === "invoice"
       ? [
           { key: "sr", header: "#", width: 26, align: "center" },
-          { key: "inv_no", header: "Invoice No", width: 104, align: "left" },
-          { key: "ref_no", header: "Voucher No", width: 104, align: "left" },
+          { key: "inv_no", header: "Invoice No", width: 180, align: "left" },
+          { key: "ref_no", header: "Voucher No", width: 120, align: "left" },
           { key: "inv_date", header: "Invoice Date", width: 120, align: "left" },
           { key: "inv_amt", header: "Invoice Amount", width: 104, align: "right" },
           { key: "outstanding", header: "Outstanding", width: 100, align: "right" },

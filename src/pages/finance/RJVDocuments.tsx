@@ -768,7 +768,7 @@ function JVDocument({
                 const targetRows = (childRows || []) as TransactionChildRow[];
                 await Promise.all(
                   targetRows.map(async (child, idx) => {
-                    const invNo = text((child as Record<string, unknown>).inv_no);
+                    const invNo = text((child as Record<string, unknown>).inv_no).trim();
                     if (!invNo) return;
                     try {
                       const resp = await getFinanceOutstanding(mapped.div_code, invNo, detail.ac_code, docType, editor.row.doc_no);
@@ -1073,17 +1073,18 @@ function JVDocument({
         mapped = await Promise.all(
           mapped.map(async (m) => {
             try {
-              const invNo = text((m as Record<string, unknown>).inv_no);
+              const invNo = text((m as Record<string, unknown>).inv_no).trim();
               if (!invNo) return m;
               const resp = await getFinanceOutstanding(divCode, invNo, detail.ac_code, docType, editMode ? form.doc_no : undefined);
               const balance = resp?.balances?.[0];
               if (balance && !balance.error && !(balance as any).is_cancelled && balance.original_amount > 0) {
                 return {
                   ...m,
-                  inv_no: balance.inv_no || (m as Record<string, unknown>).inv_no,
+                  inv_no: (balance.inv_no || (m as Record<string, unknown>).inv_no || "").toString().trim(),
                   ref_no: balance.doc_no || (balance as any).ref_no || (m as Record<string, unknown>).ref_no || "",
                   inv_amt: balance.original_amount,
                   c_bal_amt_org: balance.outstanding_amount,
+                  is_fully_paid: (balance as any).is_fully_paid || balance.outstanding_amount <= 0.01,
                 } as TransactionChildRow;
               }
               return {
@@ -1097,11 +1098,12 @@ function JVDocument({
           }),
         );
 
-        // Filter out fully paid invoices (outstanding <= 0 and not allocated) when creating a new transaction
+        // Filter out fully paid invoices (outstanding <= 0.01 and not allocated) when creating a new transaction
         if (!editMode) {
           mapped = mapped.filter((m) => {
             const bal = Number(m.c_bal_amt_org != null ? m.c_bal_amt_org : m.inv_amt ?? 0);
-            return bal > 0.001 || Number(m.amount || 0) > 0.001;
+            const isFullyPaid = (m as any).is_fully_paid === true || bal <= 0.01;
+            return !isFullyPaid || Number(m.amount || 0) > 0.01;
           });
         }
 

@@ -1,9 +1,3 @@
-// Interview Evaluation form — new UI (modelled on AddGradeMasterForm):
-//  • forwardRef + useImperativeHandle → parent header "Save" button calls save()
-//  • Freight-style collapsible sections + shared Field block
-//  • toast for validation / API feedback (no inline alert banner)
-//  • No bottom Cancel/Submit row — List / Close / Save live in the page header
-
 import { ChevronDown, IdCard, ListChecks, StickyNote, UserCog } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -12,14 +6,17 @@ import {
 import { getDynamicLookup } from "../../api/lookups";
 import { useToast } from "../../components/ui/AlertToast";
 import { Field } from "../../components/ui/Formblocks";
+import { ParamLookup } from "../../components/ui/HrLookups";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { useAuth } from "../../state/AuthContext";
 import hrIntEvalFormServiceInstance from "./upsertHrIntEvalFormApi";
+import { getInterviewEvalReportHtml } from "../../api/transactions";
+import { NewReportDialog } from "../../components/new_report_format";
 
-/* ✅ Expose save() to the parent (header Save button) */
 export type InterviewEvalFormHandle = {
   save: () => Promise<void>;
+  print: () => void;
 };
 
 // ── Evaluation options ──────────────────────────────────────────────────────
@@ -57,9 +54,13 @@ export type TInterviewEval = {
   sign_4?: string;
 };
 
-type DeptOption = {
-  dept_code: string;
-  dept_name: string;
+type ApplicantOption = {
+  cand_no: string;
+  cand_name: string;
+  pos_appl_for: string;
+  dept: string;
+  intvr_name: string;
+  intrvw_date: string;
 };
 
 type FormMode = "add" | "edit" | "view";
@@ -103,6 +104,130 @@ const EMPTY: TInterviewEval = {
   obs_comment: "",
   sign_4: "",
 };
+
+/* ─────────────────────────────────────────────────────────────
+   Report (form aur list page dono isko use karte hain)
+   ───────────────────────────────────────────────────────────── */
+type LookupRow = Record<string, unknown>;
+
+const clean = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
+
+// lowercase aur UPPERCASE dono keys handle karta hai
+const pick = (row: LookupRow, key: string): string => clean(row[key] ?? row[key.toUpperCase()]);
+
+// code ke badle naam; lookup fail ho ya match na mile to code wapas
+async function lookupName(
+  parameter: string,
+  loginid: string,
+  companyCode: string,
+  code: unknown,
+  codeKey: string,
+  nameKey: string,
+): Promise<string> {
+  const wanted = clean(code);
+  if (!wanted) return "";
+  try {
+    const res: unknown = await getDynamicLookup({ parameter, loginid, code1: companyCode });
+    const data = Array.isArray(res) ? res : (res as { data?: unknown } | null)?.data;
+    const rows = Array.isArray(data) ? (data as LookupRow[]) : [];
+    const match = rows.find((r) => pick(r, codeKey) === wanted);
+    return (match && pick(match, nameKey)) || wanted;
+  } catch {
+    return wanted;
+  }
+}
+
+/**
+ * openReport(data, true)  -> saved record, backend DB se padhega (Actions column)
+ * openReport(data)        -> screen ka data print hoga (Add / Edit / View)
+ * reportDialog ko component ke JSX mein render karna zaroori hai.
+ */
+export function useInterviewEvalReport(loginid: string, companyCode: string) {
+  const [open, setOpen] = useState(false);
+  const [html, setHtml] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const openReport = useCallback(
+    async (data: Record<string, unknown>, saved = false) => {
+      setOpen(true);
+      setHtml(null);
+      setError("");
+      setLoading(true);
+      try {
+        const [deptName, interviewerName] = await Promise.all([
+          lookupName("HR_CAM_DEPARTMENT_DEPTCODE", loginid, companyCode, data.dept, "dept_code", "dept_name"),
+          lookupName("HR_DROPDOWN_MS_HR_EMPLOYEE", loginid, companyCode, data.intvr_name, "employee_id", "rpt_name"),
+        ]);
+        setHtml(
+          await getInterviewEvalReportHtml({
+            parameter: "HR_INT_EVAL_FORM_REPORT",
+            loginid,
+            company_code: companyCode,
+            dept_name: deptName,
+            interviewer_name: interviewerName,
+            ...(saved ? { doc_no: data.doc_no } : { record: data }),
+          }),
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load report. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loginid, companyCode],
+  );
+
+  const openInNewWindow = () => {
+    if (!html) return;
+    const url = window.URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    const win = window.open(url, "_blank");
+    if (win) setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+    else window.URL.revokeObjectURL(url);
+  };
+
+  const downloadPdf = () => {
+    if (!html) return;
+    document.getElementById("interview-eval-print-iframe")?.remove();
+    const frame = document.createElement("iframe");
+    frame.id = "interview-eval-print-iframe";
+    frame.setAttribute("sandbox", "allow-same-origin allow-scripts allow-modals");
+    frame.style.cssText =
+      "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+    frame.onload = () =>
+      setTimeout(() => {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      }, 300);
+    frame.srcdoc = html;
+    document.body.appendChild(frame);
+  };
+
+  const reportDialog = (
+    <NewReportDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+        setHtml(null);
+      }}
+      title="Interview Evaluation Form"
+      htmlContent={html}
+      loading={loading}
+      error={error || null}
+      meta={{
+        companyName: companyCode,
+        user: loginid,
+        period: "-",
+        status: "Interview Evaluation",
+        generatedAt: new Date().toLocaleString(),
+      }}
+      onOpenInNewWindow={openInNewWindow}
+      onDownloadPdf={downloadPdf}
+    />
+  );
+
+  return { openReport, reportDialog };
+}
 
 /* ─────────────────────────────────────────────────────────────
    CollapsibleSection — Freight panel with a clickable title bar.
@@ -170,45 +295,62 @@ export const Addinterviewevalform = forwardRef<InterviewEvalFormHandle, Props>(
         : { ...EMPTY },
     );
     const [errors, setErrors] = useState<Partial<Record<keyof TInterviewEval, string>>>({});
-    const [deptList, setDeptList] = useState<DeptOption[]>([]);
+    const [applicantList, setApplicantList] = useState<ApplicantOption[]>([]);
 
-    // ── Load departments ──────────────────────────────────────────────────
-    const loadDepts = useCallback(async () => {
+    // ── Load applicants — parameter "MST_HR_HR_APPLICANT_INFO" ────────────
+    // Used only to autofill the candidate/interview fields when a Candidate No
+    // is picked; the dropdown itself is rendered by ParamLookup.
+    const loadApplicants = useCallback(async () => {
       try {
         const res = await getDynamicLookup({
-          parameter: "HR_CAM_DEPARTMENT_DEPTCODE",
+          parameter: "MST_HR_HR_APPLICANT_INFO",
           loginid: user?.loginid ?? "",
           code1: user?.company_code ?? "",
-          code2: "",
-          code3: "",
-          code4: "",
-          number1: 0,
-          number2: 0,
-          number3: 0,
-          number4: 0,
-          date1: null,
-          date2: null,
-          date3: null,
-          date4: null,
         });
-        const list = Array.isArray(res) ? (res as Record<string, unknown>[]) : [];
-        setDeptList(
-          list.map((d) => ({
-            dept_code: String(d.DEPT_CODE ?? d.dept_code ?? ""),
-            dept_name: String(d.DEPT_NAME ?? d.dept_name ?? ""),
+        // handle both `[...]` and `{ success, data: [...] }` response shapes
+        const rows = Array.isArray(res)
+          ? res
+          : Array.isArray((res as { data?: unknown })?.data)
+            ? (res as { data: unknown[] }).data
+            : [];
+        setApplicantList(
+          (rows as Record<string, unknown>[]).map((r) => ({
+            cand_no: String(r.cand_no ?? r.CAND_NO ?? ""),
+            cand_name: String(r.cand_name ?? r.CAND_NAME ?? ""),
+            pos_appl_for: String(r.pos_appl_for ?? r.POS_APPL_FOR ?? ""),
+            dept: String(r.dept ?? r.DEPT ?? ""),
+            intvr_name: String(r.intvr_name ?? r.INTVR_NAME ?? ""),
+            intrvw_date: toDate(r.intrvw_date ?? r.INTRVW_DATE),
           })),
         );
       } catch {
-        // non-critical; dropdown will be empty
+        // non-critical; autofill simply won't happen
       }
     }, [user?.loginid, user?.company_code]);
 
     useEffect(() => {
-      void loadDepts();
-    }, [loadDepts]);
+      void loadApplicants();
+    }, [loadApplicants]);
 
     const set = (key: keyof TInterviewEval, value: unknown) =>
       setForm((prev) => ({ ...prev, [key]: value }));
+
+    // Selecting a candidate fills cand_name / pos_appl_for / dept / intvr_name / intrvw_date.
+    // Clearing the lookup clears them again.
+    const handleApplicantChange = (candNo: string) => {
+      const a = applicantList.find((r) => r.cand_no === String(candNo));
+      setForm((prev) => ({
+        ...prev,
+        cand_no: candNo,
+        cand_name: a?.cand_name ?? "",
+        pos_appl_for: a?.pos_appl_for ?? "",
+        dept: a?.dept ?? "",
+        intvr_name: a?.intvr_name ?? "",
+        intrvw_date: a?.intrvw_date ?? "",
+      }));
+    };
+
+    const lockClass = readonly ? "pointer-events-none opacity-70" : "";
 
     // ── Validation ────────────────────────────────────────────────────────
     const validate = (): string | null => {
@@ -274,9 +416,16 @@ export const Addinterviewevalform = forwardRef<InterviewEvalFormHandle, Props>(
       }
     };
 
-    /* ✅ Expose save() to parent */
+    // Print — screen par jo data hai wahi report mein jata hai (Add / Edit / View)
+    const { openReport, reportDialog } = useInterviewEvalReport(
+      user?.loginid ?? "",
+      user?.company_code ?? "",
+    );
+
+    /* ✅ Expose save() / print() to parent */
     useImperativeHandle(ref, () => ({
       save: handleSubmit,
+      print: () => void openReport(form),
     }));
 
     // ── Field helpers ─────────────────────────────────────────────────────
@@ -336,7 +485,20 @@ export const Addinterviewevalform = forwardRef<InterviewEvalFormHandle, Props>(
 
             {textField("Doc Date", "doc_date", "date", true)}
             {textField("Ref No", "doc_ref_no")}
-            {textField("Candidate No", "cand_no")}
+
+            <Field label="Candidate No">
+              {/* stores cand_no; the lookup displays the candidate name */}
+              <div className={lockClass}>
+                <ParamLookup
+                  parameter="MST_HR_HR_APPLICANT_INFO"
+                  valueField="cand_no"
+                  descField="cand_name"
+                  descHeader="Candidate No"
+                  value={form.cand_no ?? ""}
+                  onChange={(v) => handleApplicantChange(String(v ?? ""))}
+                />
+              </div>
+            </Field>
           </div>
         </CollapsibleSection>
 
@@ -346,25 +508,32 @@ export const Addinterviewevalform = forwardRef<InterviewEvalFormHandle, Props>(
             {textField("Position Applied For", "pos_appl_for")}
 
             <Field label="Department" required error={errors.dept}>
-              <Select
-                disabled={readonly}
-                value={
-                  deptList.some((d) => d.dept_code === String(form.dept ?? ""))
-                    ? String(form.dept ?? "")
-                    : ""
-                }
-                onChange={(e) => set("dept", e.target.value)}
-              >
-                <option value="">-- Select Department --</option>
-                {deptList.map((d) => (
-                  <option key={d.dept_code} value={d.dept_code}>
-                    {d.dept_code} - {d.dept_name}
-                  </option>
-                ))}
-              </Select>
+              <div className={lockClass}>
+                <ParamLookup
+                  parameter="HR_CAM_DEPARTMENT_DEPTCODE"
+                  valueField="dept_code"
+                  descField="dept_name"
+                  descHeader="Department"
+                  value={form.dept ?? ""}
+                  onChange={(v) => set("dept", v)}
+                />
+              </div>
             </Field>
 
-            {textField("Interviewer Name", "intvr_name")}
+            <Field label="Interviewer Name">
+              {/* stores employee_id; the lookup displays the employee name */}
+              <div className={lockClass}>
+                <ParamLookup
+                  parameter="HR_DROPDOWN_MS_HR_EMPLOYEE"
+                  valueField="employee_id"
+                  descField="rpt_name"
+                  descHeader="Interviewer Name"
+                  value={form.intvr_name ?? ""}
+                  onChange={(v) => set("intvr_name", v)}
+                />
+              </div>
+            </Field>
+
             {textField("Interview Date", "intrvw_date", "date")}
 
             <Field label="Hired">
@@ -401,6 +570,8 @@ export const Addinterviewevalform = forwardRef<InterviewEvalFormHandle, Props>(
             {textField("Interviewer Signature / Name", "sign_4")}
           </div>
         </CollapsibleSection>
+
+        {reportDialog}
       </div>
     );
   },

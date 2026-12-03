@@ -29,6 +29,7 @@ const OutstandingStatementPage: React.FC = () => {
   const { user } = useAuth();
   const companyCode = user?.company_code ?? "";
   const loginId = user?.loginid ?? user?.username ?? "";
+  const userCurrency = (user as any)?.currency || (user as any)?.base_curr_code || "OMR";
 
   // ── Filter values ─────────────────────────────────────────────────────────
   const [values, setValues] = useState<Record<string, any>>({
@@ -261,11 +262,11 @@ const OutstandingStatementPage: React.FC = () => {
       code2: division,
       code3: ac.length && !ac.includes("All") ? ac.join(",") : "All",
       code4: groups.length && !groups.includes("All") ? groups.join(",") : "All",
-      code5: "OMR",
+      code5: userCurrency,
       code6: formatDateOracle(values.asOnDate),
       code20: "RAWSQL",
     };
-  }, [values, division, reportType, loginId, companyCode]);
+  }, [values, division, reportType, loginId, companyCode, userCurrency]);
 
   const reportTitle = useMemo(
     () =>

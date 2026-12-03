@@ -1,6 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import {
-  ArrowLeft, ClipboardCheck, Edit2, Eye, Loader2, Plus, RefreshCw, Save, Trash2, X,
+  ArrowLeft, ClipboardCheck, Edit2, Eye, Loader2, Plus, Printer, RefreshCw, Save, Trash2, X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { executeDynamicDelete, getDynamicLookup } from "../../api/lookups";
@@ -9,7 +9,11 @@ import { Button } from "../../components/ui/Button";
 import { DataTable } from "../../components/ui/DataTable";
 import { Dialog } from "../../components/ui/Dialog";
 import { useAuth } from "../../state/AuthContext";
-import { Addinterviewevalform, type InterviewEvalFormHandle } from "./Addinterviewevalform";
+import {
+  Addinterviewevalform,
+  useInterviewEvalReport,
+  type InterviewEvalFormHandle,
+} from "./Addinterviewevalform";
 
 type InterviewEvalRow = {
   doc_no: string;
@@ -178,6 +182,9 @@ export function InterviewEvalPage() {
     }
   };
 
+  /* ── Print (Actions column) ── */
+  const { openReport, reportDialog } = useInterviewEvalReport(loginid, companyCode);
+
   /* ── Delete ── */
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -252,7 +259,7 @@ export function InterviewEvalPage() {
       {
         id: "actions",
         header: "Actions",
-        size: 110,
+        size: 140,
         enableSorting: false,
         enableColumnFilter: false,
         cell: ({ row }) => (
@@ -275,6 +282,14 @@ export function InterviewEvalPage() {
             </button>
             <button
               type="button"
+              className="h-6 w-6 grid place-items-center text-slate-500 hover:text-[#00378C] hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+              onClick={() => void openReport(row.original, true)}
+              title="Print"
+            >
+              <Printer size={13} />
+            </button>
+            <button
+              type="button"
               className="h-6 w-6 grid place-items-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
               onClick={() => setDeleteTarget(row.original)}
               title="Delete"
@@ -286,12 +301,9 @@ export function InterviewEvalPage() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [openReport],
   );
 
-  /* ─────────────────────────────────────────────────────────
-     EDITOR — Full-page, Freight-style header (with Save button)
-     ───────────────────────────────────────────────────────── */
   if (view === "editor") {
     const isView = editorMode === "view";
     const title =
@@ -333,6 +345,15 @@ export function InterviewEvalPage() {
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={handleCloseEditor} disabled={saving}>
               <X size={14} /> Close
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => formRef.current?.print()}
+              disabled={saving}
+            >
+              <Printer size={14} /> Print
             </Button>
             {!isView && (
               <Button type="button" size="sm" onClick={handleHeaderSave} disabled={saving}>
@@ -421,6 +442,8 @@ export function InterviewEvalPage() {
           Confirm delete for document <strong>{deleteTarget?.doc_no}</strong>?
         </p>
       </Dialog>
+
+      {reportDialog}
     </section>
   );
 }
