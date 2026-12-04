@@ -2194,7 +2194,8 @@ function isPamsDashboardRoute(pathname: string) {
 }
 
 function isPamsRoute(pathname: string) {
-  return pathname.toLowerCase().includes("/hcm/");
+  const p = pathname.toLowerCase();
+  return p.includes("/hcm/") || p.includes("/pams/");
 }
 
 function getPamsMatchText(context: WorkspaceRouteContext) {
