@@ -21,6 +21,7 @@ type PayComponentRow = {
   pay_comp_id: string;
   pay_comp_desc: string;
   pay_comp_amt: number;
+  curr_code?: string;
 };
 
 type PayCompMasterRow = {
@@ -246,6 +247,7 @@ export function HrJoiningPage() {
           .map((rec) => ({
             pay_comp_id: pick(rec, "pay_comp_id"),
             pay_comp_amt: pick(rec, "pay_comp_amt"),
+            curr_code: pick(rec, "curr_code"),
           }))
           .filter((d) => d.pay_comp_id)
           .map((d, i) => {
@@ -255,6 +257,7 @@ export function HrJoiningPage() {
               pay_comp_id: id,
               pay_comp_desc: payCompDescMap.get(id) ?? id,
               pay_comp_amt: Number(d.pay_comp_amt ?? 0),
+              curr_code: String(d.curr_code ?? ""),
             };
           });
 

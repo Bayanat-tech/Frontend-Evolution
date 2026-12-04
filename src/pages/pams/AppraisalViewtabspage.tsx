@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import AppraisalLogDialog from "./AppraisalLogDialog";
 import { useAuth } from "../../state/AuthContext";
-import { pamsSelect, pamsUpdateRatings } from "../../api/pams";
+import { pamsSave, pamsSelect, pamsUpdateRatings } from "../../api/pams";
 import TaskDetailsAppraisalTab from "./Taskdetailsappraisaltab";
 import TaskCharacterAppraisalTab from "./Taskcharacterappraisaltab";
 import TaskGoalAppraisalTab from "./Taskgoalappraisaltab";
@@ -518,12 +518,15 @@ const AppraisalViewTabsPage: React.FC = () => {
         }
       }
       const ratingToSend = (action === "S" || action === "A" || action === "D") ? (finalRating ?? 0) : 0;
-      await pamsSelect({
-        parameter: "update_appraisal_status", loginid,
-        code1: docNo, code2: employeeCode, code3: action,
-        code4: action === "R" ? reason : "",
-        number1: ratingToSend,
-      });
+      await pamsSave({
+  parameter: "update_appraisal_status",
+  loginid,
+  val1s1: docNo,
+  val1s2: employeeCode,
+  val1s3: action,
+  val1s4: action === "R" ? reason : "",
+  val1n1: ratingToSend,
+});
       const msg = action === "D" ? "Saved as draft" : action === "S" ? "Submitted successfully" : action === "A" ? "Approved successfully" : "Rejected successfully";
       setNotice({ type: "success", message: msg });
       setTimeout(() => navigate(-1), 900);
@@ -644,7 +647,17 @@ const AppraisalViewTabsPage: React.FC = () => {
     }
 
     setSavingAction("SB");
+    
     try {
+      const allRows = [
+    ...taskRowsRef.current,
+    ...charRowsRef.current,
+    ...goalRowsRef.current,
+    ...skillRowsRef.current,
+  ];
+  if (allRows.length > 0) {
+    await pamsUpdateRatings(allRows as Record<string, unknown>[]);
+  }
       await pamsSelect({
         parameter: "sent_back_appraisal",
         loginid,
@@ -654,6 +667,7 @@ const AppraisalViewTabsPage: React.FC = () => {
         code4: selectedLevel.EMPLOYEE_CODE_ID,
         code5: sentBackReason.trim(),
         code6: periodNumber,
+        number1: finalRating ?? 0,
       });
 
       setNotice({

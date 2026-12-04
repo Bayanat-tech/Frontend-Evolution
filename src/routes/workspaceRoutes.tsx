@@ -270,6 +270,7 @@ import { KpiAssignmentPage } from "../pages/pams/KpiAssignmentpage";
 import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
+import { LeaveEntitlementEditor } from "../pages/hr/leave_entitlement/LeaveEntitlementEditor";
 
 /* ============================================================================
  * TYPES
@@ -757,6 +758,21 @@ const hrRoutes: WorkspaceRoute[] = [
     match: (context) => isHrRoute(context) && isHrEmployeeProfileRoute(context),
     element: () => <EmployeeProfilePage />,
   },
+  {
+  name: "Leave Entitlement",
+  match: ({ pathname }) =>
+    pathname.toLowerCase().includes(
+      "/workspace/hcm/hcm/employee/leave_entitlement"
+    ),
+  element: () => (
+    <LeaveEntitlementEditor
+      onClose={() => window.history.back()}
+      onSaved={async (message: string) => {
+        console.log(message);
+      }}
+    />
+  ),
+},
 
   // ── Memos & forms ──
   {
@@ -769,6 +785,11 @@ const hrRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hr/transactions/memo_and_forms/addition/deduction_letter"),
     element: () => <SalaryAdditionDeductionMainPage />,
   },
+          {
+      name: "HR Absent Process Memo",
+      match: ({ pathname }) => pathname.toLowerCase().includes("/workspace/hcm/hcm/memos/absent_process_memo"),
+      element: () => <AbsentProcessPage />,
+    },
 
   // ── Grade / salary ──
   {
@@ -2202,7 +2223,8 @@ function isPamsDashboardRoute(pathname: string) {
 }
 
 function isPamsRoute(pathname: string) {
-  return pathname.toLowerCase().includes("/hcm/");
+  const p = pathname.toLowerCase();
+  return p.includes("/hcm/") || p.includes("/pams/");
 }
 
 function getPamsMatchText(context: WorkspaceRouteContext) {
