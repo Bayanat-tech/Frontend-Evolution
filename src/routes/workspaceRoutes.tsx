@@ -271,6 +271,7 @@ import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
 import { LeaveEntitlementEditor } from "../pages/hr/leave_entitlement/LeaveEntitlementEditor";
+import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
 
 /* ============================================================================
  * TYPES
@@ -1912,6 +1913,11 @@ const hrPayComponentRoutes: WorkspaceRoute[] = [
     name: "HR Employee Pay Units",
     match: (context) => isHrRoute(context) && isHrEmployeePayUnitsRoute(context),
     element: () => <HrEmployeePayUnits />,
+  },
+  {
+    name: "Appointment Letter",
+    match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hr/transactions/memo_and_forms/appoinment_letter"),
+    element: () => <HrAppointmentLetterPage />,
   },
   {
     name: "HR Pay Units",
