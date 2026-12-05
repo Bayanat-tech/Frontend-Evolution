@@ -186,12 +186,12 @@ const S = {
   },
   ratingChipWrap: { marginLeft: "10px", flexShrink: 0 },
   actions: {
-    marginLeft: "auto",
-    display: "flex" as const,
-    alignItems: "center" as const,
-    gap: "8px",
-    flexWrap: "wrap" as const,
-  },
+  marginLeft: "auto",
+  display: "flex" as const,
+  alignItems: "center" as const,
+  gap: "8px",
+  flexWrap: "wrap" as const,
+},
   tabBar: {
     background: "#f8fafc",
     borderBottom: "1px solid #e5e7eb",
@@ -224,6 +224,20 @@ const S = {
     marginBottom: "10px",
   },
 };
+
+const ACTION_BTN: React.CSSProperties = {
+  height: "32px",
+  width: "auto",
+  minWidth: "0",
+  padding: "0 14px",
+  fontSize: "13px",
+  lineHeight: 1,
+  gap: "6px",
+  justifyContent: "center",
+  whiteSpace: "nowrap",
+  flexShrink: 0,
+};
+const ICON_SIZE = 14;
 
 
 const RatingChip: React.FC<{ rating: number; weightageConfig: WeightageConfig }> = ({
@@ -283,7 +297,7 @@ const AppraisalViewTabsPage: React.FC = () => {
   const [createdBy, setCreatedBy] = useState<string>(
     prefetchedRow ? text(prefetchedRow.CREATED_BY) : ""
   );
-  const [hasActedBefore, setHasActedBefore] = useState(false);
+  const [lastActionBy, setLastActionBy] = useState("");
 
   // ─── Totals (all four categories) ───
   const [taskTotal, setTaskTotal] = useState<number>(0);
@@ -348,8 +362,12 @@ const AppraisalViewTabsPage: React.FC = () => {
   const isReadOnly =
     mode === "view" || (sourceTab !== "" && sourceTab !== "PENDING");
   const loginKey = loginid.trim().toUpperCase();
+  const hasActedBefore =
+  lastActionBy !== "" && lastActionBy === loginKey && nextActionBy !== loginKey;
   const isApprover = APPROVER_IDS.includes(loginid.trim());
   const isMyTurn = nextActionBy !== "" && nextActionBy === loginKey;
+  const sentBackToMe = normAction(docInfo.lastAction) === "SENTBACK" && isMyTurn;
+  const effectiveHasActed = hasActedBefore && !sentBackToMe;
   const showActionButtons = !isReadOnly;
   const showApproveRejectButtons =
     showActionButtons && !isFinalized && isApprover && isMyTurn;
@@ -387,6 +405,7 @@ const AppraisalViewTabsPage: React.FC = () => {
           setDeptHead(text(f.DEPT_HEAD));
           setAppraisalDocNo(text(f.APPRAISAL_DOC_NO));
           setNextActionBy(nextActionBy);
+          setLastActionBy(text(f.LAST_ACTION_BY).trim().toUpperCase());
           setFlowLevel(currentFlowLevel);
           setFinalApproved(text(f.FINAL_APPROVED) || "NO");
           setCreatedBy(text(f.CREATED_BY));
@@ -421,13 +440,7 @@ const AppraisalViewTabsPage: React.FC = () => {
         }
 
         const me = loginid.trim().toUpperCase();
-        setHasActedBefore(
-          (historyRes as Row[]).some(
-            (h) =>
-              text(h.ACTION_BY).trim().toUpperCase() === me &&
-              /SUBMIT|APPROV/i.test(text(h.ACTION))
-          )
-        );
+        const hasActedBefore = lastActionBy !== "" && lastActionBy === loginKey && nextActionBy !== loginKey;
 
         const isMyTurn = nextActionBy === loginid.trim().toUpperCase();
         if (isMyTurn) setUserFlowLevel(0);
@@ -467,39 +480,58 @@ const AppraisalViewTabsPage: React.FC = () => {
     const emptySkill = skillRowsRef.current.filter(r => !r.RATING || Number(r.RATING) === 0);
     if (emptySkill.length) missing.push(`Skill — Rating missing for ${emptySkill.length} KPI(s)`);
 
-    const isEmployee = loginid.trim().toUpperCase() === employeeCode.trim().toUpperCase();
-    let appraiseeComment = appraiseeCommentRef.current.text?.trim() || "";
-    let appraiserComment = appraiserCommentRef.current.text?.trim() || "";
-    try {
-      const commentLog = await pamsSelect<{ FLOW_LEVEL: number | string; COMMENT_TYPE: string; COMMENT_TEXT: string; COMMENT_DATE?: string; }>({
-        parameter: "get_appraisal_comments_log", loginid, code1: docNo,
-      });
-      const rows = commentLog || [];
-      const appraiseeRows = rows
-        .filter(r => String(r.COMMENT_TYPE).toUpperCase() === "APPRAISEE" && String(r.FLOW_LEVEL) === "0")
-        .sort((a, b) => new Date(b.COMMENT_DATE || 0).getTime() - new Date(a.COMMENT_DATE || 0).getTime());
-      const currentAppraiserLevel = appraiserCommentRef.current.level || flowLevel;
-      const appraiserRows = rows
-        .filter(r => String(r.COMMENT_TYPE).toUpperCase() === "APPRAISER" && String(r.FLOW_LEVEL) === String(currentAppraiserLevel))
-        .sort((a, b) => new Date(b.COMMENT_DATE || 0).getTime() - new Date(a.COMMENT_DATE || 0).getTime());
-      if (!appraiseeComment && appraiseeRows.length > 0) {
-        appraiseeComment = String(appraiseeRows[0].COMMENT_TEXT || "").trim();
-        appraiseeCommentRef.current = { text: appraiseeComment, level: 0 };
-      }
-      if (!appraiserComment && appraiserRows.length > 0) {
-        appraiserComment = String(appraiserRows[0].COMMENT_TEXT || "").trim();
-        appraiserCommentRef.current = { text: appraiserComment, level: currentAppraiserLevel };
-      }
-    } catch (error) { console.error("Failed to load comments for validation:", error); }
+        const isEmployee = loginid.trim().toUpperCase() === employeeCode.trim().toUpperCase();
+let appraiseeComment = appraiseeCommentRef.current.text?.trim() || "";
+let appraiserComment = appraiserCommentRef.current.text?.trim() || "";
+try {
+  const commentLog = await pamsSelect<{
+    FLOW_LEVEL: number | string;
+    COMMENT_TYPE: string;
+    COMMENT_BY: string;
+    COMMENT_TEXT: string;
+    COMMENT_DATE?: string;
+  }>({
+    parameter: "get_appraisal_comments_log", loginid, code1: docNo,
+  });
+  const rows = commentLog || [];
+  const byDateDesc = (a: { COMMENT_DATE?: string }, b: { COMMENT_DATE?: string }) =>
+    new Date(b.COMMENT_DATE || 0).getTime() - new Date(a.COMMENT_DATE || 0).getTime();
 
-    if (isEmployee) { if (!appraiseeComment) missing.push("Comments — Appraisee comment is required"); }
-    else { if (!appraiserComment) missing.push("Comments — Appraiser comment is required"); }
-    return missing;
-  };
+  const appraiseeRows = rows
+    .filter((r) => String(r.COMMENT_TYPE).toUpperCase() === "APPRAISEE")
+    .sort(byDateDesc);
+  const appraiserRows = rows
+    .filter(
+      (r) =>
+        String(r.COMMENT_TYPE).toUpperCase() === "APPRAISER" &&
+        String(r.COMMENT_BY).trim().toUpperCase() === loginid.trim().toUpperCase()
+    )
+    .sort(byDateDesc);
+
+  if (!appraiseeComment && appraiseeRows.length > 0) {
+    appraiseeComment = String(appraiseeRows[0].COMMENT_TEXT || "").trim();
+    appraiseeCommentRef.current = { text: appraiseeComment, level: 0 };
+  }
+  if (!appraiserComment && appraiserRows.length > 0) {
+    appraiserComment = String(appraiserRows[0].COMMENT_TEXT || "").trim();
+    appraiserCommentRef.current = { text: appraiserComment, level: flowLevel };
+  }
+} catch (error) {
+  console.error("Failed to load comments for validation:", error);
+}
+
+if (isEmployee) {
+  if (!appraiseeComment) missing.push("Comments — Appraisee comment is required");
+} else {
+  if (!appraiserComment) missing.push("Comments — Appraiser comment is required");
+}
+return missing;
+      };
 
   // reason is only used for Reject ("R") — sent in code4 of update_appraisal_status
   const handleAction = async (action: "D" | "S" | "A" | "R", reason = "") => {
     if (isReadOnly) return;
+    if (savingAction) return;
     setNotice(null);
     setSavingAction(action);
     try {
@@ -509,11 +541,11 @@ const AppraisalViewTabsPage: React.FC = () => {
 
         const appraiserText = appraiserCommentRef.current.text?.trim() || "";
         const appraiserLevel = Number(appraiserCommentRef.current.level || flowLevel || 0);
-        if (appraiserText && !hasActedBefore) {
+        if (appraiserText && !effectiveHasActed) {
           await pamsSelect({ parameter: "save_appraisal_comment", loginid, code1: docNo, code2: employeeCode, code3: String(appraiserLevel), code4: "APPRAISER", code5: appraiserText });
         }
         const appraiseeText = appraiseeCommentRef.current.text?.trim() || "";
-        if (appraiseeText && !hasActedBefore) {
+        if (appraiseeText && !effectiveHasActed) {
           await pamsSelect({ parameter: "save_appraisal_comment", loginid, code1: docNo, code2: employeeCode, code3: "0", code4: "APPRAISEE", code5: appraiseeText });
         }
       }
@@ -617,6 +649,7 @@ const AppraisalViewTabsPage: React.FC = () => {
 
   const handleSentBack = async () => {
     if (isReadOnly) return;
+    if (savingAction) return;
 
     if (!sentBackReason.trim()) {
       setNotice({
@@ -756,92 +789,112 @@ const AppraisalViewTabsPage: React.FC = () => {
           )}
 
           <div style={S.actions}>
-            {showSaveSubmitButtons && (
-              <>
-                <Button
-                  type="button"
-                  className={BTN_BLUE}
-                  disabled={busy}
-                  onClick={async (e) => {
-                    e.preventDefault(); e.stopPropagation();
-                    scrollTop();
-                    await handleAction("D");
-                  }}
-                >
-                  {savingAction === "D" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save size={13} />}
-                  {savingAction === "D" ? "Saving..." : "Save Draft"}
-                </Button>
-                <Button
-                  type="button"
-                  className={BTN_BLUE}
-                  disabled={busy}
-                  onClick={async (e) => {
-                    e.preventDefault(); e.stopPropagation();
-                    scrollTop();
-                    await handleSubmitClick();
-                  }}
-                >
-                  {savingAction === "S" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send size={13} />}
-                  {savingAction === "S" ? "Submitting..." : "Submit"}
-                </Button>
-                {showSendBack && (
-                  <Button
-                    type="button"
-                    className={BTN_BLUE}
-                    disabled={busy}
-                    onClick={() => { scrollTop(); void openSentBackPopup(); }}
-                  >
-                    <Undo2 size={13} /> Send Back
-                  </Button>
-                )}
-              </>
-            )}
+  {showSaveSubmitButtons && (
+    <>
+      <Button
+        type="button"
+        className={BTN_BLUE}
+        style={ACTION_BTN}
+          disabled={savingAction !== null}
+        onClick={async (e) => {
+          e.preventDefault(); e.stopPropagation();
+          scrollTop();
+          await handleAction("D");
+        }}
+      >
+        {savingAction === "D"
+          ? <Loader2 size={ICON_SIZE} className="animate-spin" />
+          : <Save size={ICON_SIZE} />}
+        {savingAction === "D" ? "Saving..." : "Save Draft"}
+      </Button>
 
-            {showApproveRejectButtons && (
-              <>
-                <Button
-                  type="button"
-                  className={BTN_BLUE}
-                  disabled={busy}
-                  onClick={async (e) => {
-                    e.preventDefault(); e.stopPropagation();
-                    scrollTop();
-                    await handleAction("A");
-                  }}
-                >
-                  {savingAction === "A" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle2 size={15} />}
-                  {savingAction === "A" ? "Approving..." : "Approve"}
-                </Button>
-                <Button
-                  type="button"
-                  className={BTN_BLUE}
-                  disabled={busy}
-                  onClick={() => { scrollTop(); void openSentBackPopup(); }}
-                >
-                  <Undo2 size={13} /> Send Back
-                </Button>
-                <Button
-                  type="button"
-                  className={BTN_BLUE}
-                  disabled={busy}
-                  onClick={() => { scrollTop(); openRejectDialog(); }}
-                >
-                  <XCircle size={13} /> Reject
-                </Button>
-              </>
-            )}
-            <Button type="button" className={BTN_BLUE} onClick={() => { scrollTop(); setShowLogDialog(true); }}>
-  <History size={13} /> Log
-</Button>
+      <Button
+        type="button"
+        className={BTN_BLUE}
+        style={ACTION_BTN}
+        disabled={savingAction !== null}
+        onClick={async (e) => {
+          e.preventDefault(); e.stopPropagation();
+          scrollTop();
+          await handleSubmitClick();
+        }}
+      >
+        {savingAction === "S"
+          ? <Loader2 size={ICON_SIZE} className="animate-spin" />
+          : <Send size={ICON_SIZE} />}
+        {savingAction === "S" ? "Submitting..." : "Submit"}
+      </Button>
 
-            <Button
-              type="button"
-              className={BTN_BLUE}
-              onClick={() => { scrollTop(); setShowReportModal(true); }}
-            >
-              <Printer size={13} /> Print
-            </Button>
-          </div>
+      {showSendBack && (
+        <Button
+          type="button"
+          className={BTN_BLUE}
+          style={ACTION_BTN}
+          onClick={() => { scrollTop(); void openSentBackPopup(); }}
+        >
+          <Undo2 size={ICON_SIZE} /> Send Back
+        </Button>
+      )}
+    </>
+  )}
+
+  {showApproveRejectButtons && (
+    <>
+      <Button
+        type="button"
+        className={BTN_BLUE}
+        style={ACTION_BTN}
+        disabled={savingAction !== null}
+        onClick={async (e) => {
+          e.preventDefault(); e.stopPropagation();
+          scrollTop();
+          await handleAction("A");
+        }}
+      >
+        {savingAction === "A"
+          ? <Loader2 size={ICON_SIZE} className="animate-spin" />
+          : <CheckCircle2 size={ICON_SIZE} />}
+        {savingAction === "A" ? "Approving..." : "Approve"}
+      </Button>
+
+      <Button
+        type="button"
+        className={BTN_BLUE}
+        style={ACTION_BTN}
+        onClick={() => { scrollTop(); void openSentBackPopup(); }}
+      >
+        <Undo2 size={ICON_SIZE} /> Send Back
+      </Button>
+
+      <Button
+        type="button"
+        className={BTN_BLUE}
+        style={ACTION_BTN}
+        onClick={() => { scrollTop(); openRejectDialog(); }}
+      >
+        <XCircle size={ICON_SIZE} /> Reject
+      </Button>
+    </>
+  )}
+
+  <Button
+    type="button"
+    className={BTN_BLUE}
+    style={ACTION_BTN}
+    onClick={() => { scrollTop(); setShowLogDialog(true); }}
+  >
+    <History size={ICON_SIZE} /> Log
+  </Button>
+
+  <Button
+    type="button"
+    className={BTN_BLUE}
+    style={ACTION_BTN}
+    onClick={() => { scrollTop(); setShowReportModal(true); }}
+  >
+    <Printer size={ICON_SIZE} /> Print
+  </Button>
+</div>
         </div>
       </div>
 
@@ -932,24 +985,24 @@ const AppraisalViewTabsPage: React.FC = () => {
           </div>
           <div style={{ display: selectedTab === "comments" ? "block" : "none" }}>
             <AppraiserCommentsTab
-              docNo={docNo}
-              employeeCode={employeeCode}
-              isVisible={selectedTab === "comments"}
-              taskTotal={taskTotal}
-              characterTotal={characterTotal}
-              goalTotal={goalTotal}
-              skillTotal={skillTotal}
-              flowLevel={flowLevel}
-              userFlowLevel={userFlowLevel}
-              weightageConfig={weightageConfig}
-              createdBy={createdBy}
-              nextActionBy={nextActionBy}
-              isSelfRating={isSelfRating}
-              finalApproved={finalApproved}
-              hasActedBefore={hasActedBefore}
-              onAppraiserCommentChange={handleAppraiserCommentChange}
-              onAppraiseeCommentChange={handleAppraiseeCommentChange}
-            />
+  docNo={docNo}
+  employeeCode={employeeCode}
+  isVisible={selectedTab === "comments"}
+  taskTotal={taskTotal}
+  characterTotal={characterTotal}
+  goalTotal={goalTotal}
+  skillTotal={skillTotal}
+  flowLevel={flowLevel}
+  weightageConfig={weightageConfig}
+  createdBy={createdBy}
+  nextActionBy={nextActionBy}
+  lastActionBy={lastActionBy}
+  lastAction={docInfo.lastAction}
+  isSelfRating={isSelfRating}
+  finalApproved={finalApproved}
+  onAppraiserCommentChange={handleAppraiserCommentChange}
+  onAppraiseeCommentChange={handleAppraiseeCommentChange}
+/>
           </div>
         </fieldset>
       </div>
