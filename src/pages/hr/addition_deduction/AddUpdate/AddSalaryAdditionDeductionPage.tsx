@@ -7,6 +7,7 @@ import {
   Plus,
   StickyNote,
   Trash2,
+  Upload,
   UserCheck,
 } from "lucide-react";
 import {
@@ -15,9 +16,12 @@ import {
   useEffect,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
+  type ChangeEvent,
   type ReactNode,
 } from "react";
+import * as XLSX from "xlsx";
 import type { ColumnDef } from "@tanstack/react-table";
 import hrSalaryAdvDedServiceInstance from "../../../../api/hr/upsertHrSalaryAdvDed";
 import { getDynamicLookup } from "../../../../api/lookups";
@@ -168,6 +172,124 @@ const mapDetailApiRow = (row: any, index: number): SalaryAdditionDeductionDetail
   };
 };
 
+/* ───────────────────────── OT import helpers ───────────────────────── */
+
+const OT_PAY_UNIT = "008";
+const OT_DESCRIPTION = "OVER TIME PAY";
+const OT_WORKING_HOURS = 9;
+const OT_HOLIDAY_RATE = 1.5;
+
+/* Possible field names for the gross salary in the lookup response */
+const GROSS_KEYS = [
+  "gross_sal",
+  "GROSS_SAL",
+  "fixed_gross_sal",
+  "FIXED_GROSS_SAL",
+  "gross_salary",
+  "GROSS_SALARY",
+  "gross",
+  "GROSS",
+];
+
+/* Picks the gross value from the lookup response; falls back to the first numeric column */
+const extractGross = (response: any): number => {
+  const row = Array.isArray(response) ? response[0] : response;
+  if (!row || typeof row !== "object") return NaN;
+  for (const k of GROSS_KEYS) {
+    if (row[k] !== null && row[k] !== undefined && row[k] !== "") return Number(row[k]);
+  }
+  for (const v of Object.values(row)) {
+    if (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))) {
+      return Number(v);
+    }
+  }
+  return NaN;
+};
+
+/* Header matching ignores case, spaces and punctuation: "EMP CODE" → "empcode" */
+const normKey = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+const pickCell = (row: Record<string, any>, aliases: string[]) => {
+  for (const [k, v] of Object.entries(row)) {
+    if (aliases.includes(normKey(k))) return v;
+  }
+  return undefined;
+};
+
+const toHours = (v: any) => {
+  const s = String(v ?? "").trim();
+  if (s === "") return 0;
+  return Number(s);
+};
+
+/* "00766" and 766 match; letters+digits like "AM092" are only upper-cased */
+const normCode = (v: any) => {
+  const s = String(v ?? "").trim().toUpperCase();
+  return /^\d+$/.test(s) ? s.replace(/^0+/, "") || "0" : s;
+};
+
+const EMP_ID_FIELDS = [
+  ["employee_id", "EMPLOYEE_ID"],
+  ["employee_code", "EMPLOYEE_CODE"],
+  ["alternate_id", "ALTERNATE_ID"],
+] as const;
+
+const indexEmployees = (employees: any[]) => {
+  const map = new Map<string, any>();
+  for (const [lower, upper] of EMP_ID_FIELDS) {
+    employees.forEach((emp) => {
+      const n = normCode(emp?.[lower] ?? emp?.[upper]);
+      if (n && !map.has(n)) map.set(n, emp);
+    });
+  }
+  return map;
+};
+
+const CODE_HEADER_ALIASES = ["empcode", "employeecode", "code"];
+
+/* Finds the header row (the one containing EMP CODE) on any sheet and
+   returns the rows below it as objects keyed by header text */
+const readOtSheetRows = (wb: XLSX.WorkBook): Record<string, any>[] => {
+  for (const name of wb.SheetNames) {
+    const grid = XLSX.utils.sheet_to_json<any[]>(wb.Sheets[name], {
+      header: 1,
+      defval: "",
+      blankrows: false,
+    });
+    const headerIdx = grid.findIndex((r) =>
+      r.some((c) => CODE_HEADER_ALIASES.includes(normKey(String(c)))),
+    );
+    if (headerIdx === -1) continue;
+
+    const headers = grid[headerIdx].map((c) => String(c));
+    return grid.slice(headerIdx + 1).map((r) => {
+      const obj: Record<string, any> = {};
+      headers.forEach((h, i) => {
+        if (h.trim()) obj[h] = r[i] ?? "";
+      });
+      return obj;
+    });
+  }
+  return [];
+};
+
+const daysInMonthOf = (ymd: string) => {
+  const [y, m] = ymd.split("-").map(Number);
+  return new Date(y, m, 0).getDate();
+};
+
+/* (gross / days / 9) * normalHrs  +  (gross / days / 9) * 1.5 * holidayHrs */
+const calcOtPay = (
+  gross: number,
+  daysInMonth: number,
+  normalHrs: number,
+  holidayHrs: number,
+) => {
+  const hourly = gross / daysInMonth / OT_WORKING_HOURS;
+  const pay = hourly * normalHrs + hourly * OT_HOLIDAY_RATE * holidayHrs;
+  return Math.round(pay * 10000) / 10000; // NUMBER(18,4)
+};
+
 /* ───────────────────── UI building blocks ───────────────────── */
 
 function HeaderBlock({
@@ -255,6 +377,9 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
     const [errors, setErrors] = useState<{ docDate?: string }>({});
     const [showHeader, setShowHeader] = useState(true);
 
+    const otFileRef = useRef<HTMLInputElement>(null);
+    const [otImporting, setOtImporting] = useState(false);
+
     const initialValues = useMemo(() => getInitialFormValues(existingData), [existingData]);
 
     const formik = useFormik({
@@ -280,10 +405,10 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
         parameter: "PAY_COMPONENT_PAY_UNIT_SAL",
         loginid: user?.loginid ?? "",
         code1: user?.company_code ?? "",
-        code2 :  payCompType,
+        code2: payCompType,
       });
       return Array.isArray(response) ? response : [];
-    }, [user?.loginid, user?.company_code,payCompType]);
+    }, [user?.loginid, user?.company_code, payCompType]);
 
     /* ── load detail lines on edit / view ── */
     useEffect(() => {
@@ -350,6 +475,220 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
 
     const handleRemoveDetailRow = (rowKey: number | string) => {
       setDetailRows((prev) => prev.filter((row) => String(row.srNo) !== String(rowKey)));
+    };
+
+    /* ── OT import (Excel: EMP CODE | EMPLOYEE NAME (FULL) | POSITION | Normal Hours | Holiday Hours) ── */
+    const handleOtFile = async (e: ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = ""; // allow re-selecting the same file
+      if (!file) return;
+
+      if (formik.values.docType !== "ADD") {
+        toast.warning("OT import is only available for Addition documents");
+        return;
+      }
+      const effective = formik.values.docDate;
+      if (!effective) {
+        toast.warning("Set the Doc Date first (it decides the month and Effective From)");
+        return;
+      }
+      const daysInMonth = daysInMonthOf(effective);
+
+      setOtImporting(true);
+      try {
+        /* 1. read sheet */
+        const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+        const sheetRows = readOtSheetRows(wb);
+        console.log("[OT] sheet rows:", sheetRows.length, "first row:", sheetRows[0]);
+        if (sheetRows.length === 0) {
+          toast.warning("Could not find a header row containing EMP CODE in the file");
+          return;
+        }
+
+        /* 2. employee master, indexed by every identifier field */
+        let employees: any[] = [];
+        try {
+          employees = await loadEmployees();
+        } catch (err) {
+          console.error("[OT] employee lookup failed:", err);
+        }
+        const empMap = indexEmployees(employees);
+        console.log("[OT] employees from lookup:", employees.length);
+        console.log("[OT] employee field names:", Object.keys(employees[0] ?? {}));
+        console.log("[OT] employee sample:", employees.slice(0, 3));
+
+        /* 3. parse rows */
+        const parsed = sheetRows
+          .map((r, i) => ({
+            line: i + 2,
+            code: String(pickCell(r, ["empcode", "employeecode", "code"]) ?? "").trim(),
+            name: String(
+              pickCell(r, ["employeenamefull", "employeename", "name"]) ?? "",
+            ).trim(),
+            normal: toHours(pickCell(r, ["normalhours", "normalhrs", "normal"])),
+            holiday: toHours(pickCell(r, ["holidayhours", "holidayhrs", "holiday"])),
+          }))
+          .filter((p) => p.code !== "");
+        console.log("[OT] sheet codes:", parsed.map((p) => p.code));
+
+        if (parsed.length === 0) {
+          toast.warning("No rows with an EMP CODE were found");
+          return;
+        }
+
+        /* 4. resolve employees + fetch gross once per unique sheet code */
+        const resolved = parsed.map((p) => {
+          const key = normCode(p.code);
+          return { ...p, key, emp: empMap.get(key) };
+        });
+        resolved.forEach((p) =>
+          console.log(`[OT] match ${p.code} ->`, p.emp ? "FOUND" : "NOT IN DROPDOWN", p.emp ?? ""),
+        );
+
+        const grossMap = new Map<string, number>();
+        const seen = new Map<string, (typeof resolved)[number]>();
+        resolved.forEach((p) => {
+          if (!seen.has(p.key)) seen.set(p.key, p);
+        });
+        await Promise.all(
+          [...seen.entries()].map(async ([key, p]) => {
+            const lookupCode = String(
+              p.emp?.employee_code ?? p.emp?.EMPLOYEE_CODE ?? p.code,
+            );
+            try {
+              const res = await getDynamicLookup({
+                parameter: "HR_ABSENT_MEMO_FIXED_GROSS_SAL",
+                loginid: user?.loginid ?? "",
+                code1: user?.company_code ?? "",
+                code2: lookupCode,
+              });
+              const gross = extractGross(res);
+              console.log(`[OT] gross for ${lookupCode}:`, res, "->", gross);
+              grossMap.set(key, gross);
+            } catch (err) {
+              console.error(`[OT] gross failed for ${lookupCode}`, err);
+              grossMap.set(key, NaN);
+            }
+          }),
+        );
+
+        /* 5. build lines */
+        const skipped: string[] = [];
+        const newRows: SalaryAdditionDeductionDetailRow[] = [];
+        let fallbackCount = 0;
+        let nextSr =
+          detailRows.length > 0
+            ? Number(detailRows[detailRows.length - 1].srNo || 0)
+            : 0;
+        const alreadyInGrid = new Set(
+          detailRows.flatMap((r) => [normCode(r.employeeCode), normCode(r.employeeId)]),
+        );
+
+        for (const p of resolved) {
+          const { key, emp } = p;
+          const gross = grossMap.get(key);
+
+          if (
+            !Number.isFinite(p.normal) ||
+            !Number.isFinite(p.holiday) ||
+            p.normal < 0 ||
+            p.holiday < 0
+          ) {
+            skipped.push(`Row ${p.line}: invalid hours for ${p.code}`);
+            continue;
+          }
+          if (p.normal === 0 && p.holiday === 0) {
+            skipped.push(`Row ${p.line}: no OT hours for ${p.code}`);
+            continue;
+          }
+          if (gross === undefined || !Number.isFinite(gross) || gross <= 0) {
+            skipped.push(`Row ${p.line}: gross salary not found for ${p.code}`);
+            continue;
+          }
+
+          /* Identity: dropdown record if found, otherwise the sheet value + sheet name */
+          const employeeId = emp
+            ? String(emp?.employee_id ?? emp?.EMPLOYEE_ID ?? p.code)
+            : p.code;
+          const employeeCode = emp
+            ? String(emp?.employee_code ?? emp?.EMPLOYEE_CODE ?? p.code)
+            : p.code;
+          const employeeName = emp
+            ? String(
+                emp?.rpt_name ??
+                  emp?.RPT_NAME ??
+                  emp?.employee_name ??
+                  emp?.EMPLOYEE_NAME ??
+                  p.name ??
+                  "",
+              )
+            : p.name;
+
+          if (employeeId.length > DETAIL_LIMITS.employeeId) {
+            skipped.push(
+              `Row ${p.line}: ${p.code} not in lookup and longer than ${DETAIL_LIMITS.employeeId} chars`,
+            );
+            continue;
+          }
+
+          const idKey = normCode(employeeId);
+          const codeKey = normCode(employeeCode);
+          if (alreadyInGrid.has(idKey) || alreadyInGrid.has(codeKey)) {
+            skipped.push(`Row ${p.line}: ${p.code} already in the grid`);
+            continue;
+          }
+          alreadyInGrid.add(idKey);
+          alreadyInGrid.add(codeKey);
+
+          if (!emp) {
+            fallbackCount += 1;
+            console.warn(
+              `[OT] ${p.code} not in dropdown lookup, using sheet value as ID/code`,
+            );
+          }
+
+          const amount = calcOtPay(gross, daysInMonth, p.normal, p.holiday);
+          console.log(
+            `[OT] ${p.code}: gross=${gross} days=${daysInMonth} normal=${p.normal} holiday=${p.holiday} -> ${amount}`,
+          );
+
+          newRows.push({
+            srNo: ++nextSr,
+            employeeId,
+            employeeCode,
+            employee: employeeName,
+            payUnit: OT_PAY_UNIT,
+            description: OT_DESCRIPTION,
+            amount: String(amount),
+            effectiveFrom: effective,
+            cancel: "No",
+          });
+        }
+
+        if (newRows.length > 0) setDetailRows((prev) => [...prev, ...newRows]);
+
+        const fallbackNote =
+          fallbackCount > 0
+            ? ` ${fallbackCount} line(s) were not in the employee dropdown; the sheet value was used as ID and code, so please verify them.`
+            : "";
+
+        if (skipped.length === 0) {
+          const msg = `${newRows.length} OT line(s) imported.${fallbackNote}`;
+          fallbackCount > 0 ? toast.warning(msg) : toast.success(msg);
+        } else {
+          toast.warning(
+            `${newRows.length} imported, ${skipped.length} skipped. ${skipped
+              .slice(0, 3)
+              .join(" | ")}${skipped.length > 3 ? " …" : ""}${fallbackNote}`,
+          );
+          console.warn("[OT] skipped rows:", skipped);
+        }
+      } catch (err) {
+        console.error("[OT] import failed:", err);
+        toast.error("Unable to read the Excel file");
+      } finally {
+        setOtImporting(false);
+      }
     };
 
     const totalAmount = detailRows.reduce(
@@ -435,7 +774,6 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
       }
 
       const values = formik.values;
-      console.log("form values", values);
 
       try {
         const header = {
@@ -756,7 +1094,7 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
                     className={CTL}
                     name="docType"
                     value={formik.values.docType}
-                      onChange={(e) => {
+                    onChange={(e) => {
                       formik.handleChange(e);
                       setDetailRows((prev) =>
                         prev.map((row) => ({ ...row, payUnit: "", description: "" })),
@@ -836,7 +1174,7 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
                     maxLength={HEADER_LIMITS.remarks1}
                   />
                 </CField>
-                <CField label="Remarks 2">  
+                <CField label="Remarks 2">
                   <textarea
                     className={TEXTAREA}
                     {...text("remarks2")}
@@ -848,7 +1186,7 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
           </div>
         )}
 
-        {/* ══ Lines card: toolbar (title · count · Add Row), grid, total chip ══ */}
+        {/* ══ Lines card: toolbar (title · count · OT Import · Add Row), grid, total chip ══ */}
         <div className="min-w-0 overflow-hidden rounded-md border border-[#cbd5e1] bg-card shadow-sm">
           <div className="flex items-center justify-between border-b border-[#cbd5e1] bg-slate-50 px-3 py-1.5">
             <div className="flex items-center gap-2">
@@ -864,15 +1202,35 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
             </div>
 
             {!readonly && (
-              <Button
-                type="button"
-                size="sm"
-                className="h-7 gap-1 px-2.5 text-xs"
-                title="Add row"
-                onClick={handleAddDetailRow}
-              >
-                <Plus size={13} /> Add Row
-              </Button>
+              <div className="flex items-center gap-2">
+                <input
+                  ref={otFileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  className="hidden"
+                  onChange={handleOtFile}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 gap-1 px-2.5 text-xs"
+                  title="Import overtime from Excel"
+                  disabled={otImporting || formik.values.docType !== "ADD"}
+                  onClick={() => otFileRef.current?.click()}
+                >
+                  <Upload size={13} /> {otImporting ? "Importing…" : "OT Import"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-7 gap-1 px-2.5 text-xs"
+                  title="Add row"
+                  onClick={handleAddDetailRow}
+                >
+                  <Plus size={13} /> Add Row
+                </Button>
+              </div>
             )}
           </div>
 
@@ -880,9 +1238,7 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
             <DataTable
               columns={detailColumns}
               data={detailRows}
-              emptyText={
-                readonly ? "No lines" : "No lines — click Add Row to start."
-              }
+              emptyText={readonly ? "No lines" : "No lines — click Add Row to start."}
               height={240}
               minWidth={1000}
               density="grid"
