@@ -336,17 +336,84 @@ const PurchaseSalesDashboardWrapper = () => {
 const pamsPriorityRoutes: WorkspaceRoute[] = [
   {
     name: "PAMS KPI Item",
-    match: ({ pathname }) =>
-      isPamsRoute(pathname) &&
-      (pathname.toLowerCase().includes("/appraisals/masters/kpi_item") ||
-        pathname.toLowerCase().includes("/appraisals/masters/kpi-item") ||
-        pathname.toLowerCase().includes("/appraisals/masters/kpiitem")),
+    match: ({ pathname }) => {
+      const p = pathname.toLowerCase();
+      return isPamsRoute(pathname) &&
+        (p.includes("/appraisals/masters/kpi_item") ||
+          p.includes("/appraisals/masters/kpi-item") ||
+          p.includes("/appraisals/masters/kpiitem"));
+    },
     element: () => <KpiItemPage />,
+  },
+  {
+    name: "PAMS Period Setup",
+    match: ({ pathname }) => {
+      const p = pathname.toLowerCase();
+      return isPamsRoute(pathname) &&
+        (p.includes("appraisal_period_setup") ||
+          p.includes("appraisal-period-setup") ||
+          p.includes("/period_setup") ||
+          p.includes("/period-setup"));
+    },
+    element: () => (
+      <PamsMasterPage
+        config={pamsMasterConfigs.period}
+        hideRefresh={true}
+        headerActions={<PeriodProcessButton />}
+      />
+    ),
   },
   {
     name: "PAMS Dashboard",
     match: ({ pathname }) => isPamsDashboardRoute(pathname),
     element: () => <PamsDashboard />,
+  },
+  {
+    name: "PAMS Bulk Appraisal",
+    match: ({ pathname }) => isPamsRoute(pathname) && isPamsBulkAppraisalRoute(pathname),
+    element: () => <KpiAssignmentPage />,
+  },
+  {
+    name: "PAMS Appraisal Summary Report",
+    match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalSummaryRoute(pathname),
+    element: () => <EmployeeListingReport />,
+  },
+  {
+    name: "PAMS Appraisal Division Summary Report",
+    match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalDivisionSummaryRoute(pathname),
+    element: () => <AppraisalDivisionSummaryReport />,
+  },
+  {
+    name: "PAMS Appraisal Weightage",
+    match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalWeightageRoute(pathname),
+    element: () => <AppraisalWeightageMaster />,
+  },
+  {
+    name: "PAMS Department Assignment",
+    match: ({ pathname }) => {
+      const p = pathname.toLowerCase();
+      return isPamsRoute(pathname) &&
+        (p.includes("kpi_assignment") || p.includes("kpi-assignment") || p.includes("kpiassignment"));
+    },
+    element: () => <KpiAssignmentPage />,
+  },
+  {
+    name: "PAMS KPI Acceptance",
+    match: ({ pathname }) => {
+      const p = pathname.toLowerCase();
+      return isPamsRoute(pathname) &&
+        (p.includes("kpi_acceptance") || p.includes("kpi-acceptance") || p.includes("kpiacceptance"));
+    },
+    element: () => <KpiAcceptancePage />,
+  },
+  {
+    name: "PAMS Appraisal View",
+    match: ({ pathname }) => {
+      const p = decodeRouteText(pathname).toLowerCase();
+      return isPamsRoute(pathname) &&
+        (p.includes("/appraisal/view/") || p.includes("/appraisal/edit/"));
+    },
+    element: () => <AppraisalViewTabsPage />,
   },
 ];
 

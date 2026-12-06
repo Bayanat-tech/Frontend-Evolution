@@ -17,12 +17,9 @@ import { useToast } from "../../components/ui/AlertToast";
 
 type Row = Record<string, unknown>;
 
-// Q4 se aage ke periods par Skill exactly itne hone chahiye
-const SKILL_REQUIRED_COUNT = 4;
 
-// ═══════════════════════════════════════════════════════════════════
-// MAIN PAGE — KPI Assignment
-// ═══════════════════════════════════════════════════════════════════
+const SKILL_MIN_COUNT = 4;
+
 export function KpiAssignmentPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -259,10 +256,7 @@ export function KpiAssignmentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEmployee, selectedPeriod, companyCode, loginid]);
 
-  // ─────────────────────────────────────────────────────────────
-  // Validation: period table ka VALIDATION_REQUIRED = 'Y' ho tab hi
-  // Task 100%, Skill = SKILL_REQUIRED_COUNT, Goal 100%
-  // ─────────────────────────────────────────────────────────────
+
   const validateAssignments = async (): Promise<string | null> => {
     const periodRows = (
       await pamsSelect({ parameter: "period", loginid, code1: companyCode })
@@ -289,8 +283,8 @@ export function KpiAssignmentPage() {
     const errors: string[] = [];
     if (sumWt(kpiRows) !== 100)
       errors.push(`Task weightage is ${sumWt(kpiRows)}% (must be 100%)`);
-    if (skillRows.length !== SKILL_REQUIRED_COUNT)
-      errors.push(`Skill count is ${skillRows.length} (must be exactly ${SKILL_REQUIRED_COUNT})`);
+    if (skillRows.length < SKILL_MIN_COUNT)
+  errors.push(`Skill count is ${skillRows.length} (minimum ${SKILL_MIN_COUNT} required)`);
     if (sumWt(goalRows) !== 100)
       errors.push(`Goal weightage is ${sumWt(goalRows)}% (must be 100%)`);
 
