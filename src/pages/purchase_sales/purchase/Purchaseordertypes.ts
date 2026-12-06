@@ -390,7 +390,7 @@ export interface SendBackUserOption {
   code: string;
   name: string;
   level_no: number;
-  employee_code_id: string;
+  employee_code_id?: string;
 }
 
 export const PO_DOC_TYPE = {
