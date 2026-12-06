@@ -124,3 +124,4 @@ export function emptyAbsentRow(serial: number): AbsentDetailRow {
 
 // Re-exported so callers of this module don't need a second import for the division type.
 export type { Division };
+
