@@ -1,4 +1,4 @@
-import { registrationIdentityError } from "./security/registrationValidation";
+import { registrationIdentityError,registrationByteLength,RegistrationLimits } from "./security/registrationValidation";
 import {
   RegistrationCountryPicker,
   RegistrationCountry,
@@ -96,9 +96,10 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
     countries?: RegistrationCountry[];
     includedMasters?: string[];
     currency?: string;
-    limits?: { companyCode: number; companyName: number };
+    limits?: RegistrationLimits;
   } | null>(null);
   const [error, setError] = useState("");
+  const [invalidField,setInvalidField]=useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(blank);
   const [step, setStep] = useState(0);
@@ -157,6 +158,8 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
         name={key}
         value={draft[key]}
         required={required}
+        aria-invalid={invalidField===key||undefined}
+        aria-describedby={catalog?.limits?.fields?.[key]?`registration-limit-${key}`:undefined}
         maxLength={100}
         onChange={(e) =>
           setDraft({
@@ -166,6 +169,7 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
         }
         {...extra}
       />
+      {catalog?.limits?.fields?.[key]&&<small id={`registration-limit-${key}`} className="reg-field-hint">{catalog.limits.fields[key].maxBytes<=catalog.limits.fields[key].maxLength?`${registrationByteLength(draft[key])} / ${catalog.limits.fields[key].maxBytes} bytes · English characters use one byte each.`:`${Array.from(draft[key]).length} / ${catalog.limits.fields[key].maxLength} characters`}</small>}
     </label>
   );
 
@@ -191,10 +195,12 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
+    setInvalidField("");
     if (!verify) {
       const issue = registrationIdentityError(draft, step, catalog?.limits);
       if (issue) {
         focusField.current = issue.field;
+        setInvalidField(issue.field);
         setStep(issue.step);
         setError(issue.message);
         return;
@@ -225,6 +231,10 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
       setConfirm("");
     } catch (e) {
       setError(message(e));
+      const field=(e as any)?.response?.data?.field;
+      if(!verify&&typeof field==='string'&&Object.prototype.hasOwnProperty.call(draft,field)){
+        focusField.current=field;setInvalidField(field);setStep(['companyName','address','address2','country'].includes(field)?0:1);
+      }
     } finally {
       setBusy(false);
     }
@@ -477,17 +487,17 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
                 <div className="reg-fields">
                   <div className="reg-field"><span>Country *</span><RegistrationCountryPicker required countries={catalog.countries||[]} value={draft.country} onChange={country=>setDraft({...draft,country:country.code,phoneCountry:country.iso2||""})}/><small>Select the country where your company is registered.</small></div>
                   <div className="reg-field"><label htmlFor="registration-phone">Contact number</label><div className="reg-phone-field"><RegistrationCountryPicker dialing countries={catalog.countries||[]} value={draft.phoneCountry} onChange={country=>setDraft({...draft,phoneCountry:country.iso2||""})}/><input id="registration-phone" name="phone" type="tel" maxLength={25} autoComplete="tel-national" placeholder="Mobile or office number" value={draft.phone} onChange={event=>setDraft({...draft,phone:cleanPhone(event.target.value,draft.phoneCountry,catalog.countries)})}/></div><small>The country calling code is filled when you select a country.</small></div>
-                  {field("address","Address line 1",false,{maxLength:100,autoComplete:"address-line1",placeholder:"Street and building name or number"})}
-                  {field("address2","Address line 2",false,{maxLength:100,autoComplete:"address-line2",placeholder:"Area, city and postal code (optional)"})}
+                  {field("address","Address line 1",false,{maxLength:catalog.limits?.address||40,autoComplete:"address-line1",placeholder:"Street and building name or number"})}
+                  {field("address2","Address line 2",false,{maxLength:catalog.limits?.address2||20,autoComplete:"address-line2",placeholder:"Area or postal code (optional)"})}
                 </div>
               </section>
             </>)}
 
             {step === 1 && (<>
               <section className="reg-detail-section" aria-labelledby="reg-admin-heading"><h2 id="reg-admin-heading"><ShieldCheck size={18}/> Administrator account</h2><div className="reg-fields">
-                {field("adminName","Full name",true,{maxLength:50,autoComplete:"name",placeholder:"Enter your full name"})}
+                {field("adminName","Full name",true,{maxLength:catalog.limits?.adminName||50,autoComplete:"name",placeholder:"Enter your full name"})}
                 <div>{field("loginid","Username",true,{minLength:3,maxLength:15,pattern:"[A-Za-z0-9_.\\-]{3,15}",autoComplete:"username",placeholder:"e.g. dhladmin",title:"3 to 15 letters, digits, dots, underscores or hyphens"})}<small className="reg-field-hint">3?15 characters. You can also sign in with your verified email.</small></div>
-                <div className="reg-wide-field">{field("email","Work email",true,{type:"email",maxLength:254,autoComplete:"email",placeholder:"you@company.com"})}<small className="reg-field-hint">Your verification link and account approval are sent to this address.</small></div>
+                <div className="reg-wide-field">{field("email","Work email",true,{type:"email",maxLength:catalog.limits?.email||40,autoComplete:"email",placeholder:"you@company.com"})}<small className="reg-field-hint">Use an email not registered to another account. Your verification and approval emails are sent here.</small></div>
               </div></section>
               <section className="reg-detail-section" aria-labelledby="reg-other-contacts"><h2 id="reg-other-contacts"><Mail size={18}/> Additional contacts <span className="reg-optional-label">Optional</span></h2><div className="reg-fields">
                 {field("billingEmail","Billing contact email",false,{type:"email",maxLength:254,placeholder:"billing@company.com"})}
