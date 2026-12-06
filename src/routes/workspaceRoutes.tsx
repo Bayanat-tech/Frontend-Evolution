@@ -271,6 +271,8 @@ import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
 import { LeaveEntitlementEditor } from "../pages/hr/leave_entitlement/LeaveEntitlementEditor";
+import PurchaseReturnListing from "../pages/purchase_sales/Reports/PurchaseReturnListing";
+import SalesReturnListing from "../pages/purchase_sales/Reports/SalesReturnListing";
 import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
 
 /* ============================================================================
@@ -439,11 +441,39 @@ const pamsPriorityRoutes: WorkspaceRoute[] = [
 
 /* ─────────────────────────────────── TMS ─────────────────────────────────── */
 const tmsRoutes: WorkspaceRoute[] = [
+
   {
     name: "TMS Dashboard",
     match: ({ pathname }) => /^\/workspace\/tms(?:\/dashboard)?\/?$/i.test(pathname) || pathname.toLowerCase().includes("/tms/dashboard"),
     element: () => <TMSDashboardPage />,
   },
+  {
+  name: "TMS Activity Master",
+  match: ({ pathname }) =>
+    pathname.toLowerCase().replace(/\/+$/, "") ===
+    "/tms/tms/masters/activity",
+  element: () => (
+    <WmsSimpleMasterPage config={wmsSimpleMasterConfigs.activity} />
+  ),
+},
+{
+  name: "TMS Activity Group Master",
+  match: ({ pathname }) =>
+    pathname.toLowerCase().replace(/\/+$/, "") ===
+    "/tms/tms/masters/activity_group",
+  element: () => (
+    <WmsSimpleMasterPage config={wmsSimpleMasterConfigs.activitygroup} />
+  ),
+},
+
+{
+    name: "TMS Billing Activity Master",
+    match: ({ pathname }) => isTMSBillingActRoute(pathname),
+    element: () => <WmsBillingActPage />,
+  },
+
+
+
   {
     name: "TMS Driver Master",
     match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/drivers"),
@@ -1948,6 +1978,18 @@ const purchaseSalesRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => isPurchaseGrnRegisterRoute(pathname),
     element: () => <PurchaseGrnListing />,
   },
+  {
+    name: "Purchase Return Listing Report",
+    match: ({ pathname }) => isPurchaseReturnListingRegisterRoute(pathname),
+    element: () => <PurchaseReturnListing />,
+  },
+
+
+  {
+    name: "Sales Return Listing Report",
+    match: ({ pathname }) => isSalesReturnListingRegisterRoute(pathname),
+    element: () => <SalesReturnListing />,
+  },
 
   // ── Dashboard ──
   {
@@ -2177,6 +2219,13 @@ const hrPayComponentRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => isEmployeeAddressListRoute(pathname),
     element: () => <EmployeeAddressListPage />,
   },
+
+  
+
+ 
+
+
+
 ];
 
 /* ============================================================================
@@ -3574,6 +3623,12 @@ function isWmsBillingActRoute(pathname: string) {
   return normalized.includes("/wms/") && normalized.includes("/principal_masters") && (normalized.includes("/billing_activity"));
 }
 
+
+function isTMSBillingActRoute(pathname: string) {
+  const normalized = pathname.toLowerCase();
+  return normalized.includes("/tms/") && normalized.includes("masters") && (normalized.includes("/billing_activity"));
+}
+
 function isWmsInboundRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   if (!normalized.includes("/wms/")) return false;
@@ -4213,4 +4268,14 @@ function isPIRegisterRoute(pathname: string) {
 function isPurchaseGrnRegisterRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return normalized.includes("/workspace/ims/ims/reports/purchase_grn_listing");
+}
+
+function isPurchaseReturnListingRegisterRoute(pathname: string) {
+  const normalized = pathname.toLowerCase();
+  return normalized.includes("/workspace/ims/ims/reports/purchase_return_listing");
+}
+
+function isSalesReturnListingRegisterRoute(pathname: string) {
+  const normalized = pathname.toLowerCase();
+  return normalized.includes("/workspace/ims/ims/reports/sales_return_listing");
 }
