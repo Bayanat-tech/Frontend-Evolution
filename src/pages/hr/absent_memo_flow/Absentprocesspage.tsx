@@ -12,7 +12,10 @@ import { AbsentProcessEditorState, AbsentProcessRow } from "./Absentprocesstypes
 import { formatDate } from "../../../utils/date";
 
 type RequestTab = "PENDING" | "INPROGRESS" | "CLOSED" | "CANCELED" | "REJECTED" | "SENDBACK";
-
+type TabCountResponse = {
+  tab_name: RequestTab;
+  tab_count: number;
+};
 const ABSENT_TABS: { value: RequestTab; label: string }[] = [
   { value: "PENDING", label: "Pending" },
   { value: "INPROGRESS", label: "In Progress" },
@@ -79,25 +82,32 @@ export function AbsentProcessPage() {
     }
   };
 
-  const loadTabCounts = async () => {
-    const results = await Promise.all(
-      ABSENT_TABS.map(async ({ value }) => {
-        try {
-          const data = await fetchTab(value);
-          return { tab: value, count: data.length };
-        } catch {
-          return { tab: value, count: 0 };
-        }
-      }),
-    );
+
+
+const loadTabCounts = async () => {
+  try {
+    const response = await getDynamicLookup({
+      parameter: "ABSENT_MEMO_ENTRY_TAB_COUNTS",
+      code1: user?.company_code,
+      code2: user?.loginid || user?.username || "ADMIN",
+    });
+
+    const data = response as unknown as TabCountResponse[];
+
     setTabCounts((prev) => {
       const next = { ...prev };
-      results.forEach(({ tab: t, count }) => {
-        next[t] = count;
+
+      data.forEach((item) => {
+        next[item.tab_name] = Number(item.tab_count) || 0;
       });
+
       return next;
     });
-  };
+  } catch (error) {
+    console.error("Unable to load absent memo tab counts:", error);
+  }
+};
+
 
   useEffect(() => {
     if (!user?.company_code) return;
@@ -108,85 +118,85 @@ export function AbsentProcessPage() {
     void loadRows();
   }, [tab]);
 
- const columns = useMemo<ColumnDef<AbsentProcessRow>[]>(
-  () => [
-    {
-      accessorKey: "request_number",
-      header: "Request Number",
-      cell: ({ row }) => <span className="font-semibold">{row.original.request_number}</span>,
-    },
-    { accessorKey: "absent_date", header: "Absent Date", cell: ({ getValue }) => formatDate(getValue()) },
-    {
-      id: "employee",
-      header: "Employee",
-      accessorFn: (row) => `${row.employee_code ?? ""} - ${row.employee_name ?? ""}`,
-      cell: ({ row }) => (
-        <span>
-          {row.original.employee_code}
-          {row.original.employee_name ? ` - ${row.original.employee_name}` : ""}
-        </span>
-      ),
-    },
-    { accessorKey: "supervisor_name", header: "Supervisor" },
-    { accessorKey: "dept_head_name", header: "Department Head" },
-    { accessorKey: "hod_name", header: "Head of Department" },
-    {
-      accessorKey: "last_action",
-      header: () => <div className="text-center font-bold">Status</div>,
-      cell: ({ getValue }) => {
-        const v = String(getValue() ?? "");
-        return v ? (
-          <div className="flex justify-center">
-            <Badge variant="outline" className={`font-medium ${statusClass(v)}`}>
-              {v}
-            </Badge>
+  const columns = useMemo<ColumnDef<AbsentProcessRow>[]>(
+    () => [
+      {
+        accessorKey: "request_number",
+        header: "Request Number",
+        cell: ({ row }) => <span className="font-semibold">{row.original.request_number}</span>,
+      },
+      { accessorKey: "absent_date", header: "Absent Date", cell: ({ getValue }) => formatDate(getValue()) },
+      {
+        id: "employee",
+        header: "Employee",
+        accessorFn: (row) => `${row.employee_code ?? ""} - ${row.employee_name ?? ""}`,
+        cell: ({ row }) => (
+          <span>
+            {row.original.employee_code}
+            {row.original.employee_name ? ` - ${row.original.employee_name}` : ""}
+          </span>
+        ),
+      },
+      { accessorKey: "supervisor_name", header: "Supervisor" },
+      { accessorKey: "dept_head_name", header: "Department Head" },
+      { accessorKey: "hod_name", header: "Head of Department" },
+      {
+        accessorKey: "last_action",
+        header: () => <div className="text-center font-bold">Status</div>,
+        cell: ({ getValue }) => {
+          const v = String(getValue() ?? "");
+          return v ? (
+            <div className="flex justify-center">
+              <Badge variant="outline" className={`font-medium ${statusClass(v)}`}>
+                {v}
+              </Badge>
+            </div>
+          ) : null;
+        },
+      },
+      {
+        id: "reason",
+        header: "Reason",
+        accessorFn: (row) => {
+          const a = String(row.last_action ?? "").toUpperCase();
+          if (a === "SENTBACK") return row.sentback_reason ?? "";
+          if (a === "REJECTED") return row.reject_reason ?? "";
+          return "";
+        },
+        cell: ({ getValue }) => getValue() || null,
+      },
+      {
+        id: "next_action_by",
+        header: "Next Action By",
+        accessorFn: (row) => `${row.next_action_by ?? ""} - ${row.next_action_by_name ?? ""}`,
+        cell: ({ row }) => (
+          <span>
+            {row.original.next_action_by}
+            {row.original.next_action_by_name ? ` - ${row.original.next_action_by_name}` : ""}
+          </span>
+        ),
+      },
+      {
+        id: "actions",
+        header: "Actions",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className="flex items-center gap-1">
+            <Button size="icon" variant="ghost" onClick={() => setEditor({ mode: "edit", row: row.original })} title="Edit">
+              <Edit2 size={15} />
+            </Button>
+            <Button size="icon" variant="ghost" title="Print / PDF">
+              <Printer size={15} />
+            </Button>
+            <Button size="icon" variant="ghost" title="Excel">
+              <Download size={15} />
+            </Button>
           </div>
-        ) : null;
+        ),
       },
-    },
-    {
-      id: "reason",
-      header: "Reason",
-      accessorFn: (row) => {
-        const a = String(row.last_action ?? "").toUpperCase();
-        if (a === "SENTBACK") return row.sentback_reason ?? "";
-        if (a === "REJECTED") return row.reject_reason ?? "";
-        return "";
-      },
-      cell: ({ getValue }) => getValue() || null,
-    },
-   {
-  id: "next_action_by",
-  header: "Next Action By",
-  accessorFn: (row) => `${row.next_action_by ?? ""} - ${row.next_action_by_name ?? ""}`,
-  cell: ({ row }) => (
-    <span>
-      {row.original.next_action_by}
-      {row.original.next_action_by_name ? ` - ${row.original.next_action_by_name}` : ""}
-    </span>
-  ),
-},
-    {
-      id: "actions",
-      header: "Actions",
-      enableSorting: false,
-      cell: ({ row }) => (
-        <div className="flex items-center gap-1">
-          <Button size="icon" variant="ghost" onClick={() => setEditor({ mode: "edit", row: row.original })} title="Edit">
-            <Edit2 size={15} />
-          </Button>
-          <Button size="icon" variant="ghost" title="Print / PDF">
-            <Printer size={15} />
-          </Button>
-          <Button size="icon" variant="ghost" title="Excel">
-            <Download size={15} />
-          </Button>
-        </div>
-      ),
-    },
-  ],
-  [],
-);
+    ],
+    [],
+  );
 
   return (
     <section className="finance-list-page grid gap-4">
@@ -218,6 +228,7 @@ export function AbsentProcessPage() {
               onClick={() => {
                 setTab(item.value);
                 setPageIndex(0);
+                void loadTabCounts();
               }}
               style={{
                 display: "inline-flex",
@@ -321,7 +332,9 @@ export function AbsentProcessPage() {
             onSaved={async (message) => {
               setEditor(null);
               setNotice({ type: "success", message });
+
               await loadRows(false);
+              await loadTabCounts();
             }}
           />
         </div>

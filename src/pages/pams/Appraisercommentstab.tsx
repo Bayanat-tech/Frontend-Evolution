@@ -30,14 +30,14 @@ interface Props {
   goalTotal?: number;
   skillTotal?: number;
   flowLevel?: number;
-  userFlowLevel?: number;
   weightageConfig?: WeightageConfig;
   showAllComments?: boolean;
   createdBy?: string;
   nextActionBy?: string;
+  lastActionBy?: string;
+  lastAction?: string;
   isSelfRating?: string;
   finalApproved?: string;
-  hasActedBefore?: boolean;
   onAppraiserCommentChange?: (val: string, level: number) => void;
   onAppraiseeCommentChange?: (val: string, level: number) => void;
 }
@@ -71,7 +71,7 @@ function calcFinalRating(
       ? parts.reduce((a, p) => a + p.score * p.pct, 0) / totalWt
       : parts.reduce((a, p) => a + p.score, 0) / parts.length;
 
-  return Math.round(raw); 
+  return Math.round(raw);
 }
 
 const fmtScore = (v: unknown) => (Number(v || 0) > 0 ? Number(v).toFixed(2) : "N/A");
@@ -83,7 +83,6 @@ const S = {
     marginBottom: "16px",
     flexWrap: "wrap" as const,
   },
-
   scoreBox: (accent: string): React.CSSProperties => ({
     flex: "1 1 0",
     minWidth: "140px",
@@ -93,27 +92,23 @@ const S = {
     border: `1px solid ${accent}40`,
     background: `${accent}10`,
   }),
-
   scoreLabel: {
     fontSize: "12px",
     color: "#6b7280",
     marginBottom: "6px",
     fontWeight: 500,
   },
-
   scoreValue: (color: string): React.CSSProperties => ({
     fontSize: "1.6rem",
     fontWeight: 800,
     color,
     lineHeight: 1.1,
   }),
-
   grid: {
     display: "grid" as const,
     gridTemplateColumns: "1fr 1fr",
     border: "1px solid #111",
   },
-
   header: {
     padding: "8px 12px",
     textAlign: "center" as const,
@@ -121,7 +116,6 @@ const S = {
     fontSize: "13px",
     borderBottom: "1px solid #111",
   },
-
   textarea: (readOnly: boolean): React.CSSProperties => ({
     width: "100%",
     minHeight: "160px",
@@ -135,7 +129,6 @@ const S = {
     color: "#111827",
     boxSizing: "border-box" as const,
   }),
-
   meta: { fontSize: "11px", color: "#6b7280", marginTop: "4px" },
   readOnlyTag: { fontSize: "11px", color: "#ef4444", marginTop: "4px" },
   spinner: { padding: "40px", textAlign: "center" as const, color: "#9ca3af", fontSize: "13px" },
@@ -160,13 +153,12 @@ const AppraiserCommentsTab: React.FC<Props> = ({
   goalTotal = 0,
   skillTotal = 0,
   flowLevel = 0,
-  userFlowLevel = 0,
   weightageConfig,
-  createdBy = "",
   nextActionBy = "",
+  lastActionBy = "",
+  lastAction = "",
   isSelfRating = "",
   finalApproved = "",
-  hasActedBefore = false,
   onAppraiserCommentChange,
   onAppraiseeCommentChange,
 }) => {
@@ -181,45 +173,21 @@ const AppraiserCommentsTab: React.FC<Props> = ({
   const [currentActorName, setCurrentActorName] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const isEmployee = norm(loginid) === norm(employeeCode);
-  const hasNextActionProp = !!norm(nextActionBy);
-  const isFinal = norm(finalApproved) === "YES" || (!hasNextActionProp && flowLevel >= 6);
-
-  
-  const isNextActor = hasNextActionProp
-    ? norm(loginid) === norm(nextActionBy)
-    : userFlowLevel === 0 && !isEmployee;
-
-  
-  const selfRatingNo = !!norm(isSelfRating) && norm(isSelfRating) !== "YES";
-
-
-  const myAppraiserComments = commentLog.filter(
-    (r) =>
-      norm(r.COMMENT_TYPE) === "APPRAISER" &&
-      norm(r.COMMENT_BY) === norm(loginid) &&
-      text(r.COMMENT_TEXT).trim() !== ""
-  );
-  const alreadyCommented =
-    myAppraiserComments.length > 0 &&
-    (hasActedBefore || myAppraiserComments.some((r) => Number(r.FLOW_LEVEL) < flowLevel));
-
-  const appraiserReadOnly = isFinal || !isNextActor || isEmployee || alreadyCommented;
-
-  const appraiseeReadOnly = !isEmployee || isFinal || selfRatingNo || flowLevel !== 0;
-
-  const actingLevelRef = useRef<number | null>(null);
-  if (actingLevelRef.current === null && flowLevel !== undefined) {
-    actingLevelRef.current = userFlowLevel === 0 ? flowLevel : userFlowLevel;
-  }
-  const myLevel = actingLevelRef.current ?? (userFlowLevel === 0 ? flowLevel : userFlowLevel);
-
   const loadedKeyRef = useRef<string>("");
 
-  useEffect(() => {
-    actingLevelRef.current = null;
-  }, [docNo, employeeCode]);
+  // ── Permission logic (flow level use nahi ho raha) ──
+  const isEmployee = norm(loginid) === norm(employeeCode);
+  const isFinal = norm(finalApproved) === "YES";
+  const isNextActor = norm(loginid) !== "" && norm(loginid) === norm(nextActionBy);
+  const isSentBack = norm(lastAction) === "SENTBACK";
+  // Maine last action liya aur ab next actor main nahi hoon -> mera comment ho chuka
+  const alreadyCommented = norm(lastActionBy) === norm(loginid) && !isNextActor;
+  const selfRatingNo = !!norm(isSelfRating) && norm(isSelfRating) !== "YES";
 
+  const appraiserReadOnly = isFinal || !isNextActor || isEmployee || alreadyCommented;
+  const appraiseeReadOnly = !isEmployee || isFinal || selfRatingNo || !isNextActor;
+
+  // ── Load comments ──
   useEffect(() => {
     if (!docNo) return;
     let cancelled = false;
@@ -235,47 +203,44 @@ const AppraiserCommentsTab: React.FC<Props> = ({
       setCurrentActorName("");
     }
 
+    const byDateDesc = (a: CommentLogRow, b: CommentLogRow) =>
+      new Date(b.COMMENT_DATE || 0).getTime() - new Date(a.COMMENT_DATE || 0).getTime();
+
     const loadComments = async () => {
       setLoading(true);
       try {
-        const rows = await pamsSelect<CommentLogRow>({
+        const rows = (await pamsSelect<CommentLogRow>({
           parameter: "get_appraisal_comments_log",
           loginid,
           code1: docNo,
-        });
+        })) || [];
         if (cancelled) return;
-        const safeRows = rows || [];
-        setCommentLog(safeRows);
+        setCommentLog(rows);
 
-        const byDateDesc = (a: CommentLogRow, b: CommentLogRow) =>
-          new Date(b.COMMENT_DATE || 0).getTime() - new Date(a.COMMENT_DATE || 0).getTime();
+        const latestAppraisee = text(
+          rows
+            .filter((r) => norm(r.COMMENT_TYPE) === "APPRAISEE")
+            .sort(byDateDesc)[0]?.COMMENT_TEXT
+        );
 
-        // my own appraisee comment (employee, level 0)
-        const appraiseeRows = safeRows
-          .filter(
-            (r) => norm(r.COMMENT_TYPE) === "APPRAISEE" && String(r.FLOW_LEVEL) === "0"
-          )
-          .sort(byDateDesc);
-        const latestAppraisee = appraiseeRows.length > 0 ? text(appraiseeRows[0].COMMENT_TEXT) : "";
-
-        // my own appraiser comment (current level)
-        const currentLevel = String(myLevel);
-        const appraiserRows = safeRows
-          .filter(
-            (r) =>
-              norm(r.COMMENT_TYPE) === "APPRAISER" &&
-              String(r.FLOW_LEVEL) === currentLevel &&
-              (!norm(r.COMMENT_BY) || norm(r.COMMENT_BY) === norm(loginid))
-          )
-          .sort(byDateDesc);
-        const latestAppraiser = appraiserRows.length > 0 ? text(appraiserRows[0].COMMENT_TEXT) : "";
+        // Mera latest appraiser comment.
+        // Send back ke baad naye cycle mein purana text nahi dikhana.
+        const latestMine = text(
+          rows
+            .filter(
+              (r) =>
+                norm(r.COMMENT_TYPE) === "APPRAISER" && norm(r.COMMENT_BY) === norm(loginid)
+            )
+            .sort(byDateDesc)[0]?.COMMENT_TEXT
+        );
+        const latestAppraiser = latestMine;
 
         setAppraiseeComment((prev) => (sameDoc && prev.trim() ? prev : latestAppraisee));
         setAppraiserComment((prev) => (sameDoc && prev.trim() ? prev : latestAppraiser));
 
         if (!sameDoc) {
           onAppraiseeCommentChange?.(latestAppraisee, 0);
-          onAppraiserCommentChange?.(latestAppraiser, myLevel);
+          onAppraiserCommentChange?.(latestAppraiser, flowLevel);
         }
         loadedKeyRef.current = docKey;
 
@@ -285,19 +250,11 @@ const AppraiserCommentsTab: React.FC<Props> = ({
           if (res.length > 0) {
             const row = res[0] as Row;
             setEmployeeName(text(row.EMPLOYEE_NAME));
-            if (flowLevel === 0) {
-              setCurrentActorName(text(row.NEXT_REVIEWER_NAME));
-            } else if (hasNextActionProp) {
-              // Box owner = the real NEXT_ACTION_BY of the document
-              if (isNextActor) setCurrentActorName(text(row.CURRENT_USER_NAME) || myName || loginid);
-              else setCurrentActorName(text(row.NEXT_ACTION_BY_NAME) || text(row.CREATED_BY_NAME));
-            } else if (userFlowLevel === 0) {
-              if (isNextActor) setCurrentActorName(text(row.CURRENT_USER_NAME) || myName || loginid);
-              else if (isEmployee) setCurrentActorName(text(row.CREATED_BY_NAME) || myName || loginid);
-              else setCurrentActorName(text(row.NEXT_ACTION_BY_NAME) || myName || loginid);
-            } else {
-              setCurrentActorName(text(row[`APPRAISER_NAME${userFlowLevel}`]));
-            }
+            setCurrentActorName(
+              isNextActor
+                ? text(row.CURRENT_USER_NAME) || myName || loginid
+                : text(row.NEXT_ACTION_BY_NAME) || text(row.CREATED_BY_NAME)
+            );
           }
         } catch {
           /* ignore */
@@ -318,35 +275,28 @@ const AppraiserCommentsTab: React.FC<Props> = ({
     loginid,
     employeeCode,
     flowLevel,
-    userFlowLevel,
-    myLevel,
-    isEmployee,
     isNextActor,
-    hasNextActionProp,
+    isSentBack,
     myName,
     onAppraiserCommentChange,
     onAppraiseeCommentChange,
   ]);
 
+  // ── Latest comment per person/type ──
   const latestPerPerson = useMemo(() => {
     const sorted = [...commentLog].sort(
       (a, b) =>
         new Date(b.COMMENT_DATE || 0).getTime() - new Date(a.COMMENT_DATE || 0).getTime()
     );
-    const seenLevel = new Set<string>();
-    const seenText = new Set<string>();
+    const seen = new Set<string>();
     const out: CommentLogRow[] = [];
 
     sorted.forEach((r) => {
       const body = text(r.COMMENT_TEXT).trim().replace(/\s+/g, " ").toLowerCase();
       if (!body) return;
-
-      const levelKey = `${norm(r.COMMENT_BY)}|${norm(r.COMMENT_TYPE)}`;
-      const textKey = `${norm(r.COMMENT_BY)}|${norm(r.COMMENT_TYPE)}|${body}`;
-      if (seenLevel.has(levelKey) || seenText.has(textKey)) return;
-
-      seenLevel.add(levelKey);
-      seenText.add(textKey);
+      const key = `${norm(r.COMMENT_BY)}|${norm(r.COMMENT_TYPE)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
       out.push(r);
     });
 
@@ -354,38 +304,42 @@ const AppraiserCommentsTab: React.FC<Props> = ({
   }, [commentLog]);
 
 
-  const creatorBlocks = useMemo(
-    () =>
-      latestPerPerson.filter(
-        (r) =>
-          norm(r.COMMENT_TYPE) === "APPRAISER" &&
-          (appraiserReadOnly || norm(r.COMMENT_BY) !== norm(nextActionBy))
-      ),
-    [latestPerPerson, nextActionBy, appraiserReadOnly]
-  );
+const showOwnInBox = !isEmployee && !alreadyCommented;
+
+const appraiserBlocks = useMemo(
+  () =>
+    latestPerPerson.filter(
+      (r) =>
+        norm(r.COMMENT_TYPE) === "APPRAISER" &&
+        (!showOwnInBox || norm(r.COMMENT_BY) !== norm(loginid))
+    ),
+  [latestPerPerson, showOwnInBox, loginid]
+);
+
+useEffect(() => {
+  if (!isEmployee) onAppraiserCommentChange?.(appraiserComment, flowLevel);
+
+}, [appraiserComment]);
+
+useEffect(() => {
+  if (isEmployee) onAppraiseeCommentChange?.(appraiseeComment, 0);
+
+}, [appraiseeComment]);
 
 
   const appraiseeBlocks = useMemo(
     () =>
       isEmployee
         ? []
-        : latestPerPerson.filter(
-            (r) =>
-              (norm(r.COMMENT_BY) !== norm(createdBy) || norm(createdBy) === norm(employeeCode)) &&
-              (norm(r.COMMENT_BY) === norm(employeeCode) ||
-                (norm(r.COMMENT_TYPE) === "APPRAISEE" && String(r.FLOW_LEVEL) === "0"))
-          ),
-    [latestPerPerson, employeeCode, createdBy, isEmployee]
+        : latestPerPerson.filter((r) => norm(r.COMMENT_TYPE) === "APPRAISEE"),
+    [latestPerPerson, isEmployee]
   );
 
   const myAppraiserRow = commentLog.find(
-    (r) =>
-      String(r.FLOW_LEVEL) === String(myLevel) &&
-      norm(r.COMMENT_TYPE) === "APPRAISER" &&
-      norm(r.COMMENT_BY) === norm(loginid)
+    (r) => norm(r.COMMENT_TYPE) === "APPRAISER" && norm(r.COMMENT_BY) === norm(loginid)
   );
   const appraiseeRow = commentLog.find(
-    (r) => String(r.FLOW_LEVEL) === "0" && norm(r.COMMENT_TYPE) === "APPRAISEE"
+    (r) => norm(r.COMMENT_TYPE) === "APPRAISEE" && String(r.FLOW_LEVEL) === "0"
   );
 
   const finalRating = calcFinalRating(
@@ -433,11 +387,11 @@ const AppraiserCommentsTab: React.FC<Props> = ({
         <div style={{ ...S.header, borderRight: "1px solid #111" }}>Appraiser Comments</div>
         <div style={S.header}>Appraisee Comments</div>
 
-        {/* LEFT: NEXT_ACTION_BY user writes here */}
+        {/* LEFT: appraiser comments */}
         <div style={{ padding: "8px", borderTop: "1px solid #111", borderRight: "1px solid #111" }}>
-          {creatorBlocks.length > 0 && (
+          {appraiserBlocks.length > 0 && (
             <div style={S.blocksContainer}>
-              {creatorBlocks.map((row, idx) => (
+              {appraiserBlocks.map((row, idx) => (
                 <div key={`c-${idx}`} style={S.prevBlock}>
                   <div style={S.prevName}>{row.COMMENT_BY_NAME || row.COMMENT_BY}</div>
                   <div style={S.prevComment}>{row.COMMENT_TEXT || "No comment"}</div>
@@ -449,26 +403,28 @@ const AppraiserCommentsTab: React.FC<Props> = ({
 
           {!isEmployee && !alreadyCommented && (
             <>
-          {currentActorName && <div style={S.nameBox}>{currentActorName}</div>}
-          <textarea
-            style={S.textarea(appraiserReadOnly)}
-            value={appraiserComment}
-            readOnly={appraiserReadOnly}
-            placeholder={appraiserReadOnly ? "" : "Enter appraiser comments..."}
-            onChange={(e) => {
-              if (appraiserReadOnly) return;
-              const value = e.target.value;
-              setAppraiserComment(value);
-              onAppraiserCommentChange?.(value, myLevel);
-            }}
-          />
-          {myAppraiserRow?.COMMENT_DATE && (
-            <div style={S.meta}>Last saved: {myAppraiserRow.COMMENT_DATE}</div>
-          )}
-          {appraiserReadOnly && <div style={S.readOnlyTag}>View only</div>}
+              {currentActorName && <div style={S.nameBox}>{currentActorName}</div>}
+              <textarea
+                style={S.textarea(appraiserReadOnly)}
+                value={appraiserComment}
+                readOnly={appraiserReadOnly}
+                placeholder={appraiserReadOnly ? "" : "Enter appraiser comments..."}
+                onChange={(e) => {
+                  if (appraiserReadOnly) return;
+                  const value = e.target.value;
+                  setAppraiserComment(value);
+                  onAppraiserCommentChange?.(value, flowLevel);
+                }}
+              />
+              {myAppraiserRow?.COMMENT_DATE && (
+                <div style={S.meta}>Last saved: {myAppraiserRow.COMMENT_DATE}</div>
+              )}
+              {appraiserReadOnly && <div style={S.readOnlyTag}>View only</div>}
             </>
           )}
         </div>
+
+        {/* RIGHT: appraisee comments */}
         <div style={{ padding: "8px", borderTop: "1px solid #111" }}>
           {appraiseeBlocks.length > 0 && (
             <div style={S.blocksContainer}>
@@ -482,16 +438,10 @@ const AppraiserCommentsTab: React.FC<Props> = ({
             </div>
           )}
 
-     
           {selfRatingNo && (
             <>
               {employeeName && <div style={S.nameBox}>{employeeName}</div>}
-              <textarea
-                style={S.textarea(true)}
-                value={appraiseeComment}
-                readOnly
-                placeholder=""
-              />
+              <textarea style={S.textarea(true)} value={appraiseeComment} readOnly placeholder="" />
               <div style={S.readOnlyTag}>View only</div>
             </>
           )}

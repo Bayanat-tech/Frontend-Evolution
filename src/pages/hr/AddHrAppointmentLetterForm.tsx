@@ -161,14 +161,16 @@ export const AddHrAppointmentLetterForm = forwardRef<ApptLetterFormHandle, Props
     const isEdit = mode === "edit";
 
     const [form, setForm] = useState<THrApptLetter>(() => buildInitial(mode, existingData));
-    const [payUnits, setPayUnits] = useState<PayUnitRow[]>(() =>
-      mode !== "add"
-        ? (existingData?.payComponents ?? []).map((r, i) => ({
-            ...r,
-            _rowId: r._rowId || `existing_${i}`,
-          }))
-        : [],
-    );
+    const [payUnits, setPayUnits] = useState<PayUnitRow[]>(() => {
+      if (mode === "add") return [];
+      if (existingData?.payComponents?.length) {
+        return existingData.payComponents.map((r, i) => ({
+          ...r,
+          _rowId: r._rowId || `existing_${i}`,
+        }));
+      }
+      return earningsFromRecord((existingData ?? {}) as Record<string, unknown>);
+    });
     const [payUnitsLoading, setPayUnitsLoading] = useState(false);
     const [empList, setEmpList] = useState<EmpDetail[]>([]);
     const [errors, setErrors] = useState<{ doc_date?: string; emp_code?: string }>({});
@@ -189,7 +191,6 @@ export const AddHrAppointmentLetterForm = forwardRef<ApptLetterFormHandle, Props
       [loginid, companyCode],
     );
 
-    // ── Employee details list (id, desig, dept, appoint date, ppt no) ──────
     useEffect(() => {
       const load = async () => {
         try {

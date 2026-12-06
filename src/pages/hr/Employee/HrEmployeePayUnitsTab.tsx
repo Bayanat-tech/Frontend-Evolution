@@ -40,10 +40,11 @@ type Opt = { code: string; label: string };
 /* ================= CONSTANTS ================= */
 
 const PAY_UNIT_STATUS_OPTIONS: Opt[] = [
-  { code: "A", label: "Approved" },
+  { code: "P", label: "Approved" },
   { code: "R", label: "Rejected" },
-  { code: "P", label: "Pending" },
+  { code: "A", label: "Pending" },
 ];
+
 const STATUS_OPTIONS: Opt[] = [
   { code: "A", label: "Active" },
   { code: "I", label: "Inactive" },
@@ -215,10 +216,7 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
     if (employeeReady) setRows((prev) => [makeNewRow(), ...prev]);
   };
 
-  /* ── Save (called by the header Save button) ──
-     Returns true  → saved, or nothing to save: the workspace continues (this is the last tab,
-                     so it goes back to the Employee Master list)
-             false → validation / save error: stay on this tab */
+
   const save = async (): Promise<boolean> => {
     if (!employeeReady) return false;
 

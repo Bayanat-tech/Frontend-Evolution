@@ -41,6 +41,7 @@ export type THrJoinDetail = {
   company_code?: string;
   pay_comp_id?: string;
   pay_comp_amt?: number;
+  curr_code?: string;
   user_id?: string;
   user_dt?: string;
 };
