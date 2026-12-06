@@ -32,18 +32,7 @@ const IMPORT_OPTIONS: { key: ImportKey; label: string }[] = [
   { key: "EMP_PAY_COMPONENT", label: "Payunit" },
 ];
 
-/**
- * System-generated columns per EDI key.
- *
- * Declared at MODULE level on purpose: the reference never changes, so the import page never
- * sees a "new" array and never refetches its columns. Do NOT write `[]` or an array literal
- * inline in JSX.
- *
- *  EMPLOYEE          : blank EMPLOYEE_ID -> INSERT (trigger generates ID + CODE), filled -> UPDATE.
- *  EMP_PAY_COMPONENT : HR_EMP_COMPONENTS has only a BEFORE DELETE trigger, so no column is
- *                      generated on insert -> nothing to list. (The key is the composite
- *                      COMPANY_CODE + EMPLOYEE_ID + PAY_COMP_ID + CURR_CODE.)
- */
+
 const NO_AUTO_GENERATED: string[] = [];
 const AUTO_GENERATED_BY_KEY: Record<ImportKey, string[]> = {
   EMPLOYEE: ["EMPLOYEE_ID", "EMPLOYEE_CODE"],

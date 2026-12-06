@@ -36,6 +36,7 @@ export type PayComponentRow = {
   pay_comp_id: string;
   pay_comp_desc: string;
   pay_comp_amt: number;
+  curr_code?: string;
 };
 
 export type THrJoining = {
@@ -109,6 +110,16 @@ const buildInitial = (mode: FormMode, existingData?: Partial<THrJoining> | null)
         date_1: toDate(existingData.date_1),
       }
     : { ...EMPTY };
+
+// Save se pehle ye fields bharna zaroori hai
+const REQUIRED_FIELDS: [keyof THrJoining, string][] = [
+  ["division", "Division"],
+  ["dept_code", "Department"],
+  ["section_code", "Section"],
+  ["grade_code", "Grade"],
+  ["desig", "Designation"],
+  ["join_date", "Joining Date"],
+];
 
 const makeRowId = () => `row_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
@@ -386,7 +397,7 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
         }))
       : [],
   );
-  const [errors, setErrors] = useState<{ doc_date?: string; cand_no?: string; cand_name?: string }>({});
+  const [errors, setErrors] = useState<Partial<Record<keyof THrJoining, string>>>({});
   const [modalOpen, setModalOpen] = useState(false);
 
   const [payCompOptions, setPayCompOptions] = useState<PayCompOption[]>([]);
@@ -453,8 +464,15 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
     void loadApplicants();
   }, [baseParams]);
 
-  const set = (field: keyof THrJoining, value: unknown) =>
-    setForm((prev) => ({ ...prev, [field]: value }));
+  const set = (field: keyof THrJoining, value: unknown) => {
+    setForm((prev) => ({
+      ...prev,
+      [field]: value,
+      // division badle to purana section hata do
+      ...(field === "division" && value !== prev.division ? { section_code: "" } : {}),
+    }));
+    setErrors((p) => ({ ...p, [field]: undefined }));
+  };
 
 
   const handleCandidateChange = (candNo: string) => {
@@ -465,8 +483,9 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
       cand_name: a?.cand_name ?? "",
       dept_code: a?.dept ?? "",
       division: a?.dept === prev.dept_code ? prev.division : "",
+      section_code: a?.dept === prev.dept_code ? prev.section_code : "",
     }));
-    setErrors((p) => ({ ...p, cand_no: undefined, cand_name: undefined }));
+    setErrors((p) => ({ ...p, cand_no: undefined, cand_name: undefined, dept_code: undefined }));
   };
 
   const handleDeptChange = (deptCode: string) => {
@@ -474,7 +493,9 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
       ...prev,
       dept_code: deptCode,
       division: deptCode === prev.dept_code ? prev.division : "",
+      section_code: deptCode === prev.dept_code ? prev.section_code : "",
     }));
+    setErrors((p) => ({ ...p, dept_code: undefined }));
   };
 
   const lockClass = readonly ? "pointer-events-none opacity-70" : "";
@@ -500,6 +521,9 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
     if (!form.doc_date) next.doc_date = "Doc Date is required";
     if (!form.cand_no?.toString().trim()) next.cand_no = "Candidate No is required";
     if (!form.cand_name?.trim()) next.cand_name = "Candidate Name is required";
+    REQUIRED_FIELDS.forEach(([key, label]) => {
+      if (!String(form[key] ?? "").trim()) next[key] = `${label} is required`;
+    });
     setErrors(next);
     return Object.values(next)[0] ?? null;
   };
@@ -513,7 +537,7 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
     }
 
     try {
-      await hrJoinServiceInstance.insUpdHrJoinRpt({
+      const ok = await hrJoinServiceInstance.insUpdHrJoinRpt({
         header: {
           company_code: companyCode,
           doc_no: form.doc_no ? Number(form.doc_no) : undefined,
@@ -539,11 +563,16 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
         details: payComponents.map((r) => ({
           pay_comp_id: r.pay_comp_id,
           pay_comp_amt: Number(r.pay_comp_amt) || 0,
+          curr_code: r.curr_code || undefined,
           company_code: companyCode,
           user_id: loginid,
         })),
         loginid,
       });
+      if (!ok) {
+        toast.error("Unable to save joining record");
+        return;
+      }
       toast.success(isEdit ? "Joining updated successfully" : "Joining saved successfully");
       onClose(true);
     } catch (error) {
@@ -595,7 +624,7 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
 
       <SectionPanel title="Employment & Bank Details" icon={Briefcase}>
         <div className="grid gap-3 md:grid-cols-4">
-          <Field label="Division">
+          <Field label="Division" required error={errors.division}>
             <div className={lockClass}>
               <ParamLookup
                 key={`division-${form.dept_code ?? ""}`}
@@ -609,7 +638,7 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
               />
             </div>
           </Field>
-          <Field label="Department">
+          <Field label="Department" required error={errors.dept_code}>
             <div className={lockClass}>
               <ParamLookup
                 parameter="HR_CAM_DEPARTMENT_DEPTCODE"
@@ -621,7 +650,7 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
               />
             </div>
           </Field>
-          <Field label="Section">
+          <Field label="Section" required error={errors.section_code}>
             <div className={lockClass}>
               <ParamLookup
                 key={`section-${form.division ?? ""}-${form.dept_code ?? ""}`}
@@ -636,7 +665,7 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
               />
             </div>
           </Field>
-          <Field label="Grade">
+          <Field label="Grade" required error={errors.grade_code}>
             <div className={lockClass}>
               <ParamLookup
                 parameter="MS_EMP_HR_EMPLOYEE_GRADE"
@@ -648,7 +677,7 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
               />
             </div>
           </Field>
-          <Field label="Designation">
+          <Field label="Designation" required error={errors.desig}>
             <div className={lockClass}>
               <ParamLookup
                 parameter="MST_HR_MS_HR_DESIGNATION_LIST"
@@ -660,7 +689,7 @@ export const AddHrJoiningForm = forwardRef<HrJoiningFormHandle, Props>(function 
               />
             </div>
           </Field>
-          <Field label="Joining Date">
+          <Field label="Joining Date" required error={errors.join_date}>
             <Input {...text("join_date", "date")} />
           </Field>
           <Field label="Bank">
