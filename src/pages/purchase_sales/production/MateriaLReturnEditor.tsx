@@ -602,6 +602,7 @@ export function MateriaLReturnEditor({
           code: text(row.level_no),
           name: text(row.description),
           level_no: numberOrZero(row.level_no),
+          employee_code_id: text(row.employee_code_id),
         };
       }).filter((option) => option.code);
       setSendBackUsers(options);
