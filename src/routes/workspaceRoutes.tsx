@@ -266,6 +266,7 @@ import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
 import { LeaveEntitlementEditor } from "../pages/hr/leave_entitlement/LeaveEntitlementEditor";
+import { HrRequestFlow } from "../pages/hr/HrRequestFlow";
 import PurchaseReturnListing from "../pages/purchase_sales/Reports/PurchaseReturnListing";
 import SalesReturnListing from "../pages/purchase_sales/Reports/SalesReturnListing";
 import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
@@ -837,6 +838,11 @@ const hrRoutes: WorkspaceRoute[] = [
     element: () => <EmployeeProfilePage />,
   },
   {
+    name: 'HR Request Flow',
+    match: ({ pathname }) => pathname.toLowerCase().includes('/hcm/ems/activity/request/request_flow'),
+    element: () => <HrRequestFlow />,
+  },
+  {
   name: "Leave Entitlement",
   match: ({ pathname }) =>
     pathname.toLowerCase().includes(
@@ -863,9 +869,14 @@ const hrRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hr/transactions/memo_and_forms/addition/deduction_letter"),
     element: () => <SalaryAdditionDeductionMainPage />,
   },
-          {
+    //       {
+    //   name: "HR Absent Process Memo",
+    //   match: ({ pathname }) => pathname.toLowerCase().includes("/workspace/hcm/hcm/memos/absent_process_memo"),
+    //   element: () => <AbsentProcessPage />,
+    // },
+     {
       name: "HR Absent Process Memo",
-      match: ({ pathname }) => pathname.toLowerCase().includes("/workspace/hcm/hcm/memos/absent_process_memo"),
+      match: ({ pathname }) => pathname.toLowerCase().includes("/workspace/memo/hcm/memos/absent_process_memo"),
       element: () => <AbsentProcessPage />,
     },
 

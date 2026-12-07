@@ -344,8 +344,8 @@ const AppraisalViewTabsPage: React.FC = () => {
   const charRowsRef = useRef<Row[]>([]);
   const goalRowsRef = useRef<Row[]>([]);
   const skillRowsRef = useRef<Row[]>([]);
-  const appraiserCommentRef = useRef<{ text: string; level: number }>({ text: "", level: 0 });
-  const appraiseeCommentRef = useRef<{ text: string; level: number }>({ text: "", level: 0 });
+  const appraiserCommentRef = useRef<{ text: string }>({ text: "" });
+  const appraiseeCommentRef = useRef<{ text: string }>({ text: "" });
   const [isSelfRating, setIsSelfRating] = useState<string>(
     prefetchedRow ? text(prefetchedRow.IS_SELF_RATING).trim().toUpperCase() : ""
   );
@@ -450,13 +450,11 @@ const AppraisalViewTabsPage: React.FC = () => {
 
         if (commentRes.length > 0) {
           appraiserCommentRef.current = {
-            text: text(commentRes[0].APPRAISER_COMMENTS),
-            level: num(commentRes[0].APPRAISER_COMMENT_LEVEL),
-          };
-          appraiseeCommentRef.current = {
-            text: text(commentRes[0].APPRAISEE_COMMENTS),
-            level: num(commentRes[0].APPRAISEE_COMMENT_LEVEL),
-          };
+  text: text(commentRes[0].APPRAISER_COMMENTS),
+};
+appraiseeCommentRef.current = {
+  text: text(commentRes[0].APPRAISEE_COMMENTS),
+};
         }
       } catch { /* silent */ }
       finally { setLoading(false); setBackgroundRefreshing(false); }
@@ -504,11 +502,11 @@ const AppraisalViewTabsPage: React.FC = () => {
 
       if (!appraiseeComment && appraiseeRows.length > 0) {
         appraiseeComment = String(appraiseeRows[0].COMMENT_TEXT || "").trim();
-        appraiseeCommentRef.current = { text: appraiseeComment, level: 0 };
+appraiseeCommentRef.current = { text: appraiseeComment };
       }
       if (!appraiserComment && appraiserRows.length > 0) {
         appraiserComment = String(appraiserRows[0].COMMENT_TEXT || "").trim();
-        appraiserCommentRef.current = { text: appraiserComment, level: flowLevel };
+        appraiserCommentRef.current = { text: appraiserComment };
       }
     } catch (error) {
       console.error("Failed to load comments for validation:", error);
@@ -522,6 +520,18 @@ const AppraisalViewTabsPage: React.FC = () => {
     return missing;
   };
 
+    const saveComment = async (type: "APPRAISER" | "APPRAISEE", commentText: string) => {
+    await pamsSave({
+      parameter: "save_appraisal_comment",
+      loginid,
+      val1s1: docNo,
+      val1s2: employeeCode,
+      val1s3: "0", // unused, backend ise nahi padhta
+      val1s4: type,
+      val1s5: commentText,
+    });
+  };
+
   // Asli kaam (busy guard ke bahar). Error throw karta hai, caller handle karta hai.
   const runAction = async (action: "D" | "S" | "A" | "R", reason = "") => {
     if (action === "D" || action === "S" || action === "A") {
@@ -533,20 +543,21 @@ const AppraisalViewTabsPage: React.FC = () => {
       ];
       if (allRows.length > 0) await pamsUpdateRatings(allRows as Record<string, unknown>[]);
 
+      const isEmployeeLogin =
+        loginid.trim().toUpperCase() === employeeCode.trim().toUpperCase();
+
       const appraiserText = appraiserCommentRef.current.text?.trim() || "";
-      const appraiserLevel = Number(appraiserCommentRef.current.level || flowLevel || 0);
-      if (appraiserText && !effectiveHasActed) {
-        await pamsSelect({
-          parameter: "save_appraisal_comment", loginid, code1: docNo, code2: employeeCode,
-          code3: String(appraiserLevel), code4: "APPRAISER", code5: appraiserText,
-        });
-      }
       const appraiseeText = appraiseeCommentRef.current.text?.trim() || "";
-      if (appraiseeText && !effectiveHasActed) {
-        await pamsSelect({
-          parameter: "save_appraisal_comment", loginid, code1: docNo, code2: employeeCode,
-          code3: "0", code4: "APPRAISEE", code5: appraiseeText,
-        });
+
+      if (!effectiveHasActed) {
+        // Appraiser comment: sirf non-employee login
+        if (!isEmployeeLogin && appraiserText) {
+          await saveComment("APPRAISER", appraiserText);
+        }
+        // Appraisee comment: sirf employee khud login ho
+        if (isEmployeeLogin && appraiseeText) {
+          await saveComment("APPRAISEE", appraiseeText);
+        }
       }
     }
 
@@ -719,12 +730,12 @@ const AppraisalViewTabsPage: React.FC = () => {
     }
   };
 
-  const handleAppraiserCommentChange = useCallback((val: string, level: number) => {
-    appraiserCommentRef.current = { text: val, level };
-  }, []);
-  const handleAppraiseeCommentChange = useCallback((val: string, level: number) => {
-    appraiseeCommentRef.current = { text: val, level };
-  }, []);
+  const handleAppraiserCommentChange = useCallback((val: string) => {
+  appraiserCommentRef.current = { text: val };
+}, []);
+const handleAppraiseeCommentChange = useCallback((val: string) => {
+  appraiseeCommentRef.current = { text: val };
+}, []);
   const handleReportClose = useCallback(() => setShowReportModal(false), []);
 
   if (loading) {

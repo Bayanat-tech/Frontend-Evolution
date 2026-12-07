@@ -28,6 +28,36 @@ const AuthContext = createContext<AuthState | null>(null);
 
 const TOKEN_KEY = "bayanat_service_token";
 const AUTH_HYDRATION_TIMEOUT_MS = 10000;
+const LOGIN_PATH = "/login";
+const MAX_TIMER_MS = 2147483647; // largest delay setTimeout supports
+
+/** Fire this from the API client when the server returns 401. */
+export const AUTH_EXPIRED_EVENT = "auth:expired";
+
+/** Returns the JWT expiry in milliseconds, or null if it can't be read. */
+function getTokenExpiry(token: string): number | null {
+  try {
+    const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const { exp } = JSON.parse(window.atob(base64));
+    return typeof exp === "number" ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+function isTokenExpired(token: string): boolean {
+  const expiry = getTokenExpiry(token);
+  return expiry !== null && Date.now() >= expiry;
+}
+
+/** Clears the session and does a full redirect, which also resets app state. */
+function expireSession() {
+  localStorage.removeItem(TOKEN_KEY);
+  setAuthToken(null);
+  if (window.location.pathname !== LOGIN_PATH) {
+    window.location.replace(LOGIN_PATH);
+  }
+}
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   return Promise.race([
@@ -70,10 +100,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [menuTree, setMenuTree] = useState<MenuNode[]>([]);
   const [tenantId, setTenantId] = useState("");
+  const isAuthenticated = Boolean(user);
 
   const hydrate = useCallback(async () => {
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) {
+      setIsBooting(false);
+      return;
+    }
+
+    if (isTokenExpired(token)) {
+      expireSession();
       setIsBooting(false);
       return;
     }
@@ -104,6 +141,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
+
+  // Watch the session while the user is logged in.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    let timerId: number | undefined;
+
+    const checkSession = () => {
+      window.clearTimeout(timerId);
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token || isTokenExpired(token)) {
+        expireSession();
+        return;
+      }
+      const expiry = getTokenExpiry(token);
+      if (expiry !== null) {
+        timerId = window.setTimeout(checkSession, Math.min(expiry - Date.now(), MAX_TIMER_MS));
+      }
+    };
+
+    checkSession();
+
+    // Timers can lag after sleep or in background tabs, so re-check on return.
+    window.addEventListener("focus", checkSession);
+    // Token changed or removed in another tab.
+    window.addEventListener("storage", checkSession);
+    // Server rejected the token (401).
+    window.addEventListener(AUTH_EXPIRED_EVENT, expireSession);
+
+    return () => {
+      window.clearTimeout(timerId);
+      window.removeEventListener("focus", checkSession);
+      window.removeEventListener("storage", checkSession);
+      window.removeEventListener(AUTH_EXPIRED_EVENT, expireSession);
+    };
+  }, [isAuthenticated]);
 
   const login = useCallback(async (email: string, password: string) => {
     const result = await loginRequest(email, password);
@@ -158,7 +231,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthState>(
     () => ({
       isBooting,
-      isAuthenticated: Boolean(user),
+      isAuthenticated,
       user,
       menuTree,
       tenantId,
@@ -167,7 +240,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateUserSetup,
       refreshUser,
     }),
-    [isBooting, user, menuTree, tenantId, login, logout, updateUserSetup, refreshUser],
+    [isBooting, isAuthenticated, user, menuTree, tenantId, login, logout, updateUserSetup, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
