@@ -196,18 +196,258 @@ export type ValidateLeavePayload = {
   leaveDays: number;
 };
 
-export async function validateHrLeave(payload: ValidateLeavePayload, tenantName?: string) {
-  if (tenantName === "ALMS" || tenantName === "WMSTST" || tenantName === 'WMSDEV' || tenantName === 'WMSDEV Development') {
-    const response = await withHrFallback((prefix) => api.get<LeaveValidationResult>(`${prefix}/gm/validateleave`, {
-      params: payload,
-    }));
-    return response.data;
-  } else {
-    const response = await withHrFallback((prefix) => api.get<LeaveValidationResult>(`${prefix}/gm/mhvalidateleave`, {
-      params: payload,
-    }));
-    return response.data;
+// export async function validateHrLeave(payload: ValidateLeavePayload, tenantName?: string) {
+//   if (tenantName === "ALMS" || tenantName === "WMSTST" || tenantName === 'WMSDEV' || tenantName === 'WMSDEV Development') {
+//     const response = await withHrFallback((prefix) => api.get<LeaveValidationResult>(`${prefix}/gm/validateleave`, {
+//       params: payload,
+//     }));
+//     return response.data;
+//   } else {
+//     const response = await withHrFallback((prefix) => api.get<LeaveValidationResult>(`${prefix}/gm/mhvalidateleave`, {
+//       params: payload,
+//     }));
+//     return response.data;
+//   }
+// }
+import type { AxiosError } from "axios";
+
+export interface IValidateLeaveParams {
+  companyCode: string;
+  employeeId: string;
+  leaveStartDate: string;
+  leaveEndDate: string;
+  leaveType: string;
+  leaveDays: number;
+}
+
+export interface IValidateLeaveResult {
+  validationResult: any;
+  success: boolean;
+  isValid: boolean;
+  message?: string;
+  validationErrors?: string[];
+  availableBalance?: number;
+  requiredBalance?: number;
+  overlappingLeaves?: Array<{
+    leaveDocNo: string;
+    leaveType: string;
+    startDate: string;
+    endDate: string;
+  }>;
+}
+
+export async function validateHrLeave(
+  params: IValidateLeaveParams,
+  _tenantName?: string
+): Promise<IValidateLeaveResult> {
+  // Extract leaveDays from params before try-catch
+  const { companyCode, employeeId, leaveStartDate, leaveEndDate, leaveType, leaveDays } = params;
+  const requestedDays = leaveDays; // Store in local variable
+
+  try {
+    // Format dates to dd-mm-yyyy format
+    const formatDate = (dateInput: string | Date): string => {
+      try {
+        // Return as is if already in correct format
+        if (typeof dateInput === "string" && /^\d{2}-\d{2}-\d{4}$/.test(dateInput)) {
+          return dateInput;
+        }
+
+        // Convert from YYYY-MM-DD to DD-MM-YYYY
+        if (typeof dateInput === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
+          const [year, month, day] = dateInput.split("-");
+          return `${day}-${month}-${year}`;
+        }
+
+        // Handle Date objects and other formats
+        const date = new Date(dateInput);
+        if (isNaN(date.getTime())) {
+          throw new Error(`Invalid date: ${dateInput}`);
+        }
+
+        const day = date.getDate().toString().padStart(2, "0");
+        const month = (date.getMonth() + 1).toString().padStart(2, "0");
+        const year = date.getFullYear();
+
+        return `${day}-${month}-${year}`;
+      } catch (error) {
+        console.error("Date formatting error:", error);
+        throw new Error(`Failed to format date: ${dateInput}`);
+      }
+    };
+
+    // Build query parameters
+    const queryParams = {
+      companyCode,
+      employeeId,
+      leaveStartDate: formatDate(leaveStartDate),
+      leaveEndDate: formatDate(leaveEndDate),
+      leaveType,
+      leaveDays: requestedDays.toString(),
+    };
+
+    console.log("Validate leave request:", { queryParams, leaveType });
+
+    const response = await withHrFallback((prefix) =>
+      api.get(`${prefix}/gm/validateleave`, {
+        params: queryParams,
+        timeout: 30000,
+      })
+    );
+
+    console.log("Validate leave response for", leaveType, ":", response.data);
+
+    // Parse the response based on different formats
+    return parseValidationResponse(response.data, leaveType, requestedDays);
+  } catch (error: unknown) {
+    console.error("Error validating leave:", error);
+    return handleValidationError(error, requestedDays);
   }
+}
+
+function parseValidationResponse(responseData: any, leaveType: string, requestedDays: number): IValidateLeaveResult {
+  // Handle string format response (e.g., "S$$$24.06")
+  if (responseData?.validationResult && typeof responseData.validationResult === "string") {
+    return parseStringFormatResponse(responseData.validationResult, leaveType, requestedDays);
+  }
+
+  // Handle direct string response
+  if (typeof responseData === "string") {
+    return parseStringFormatResponse(responseData, leaveType, requestedDays);
+  }
+
+  // Handle structured object response
+  if (responseData && typeof responseData === "object") {
+    return parseStructuredResponse(responseData, leaveType, requestedDays);
+  }
+
+  // Handle boolean response
+  if (typeof responseData === "boolean") {
+    return {
+      success: true,
+      isValid: responseData,
+      message: responseData ? "Leave validation passed" : "Leave validation failed",
+      availableBalance: responseData ? requestedDays : 0,
+      validationErrors: responseData ? [] : ["Validation failed"],
+      requiredBalance: requestedDays,
+      overlappingLeaves: [],
+      validationResult: responseData,
+    };
+  }
+
+  console.warn("Unexpected response format:", responseData);
+  return {
+    success: false,
+    isValid: false,
+    message: "Unexpected response format from server",
+    availableBalance: 0,
+    validationErrors: ["Cannot parse validation response"],
+    requiredBalance: requestedDays,
+    overlappingLeaves: [],
+    validationResult: responseData,
+  };
+}
+
+function parseStringFormatResponse(responseString: string, leaveType: string, requestedDays: number): IValidateLeaveResult {
+  // Handle formats like: "S$$$24.06", "E$$$0", "SUCCESS", "FAILED"
+  const isValid = responseString.startsWith("S") || responseString.includes("SUCCESS");
+
+  // Extract balance from format: "S$$$24.06" or similar
+  const balanceMatch = responseString.match(/\d+\.?\d*/);
+  const availableBalance = balanceMatch ? parseFloat(balanceMatch[0]) : 0;
+
+  return {
+    success: true,
+    isValid,
+    message: isValid
+      ? `Available ${leaveType} balance: ${availableBalance} days`
+      : `Insufficient ${leaveType} balance: ${availableBalance} days`,
+    availableBalance,
+    validationErrors: isValid ? [] : ["Insufficient leave balance"],
+    requiredBalance: requestedDays,
+    overlappingLeaves: [],
+    validationResult: responseString,
+  };
+}
+
+function parseStructuredResponse(responseObj: any, leaveType: string, requestedDays: number): IValidateLeaveResult {
+  // Extract data from nested structure or direct properties
+  const data = responseObj.data || responseObj;
+
+  const availableBalance = data.availableBalance ?? data.balance ?? data.leaveBalance ?? data.remainingBalance ?? 0;
+
+  const isValid = data.isValid ?? responseObj.isValid ?? responseObj.success ?? availableBalance >= requestedDays;
+
+  const message =
+    data.message ??
+    responseObj.message ??
+    (isValid
+      ? `Available ${leaveType} balance: ${availableBalance} days`
+      : `Insufficient ${leaveType} balance: ${availableBalance} days`);
+
+  const validationErrors = data.validationErrors ?? responseObj.validationErrors ?? (isValid ? [] : ["Validation failed"]);
+
+  const overlappingLeaves = data.overlappingLeaves ?? responseObj.overlappingLeaves ?? [];
+
+  return {
+    success: true,
+    isValid,
+    message,
+    availableBalance,
+    validationErrors: Array.isArray(validationErrors) ? validationErrors : [validationErrors],
+    requiredBalance: data.requiredBalance ?? requestedDays,
+    overlappingLeaves: Array.isArray(overlappingLeaves) ? overlappingLeaves : [],
+    validationResult: responseObj,
+  };
+}
+
+function handleValidationError(error: unknown, requestedDays: number): IValidateLeaveResult {
+  const axiosError = error as AxiosError;
+
+  if (axiosError.response) {
+    // Server responded with error status
+    const status = axiosError.response.status;
+    const errorData = axiosError.response.data as any;
+
+    const errorMessage = errorData?.message || errorData?.error || errorData?.details || `Server error: ${status}`;
+
+    return {
+      success: false,
+      isValid: false,
+      message: errorMessage,
+      availableBalance: 0,
+      validationErrors: [errorMessage],
+      requiredBalance: requestedDays,
+      overlappingLeaves: [],
+      validationResult: null,
+    };
+  }
+
+  if (axiosError.request) {
+    // No response received
+    return {
+      success: false,
+      isValid: false,
+      message: "No response received from validation server",
+      availableBalance: 0,
+      validationErrors: ["Network connection error"],
+      requiredBalance: requestedDays,
+      overlappingLeaves: [],
+      validationResult: null,
+    };
+  }
+
+  // Other errors
+  return {
+    success: false,
+    isValid: false,
+    message: axiosError.message || "Failed to validate leave request",
+    availableBalance: 0,
+    validationErrors: ["Validation service unavailable"],
+    requiredBalance: requestedDays,
+    overlappingLeaves: [],
+    validationResult: null,
+  };
 }
 
 export async function saveHrLeaveApproval(payload: Record<string, unknown>, tenantName?: string) {
@@ -571,3 +811,4 @@ export async function saveLeaveEntitlement(params: {
 
   return response.data;
 }
+
