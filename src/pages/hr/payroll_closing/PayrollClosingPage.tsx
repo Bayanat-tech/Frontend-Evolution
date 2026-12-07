@@ -9,9 +9,7 @@ import { Field, SectionPanel } from "../../../components/ui/Formblocks";
 import { LookupField } from "../../../components/ui/LookupField";
 import { useAuth } from "../../../state/AuthContext";
 
-/* ================= CONSTANTS ================= */
-
-const P_DIVISION = "HR_DROPDOWN_MS_DIVISION";
+const P_DIVISION = "HR_DROPDOWN_DIV_PAYCLOSE";
 const PROC_PROCESS_PAYROLL_JV = "PROC_PROCESS_PAYROLL_JV";
 const PROC_PROCESS_PAYROLL_MONTHEND = "PROC_PROCESS_PAYROLL_MONTHEND";
 
@@ -45,6 +43,14 @@ function sqlEscape(value: string) {
 }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** (12, 2026) -> "DEC 2026". Returns "" if either value is invalid. */
+function formatPayPeriod(month: unknown, year: unknown): string {
+  const m = Number(month);
+  const y = Number(year);
+  if (!Number.isInteger(m) || m < 1 || m > 12 || !Number.isFinite(y) || y <= 0) return "";
+  return `${MONTHS[m - 1]} ${y}`;
+}
 
 /** "OCT 2026" -> "31/10/2026" (last day of the payroll month). Falls back to today. */
 function periodToDocDate(period: string): string {
@@ -191,14 +197,13 @@ export function PayrollClosing() {
 
   const [divCode, setDivCode] = useState("");
   const [divName, setDivName] = useState("");
+  const [payrollPeriod, setPayrollPeriod] = useState(""); // e.g. "DEC 2026", from selected division
   const [finalize, setFinalize] = useState(false);
   const [processingJv, setProcessingJv] = useState(false);
   const [closing, setClosing] = useState(false);
 
-  // TODO: replace with the real payroll period from the backend
-  const [payrollPeriod] = useState("OCT 2026");
-
-  const divisionReady = !!companyCode && !!divCode;
+  // Period is required: periodToDocDate would otherwise silently fall back to today's date
+  const divisionReady = !!companyCode && !!divCode && !!payrollPeriod;
   const busy = processingJv || closing;
 
   const loadDivisions = useCallback(async (): Promise<LookupRow[]> => {
@@ -324,7 +329,7 @@ export function PayrollClosing() {
           </div>
           <h1 className="m-0 text-lg font-semibold leading-tight text-foreground">
             Payroll Closing
-            <span className="ml-2 text-red-600">- {payrollPeriod}</span>
+            {payrollPeriod && <span className="ml-2 text-red-600">- {payrollPeriod}</span>}
           </h1>
         </div>
       </div>
@@ -342,8 +347,10 @@ export function PayrollClosing() {
               displayFields={["div_code", "div_name"]}
               loadOptions={loadDivisions}
               onChange={(value, row) => {
+                const r = row as Record<string, unknown> | undefined;
                 setDivCode(value);
-                setDivName(String((row as Record<string, unknown> | undefined)?.div_name ?? ""));
+                setDivName(String(pick(r, "div_name") ?? ""));
+                setPayrollPeriod(formatPayPeriod(pick(r, "pay_month"), pick(r, "pay_year")));
                 setFinalize(false);
               }}
               placeholder="Division code"
@@ -377,9 +384,9 @@ export function PayrollClosing() {
         <div className="mx-auto max-w-2xl text-center text-sm font-bold leading-relaxed text-blue-900">
           <p className="m-0">Please Finalize Payroll Process to Close Current Month Payroll.</p>
           <p className="m-0">
-            Payroll Closing of {payrollPeriod} will change the Payroll Period to Next Month. Once the
-            Salary Calculation, Finalise and Close the Period, Re-Processing is not possible for that
-            Month.
+            Payroll Closing of {payrollPeriod || "the current month"} will change the Payroll Period to
+            Next Month. Once the Salary Calculation, Finalise and Close the Period, Re-Processing is not
+            possible for that Month.
           </p>
         </div>
 

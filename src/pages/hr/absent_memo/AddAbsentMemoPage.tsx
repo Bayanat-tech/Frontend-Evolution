@@ -422,12 +422,7 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
     setDetailRows((prev) => prev.filter((row) => String(row.srNo) !== String(rowKey)));
   }, []);
 
-  /**
-   * Called when From / To change:
-   *  1) days = inclusive days between From and To
-   *  2) amount = gross / days-in-month(From) * days
-   * Invalid / incomplete dates clear both days and amount so no stale value is saved.
-   */
+
   const recalcLine = useCallback(
     async (row: AbsentMemoDetailRow, patch: Partial<AbsentMemoDetailRow>) => {
       const next = { ...row, ...patch };

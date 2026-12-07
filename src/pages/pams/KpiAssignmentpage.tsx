@@ -17,12 +17,9 @@ import { useToast } from "../../components/ui/AlertToast";
 
 type Row = Record<string, unknown>;
 
-// Q4 se aage ke periods par Skill exactly itne hone chahiye
-const SKILL_REQUIRED_COUNT = 4;
 
-// ═══════════════════════════════════════════════════════════════════
-// MAIN PAGE — KPI Assignment
-// ═══════════════════════════════════════════════════════════════════
+const SKILL_MIN_COUNT = 4;
+
 export function KpiAssignmentPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -94,6 +91,57 @@ export function KpiAssignmentPage() {
     );
   };
 
+  // ─────────────────────────────────────────────────────────────
+  // WMS common procedure helpers
+  // Backend ka P_SQL_OUT response mein kis field mein aata hai, yahan se padhna.
+  // ─────────────────────────────────────────────────────────────
+ const getSqlOut = (res: { data?: unknown; message?: string } | null | undefined): string => {
+  const fromMessage = String(res?.message ?? "").trim();
+  if (fromMessage) return fromMessage;
+  return String(res?.data ?? "").trim();
+};
+
+  const runPopulate = async (
+    parameter: "POPULATE_DEPT_KPI" | "POPULATE_NEW_DEPT_KPI",
+    employee: string,
+    type: string,
+    period: string,
+  ) => {
+    const res = await pamsCommonProcedure({
+      parameter,
+      loginid,
+      val1s1: companyCode,
+      val1s2: employee,
+      val1s3: type,
+      val1s4: period,
+    });
+    const out = getSqlOut(res);
+    if (out.toUpperCase().startsWith("ERROR")) {
+      throw new Error(out.replace(/^ERROR\s*:\s*/i, ""));
+    }
+    return out;
+  };
+
+  const runCreateAppraisal = async (empCode: string) => {
+  const res = await pamsCommonProcedure({
+    parameter: "PROC_CREATE_APPRAISAL_DOC_BULK",
+    loginid,
+    val1s1: companyCode,
+    val1s2: selectedPeriod,
+    val1s3: empCode,
+  });
+  console.log("PROC_CREATE_APPRAISAL_DOC_BULK response:", res);
+
+  const out = getSqlOut(res);
+  if (!out) {
+    throw new Error(`Empty response from server: ${JSON.stringify(res)}`);
+  }
+  if (!out.toUpperCase().startsWith("SUCCESS")) {
+    throw new Error(out);
+  }
+  return out;
+};
+
   useEffect(() => {
     if (!selectedPeriod) {
       setEmployees([]);
@@ -146,16 +194,8 @@ export function KpiAssignmentPage() {
     const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
-      await pamsSelect({
-        parameter: "populate_dept_kpi", loginid,
-        code1: companyCode, code2: selectedEmployee,
-        code3: selectedType, code4: selectedPeriod,
-      });
-      await pamsSelect({
-        parameter: "populate_new_dept_kpi", loginid,
-        code1: companyCode, code2: selectedEmployee,
-        code3: selectedType, code4: selectedPeriod,
-      });
+      await runPopulate("POPULATE_DEPT_KPI", selectedEmployee, selectedType, selectedPeriod);
+      await runPopulate("POPULATE_NEW_DEPT_KPI", selectedEmployee, selectedType, selectedPeriod);
       const data = await pamsSelect({
         parameter: "kpi_assignment_page", loginid,
         code1: companyCode, code2: selectedType,
@@ -216,10 +256,7 @@ export function KpiAssignmentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEmployee, selectedPeriod, companyCode, loginid]);
 
-  // ─────────────────────────────────────────────────────────────
-  // Validation: period table ka VALIDATION_REQUIRED = 'Y' ho tab hi
-  // Task 100%, Skill = SKILL_REQUIRED_COUNT, Goal 100%
-  // ─────────────────────────────────────────────────────────────
+
   const validateAssignments = async (): Promise<string | null> => {
     const periodRows = (
       await pamsSelect({ parameter: "period", loginid, code1: companyCode })
@@ -228,11 +265,7 @@ export function KpiAssignmentPage() {
     if (text(cur?.VALIDATION_REQUIRED).toUpperCase() !== "Y") return null;
 
     const fetchType = async (type: string) => {
-      await pamsSelect({
-        parameter: "populate_dept_kpi", loginid,
-        code1: companyCode, code2: selectedEmployee,
-        code3: type, code4: selectedPeriod,
-      });
+      await runPopulate("POPULATE_DEPT_KPI", selectedEmployee, type, selectedPeriod);
       const data = await pamsSelect({
         parameter: "kpi_assignment_page", loginid,
         code1: companyCode, code2: type,
@@ -250,8 +283,8 @@ export function KpiAssignmentPage() {
     const errors: string[] = [];
     if (sumWt(kpiRows) !== 100)
       errors.push(`Task weightage is ${sumWt(kpiRows)}% (must be 100%)`);
-    if (skillRows.length !== SKILL_REQUIRED_COUNT)
-      errors.push(`Skill count is ${skillRows.length} (must be exactly ${SKILL_REQUIRED_COUNT})`);
+    if (skillRows.length < SKILL_MIN_COUNT)
+  errors.push(`Skill count is ${skillRows.length} (minimum ${SKILL_MIN_COUNT} required)`);
     if (sumWt(goalRows) !== 100)
       errors.push(`Goal weightage is ${sumWt(goalRows)}% (must be 100%)`);
 
@@ -270,13 +303,7 @@ export function KpiAssignmentPage() {
         return; // finally block saving ko false kar deta hai
       }
 
-      await pamsCommonProcedure({
-        parameter: "PROC_CREATE_APPRAISAL_DOC_BULK",
-        loginid,
-        val1s1: companyCode,
-        val1s2: selectedPeriod,
-        val1s3: selectedEmployee,
-      });
+      await runCreateAppraisal(selectedEmployee);
 
       const msg = `Appraisal document for "${
         selectedEmployeeLabel || selectedEmployee
@@ -432,29 +459,19 @@ export function KpiAssignmentPage() {
         }
       }
 
+      // Source employee ka doc
       try {
-        await pamsCommonProcedure({
-          parameter: "PROC_CREATE_APPRAISAL_DOC_BULK",
-          loginid,
-          val1s1: companyCode,
-          val1s2: selectedPeriod,
-          val1s3: selectedEmployee,
-        });
+        await runCreateAppraisal(selectedEmployee);
         okCount++;
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Unknown error";
         failed.push(`Source (${selectedEmployee}): ${msg}`);
       }
 
+      // Har copied target ka doc (target employee code ke saath)
       for (const targetEmp of copiedTargets) {
         try {
-          await pamsCommonProcedure({
-            parameter: "PROC_CREATE_APPRAISAL_DOC_BULK",
-            loginid,
-            val1s1: companyCode,
-            val1s2: selectedPeriod,
-            val1s3: targetEmp,
-          });
+          await runCreateAppraisal(targetEmp);
           okCount++;
         } catch (err) {
           const target = targets.find(

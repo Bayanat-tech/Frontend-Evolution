@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../state/AuthContext";
-import { pamsSelect, pamsDelete, pamsSave } from "../../api/pams";
+import { pamsSelect, pamsDelete, pamsSave, pamsCommonProcedure } from "../../api/pams";
 import { CheckCircle, Eye, Edit2, Save, Loader2 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
@@ -716,18 +716,22 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     const failedIds: string[] = [];
     let approvedCount = 0;
 
-    for (let i = 0; i < ids.length; i += APPROVE_CHUNK_SIZE) {
+        for (let i = 0; i < ids.length; i += APPROVE_CHUNK_SIZE) {
       const chunk = ids.slice(i, i + APPROVE_CHUNK_SIZE);
       try {
-        await pamsSelect({
-          parameter: "proc_update_pams_doc_status_bulk", loginid,
-          code1: companyCode, code2: chunk.join(","), code3: "A", code4: "",
+        await pamsCommonProcedure({
+          parameter: "PROC_UPDATE_PAMS_DOC_STATUS_BULK", 
+          loginid: loginid,      
+          val1s1: companyCode,    
+          val1s2: chunk.join(","),
+          val1s3: loginid,           
         });
         approvedCount += chunk.length;
       } catch {
         failedIds.push(...chunk);
       }
       setApproveProgress({ done: Math.min(i + chunk.length, ids.length), total: ids.length });
+
     }
 
     if (failedIds.length === 0) {

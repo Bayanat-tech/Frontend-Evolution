@@ -184,6 +184,7 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       if (!res.success) throw new Error(res.message || "Failed to delete driver");
     },
   },
+  
 
   vehicle: {
     title: "Vehicle Master",

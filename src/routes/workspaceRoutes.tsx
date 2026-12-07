@@ -267,6 +267,9 @@ import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
 import { LeaveEntitlementEditor } from "../pages/hr/leave_entitlement/LeaveEntitlementEditor";
 import { HrRequestFlow } from "../pages/hr/HrRequestFlow";
+import PurchaseReturnListing from "../pages/purchase_sales/Reports/PurchaseReturnListing";
+import SalesReturnListing from "../pages/purchase_sales/Reports/SalesReturnListing";
+import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
 
 /* ============================================================================
  * TYPES
@@ -336,27 +339,122 @@ const PurchaseSalesDashboardWrapper = () => {
 const pamsPriorityRoutes: WorkspaceRoute[] = [
   {
     name: "PAMS KPI Item",
-    match: ({ pathname }) =>
-      isPamsRoute(pathname) &&
-      (pathname.toLowerCase().includes("/appraisals/masters/kpi_item") ||
-        pathname.toLowerCase().includes("/appraisals/masters/kpi-item") ||
-        pathname.toLowerCase().includes("/appraisals/masters/kpiitem")),
+    match: ({ pathname }) => {
+      const p = pathname.toLowerCase();
+      return isPamsRoute(pathname) &&
+        (p.includes("/appraisals/masters/kpi_item") ||
+          p.includes("/appraisals/masters/kpi-item") ||
+          p.includes("/appraisals/masters/kpiitem"));
+    },
     element: () => <KpiItemPage />,
+  },
+  {
+    name: "PAMS Period Setup",
+    match: ({ pathname }) => {
+      const p = pathname.toLowerCase();
+      return isPamsRoute(pathname) &&
+        (p.includes("appraisal_period_setup") ||
+          p.includes("appraisal-period-setup") ||
+          p.includes("/period_setup") ||
+          p.includes("/period-setup"));
+    },
+    element: () => (
+      <PamsMasterPage
+        config={pamsMasterConfigs.period}
+        hideRefresh={true}
+        headerActions={<PeriodProcessButton />}
+      />
+    ),
   },
   {
     name: "PAMS Dashboard",
     match: ({ pathname }) => isPamsDashboardRoute(pathname),
     element: () => <PamsDashboard />,
   },
+  {
+    name: "PAMS Bulk Appraisal",
+    match: ({ pathname }) => isPamsRoute(pathname) && isPamsBulkAppraisalRoute(pathname),
+    element: () => <KpiAssignmentPage />,
+  },
+  {
+    name: "PAMS Appraisal Summary Report",
+    match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalSummaryRoute(pathname),
+    element: () => <EmployeeListingReport />,
+  },
+  {
+    name: "PAMS Appraisal Division Summary Report",
+    match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalDivisionSummaryRoute(pathname),
+    element: () => <AppraisalDivisionSummaryReport />,
+  },
+  {
+    name: "PAMS Appraisal Weightage",
+    match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalWeightageRoute(pathname),
+    element: () => <AppraisalWeightageMaster />,
+  },
+  {
+    name: "PAMS Department Assignment",
+    match: ({ pathname }) => {
+      const p = pathname.toLowerCase();
+      return isPamsRoute(pathname) &&
+        (p.includes("kpi_assignment") || p.includes("kpi-assignment") || p.includes("kpiassignment"));
+    },
+    element: () => <KpiAssignmentPage />,
+  },
+  {
+    name: "PAMS KPI Acceptance",
+    match: ({ pathname }) => {
+      const p = pathname.toLowerCase();
+      return isPamsRoute(pathname) &&
+        (p.includes("kpi_acceptance") || p.includes("kpi-acceptance") || p.includes("kpiacceptance"));
+    },
+    element: () => <KpiAcceptancePage />,
+  },
+  {
+    name: "PAMS Appraisal View",
+    match: ({ pathname }) => {
+      const p = decodeRouteText(pathname).toLowerCase();
+      return isPamsRoute(pathname) &&
+        (p.includes("/appraisal/view/") || p.includes("/appraisal/edit/"));
+    },
+    element: () => <AppraisalViewTabsPage />,
+  },
 ];
 
 /* ─────────────────────────────────── TMS ─────────────────────────────────── */
 const tmsRoutes: WorkspaceRoute[] = [
+
   {
     name: "TMS Dashboard",
     match: ({ pathname }) => /^\/workspace\/tms(?:\/dashboard)?\/?$/i.test(pathname) || pathname.toLowerCase().includes("/tms/dashboard"),
     element: () => <TMSDashboardPage />,
   },
+  {
+  name: "TMS Activity Master",
+  match: ({ pathname }) =>
+    pathname.toLowerCase().replace(/\/+$/, "") ===
+    "/tms/tms/masters/activity",
+  element: () => (
+    <WmsSimpleMasterPage config={wmsSimpleMasterConfigs.activity} />
+  ),
+},
+{
+  name: "TMS Activity Group Master",
+  match: ({ pathname }) =>
+    pathname.toLowerCase().replace(/\/+$/, "") ===
+    "/tms/tms/masters/activity_group",
+  element: () => (
+    <WmsSimpleMasterPage config={wmsSimpleMasterConfigs.activitygroup} />
+  ),
+},
+
+{
+    name: "TMS Billing Activity Master",
+    match: ({ pathname }) => isTMSBillingActRoute(pathname),
+    element: () => <WmsBillingActPage />,
+  },
+
+
+
   {
     name: "TMS Driver Master",
     match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/drivers"),
@@ -1866,6 +1964,18 @@ const purchaseSalesRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => isPurchaseGrnRegisterRoute(pathname),
     element: () => <PurchaseGrnListing />,
   },
+  {
+    name: "Purchase Return Listing Report",
+    match: ({ pathname }) => isPurchaseReturnListingRegisterRoute(pathname),
+    element: () => <PurchaseReturnListing />,
+  },
+
+
+  {
+    name: "Sales Return Listing Report",
+    match: ({ pathname }) => isSalesReturnListingRegisterRoute(pathname),
+    element: () => <SalesReturnListing />,
+  },
 
   // ── Dashboard ──
   {
@@ -1898,6 +2008,11 @@ const hrPayComponentRoutes: WorkspaceRoute[] = [
     name: "HR Employee Pay Units",
     match: (context) => isHrRoute(context) && isHrEmployeePayUnitsRoute(context),
     element: () => <HrEmployeePayUnits />,
+  },
+  {
+    name: "Appointment Letter",
+    match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hr/transactions/memo_and_forms/appoinment_letter"),
+    element: () => <HrAppointmentLetterPage />,
   },
   {
     name: "HR Pay Units",
@@ -2090,6 +2205,13 @@ const hrPayComponentRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => isEmployeeAddressListRoute(pathname),
     element: () => <EmployeeAddressListPage />,
   },
+
+  
+
+ 
+
+
+
 ];
 
 /* ============================================================================
@@ -2194,7 +2316,8 @@ function isPamsDashboardRoute(pathname: string) {
 }
 
 function isPamsRoute(pathname: string) {
-  return pathname.toLowerCase().includes("/hcm/");
+  const p = pathname.toLowerCase();
+  return p.includes("/hcm/") || p.includes("/pams/");
 }
 
 function getPamsMatchText(context: WorkspaceRouteContext) {
@@ -3472,6 +3595,12 @@ function isWmsBillingActRoute(pathname: string) {
   return normalized.includes("/wms/") && normalized.includes("/principal_masters") && (normalized.includes("/billing_activity"));
 }
 
+
+function isTMSBillingActRoute(pathname: string) {
+  const normalized = pathname.toLowerCase();
+  return normalized.includes("/tms/") && normalized.includes("masters") && (normalized.includes("/billing_activity"));
+}
+
 function isWmsInboundRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   if (!normalized.includes("/wms/")) return false;
@@ -4111,4 +4240,14 @@ function isPIRegisterRoute(pathname: string) {
 function isPurchaseGrnRegisterRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return normalized.includes("/workspace/ims/ims/reports/purchase_grn_listing");
+}
+
+function isPurchaseReturnListingRegisterRoute(pathname: string) {
+  const normalized = pathname.toLowerCase();
+  return normalized.includes("/workspace/ims/ims/reports/purchase_return_listing");
+}
+
+function isSalesReturnListingRegisterRoute(pathname: string) {
+  const normalized = pathname.toLowerCase();
+  return normalized.includes("/workspace/ims/ims/reports/sales_return_listing");
 }

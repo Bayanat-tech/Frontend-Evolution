@@ -30,7 +30,12 @@ const PROCESS = "ABM";
 
 type ActionKey = "draft" | "submit" | "cancel" | "sendBack" | "reject";
 type WorkflowAction = "SAVEASDRAFT" | "SUBMITTED" | "CANCELED" | "SENTBACK" | "REJECTED";
-type SendBackUserOption = { code: string; name: string; level_no: number };
+type SendBackUserOption = {
+  code: string;
+  name: string;
+  level_no: number;
+  employee_code_id: string;
+};
 
 interface AbsentProcessEditorProps {
   editor: AbsentProcessEditorState;
@@ -312,6 +317,7 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
             code: String(r.level_no ?? ""),
             name: String(r.name ?? r.description ?? r.employee_code_id ?? ""),
             level_no: Number(r.level_no) || 0,
+            employee_code_id: String(r.employee_code_id ?? ""),
           };
         })
         .filter((option) => option.code);
@@ -492,7 +498,7 @@ export function AbsentProcessEditor({ editor, isPendingTab = true, onClose, onSa
         error={sendBackError}
         onSelectUser={(match, code) => {
           setSendBackUser(code);
-          setSendBackUserName(match?.name || "");
+          setSendBackUserName(match?.employee_code_id || "");
           setSendBackUserLevel(match?.level_no || 0);
         }}
         onReasonChange={setSendBackReason}
