@@ -38,8 +38,8 @@ interface Props {
   lastAction?: string;
   isSelfRating?: string;
   finalApproved?: string;
-  onAppraiserCommentChange?: (val: string, level: number) => void;
-  onAppraiseeCommentChange?: (val: string, level: number) => void;
+  onAppraiserCommentChange?: (val: string) => void;
+  onAppraiseeCommentChange?: (val: string) => void;
 }
 
 function text(val: unknown): string {
@@ -152,7 +152,6 @@ const AppraiserCommentsTab: React.FC<Props> = ({
   characterTotal,
   goalTotal = 0,
   skillTotal = 0,
-  flowLevel = 0,
   weightageConfig,
   nextActionBy = "",
   lastActionBy = "",
@@ -170,12 +169,13 @@ const AppraiserCommentsTab: React.FC<Props> = ({
   const [appraiseeComment, setAppraiseeComment] = useState("");
   const [commentLog, setCommentLog] = useState<CommentLogRow[]>([]);
   const [employeeName, setEmployeeName] = useState("");
-  const [currentActorName, setCurrentActorName] = useState("");
+  const [nextReviewerName, setNextReviewerName] = useState("");
+  const [currentUserName, setCurrentUserName] = useState("");
   const [loading, setLoading] = useState(false);
 
   const loadedKeyRef = useRef<string>("");
 
-  // ── Permission logic (flow level use nahi ho raha) ──
+  // ── Permission logic (NEXT_ACTION_BY / LAST_ACTION_BY par based) ──
   const isEmployee = norm(loginid) === norm(employeeCode);
   const isFinal = norm(finalApproved) === "YES";
   const isNextActor = norm(loginid) !== "" && norm(loginid) === norm(nextActionBy);
@@ -200,7 +200,8 @@ const AppraiserCommentsTab: React.FC<Props> = ({
       setAppraiseeComment("");
       setCommentLog([]);
       setEmployeeName("");
-      setCurrentActorName("");
+      setNextReviewerName("");
+      setCurrentUserName("");
     }
 
     const byDateDesc = (a: CommentLogRow, b: CommentLogRow) =>
@@ -233,14 +234,13 @@ const AppraiserCommentsTab: React.FC<Props> = ({
             )
             .sort(byDateDesc)[0]?.COMMENT_TEXT
         );
-        const latestAppraiser = latestMine;
 
         setAppraiseeComment((prev) => (sameDoc && prev.trim() ? prev : latestAppraisee));
-        setAppraiserComment((prev) => (sameDoc && prev.trim() ? prev : latestAppraiser));
+        setAppraiserComment((prev) => (sameDoc && prev.trim() ? prev : latestMine));
 
         if (!sameDoc) {
-          onAppraiseeCommentChange?.(latestAppraisee, 0);
-          onAppraiserCommentChange?.(latestAppraiser, flowLevel);
+          onAppraiseeCommentChange?.(latestAppraisee);
+          onAppraiserCommentChange?.(latestMine);
         }
         loadedKeyRef.current = docKey;
 
@@ -250,11 +250,10 @@ const AppraiserCommentsTab: React.FC<Props> = ({
           if (res.length > 0) {
             const row = res[0] as Row;
             setEmployeeName(text(row.EMPLOYEE_NAME));
-            setCurrentActorName(
-              isNextActor
-                ? text(row.CURRENT_USER_NAME) || myName || loginid
-                : text(row.NEXT_ACTION_BY_NAME) || text(row.CREATED_BY_NAME)
+            setNextReviewerName(
+              text(row.NEXT_REVIEWER_NAME) || text(row.NEXT_ACTION_BY_NAME)
             );
+            setCurrentUserName(text(row.CURRENT_USER_NAME));
           }
         } catch {
           /* ignore */
@@ -274,15 +273,13 @@ const AppraiserCommentsTab: React.FC<Props> = ({
     docNo,
     loginid,
     employeeCode,
-    flowLevel,
     isNextActor,
     isSentBack,
-    myName,
     onAppraiserCommentChange,
     onAppraiseeCommentChange,
   ]);
 
-  // ── Latest comment per person/type ──
+  // ── Latest comment per author/type ──
   const latestPerPerson = useMemo(() => {
     const sorted = [...commentLog].sort(
       (a, b) =>
@@ -303,29 +300,17 @@ const AppraiserCommentsTab: React.FC<Props> = ({
     return out.sort((a, b) => Number(a.FLOW_LEVEL) - Number(b.FLOW_LEVEL));
   }, [commentLog]);
 
+  const showOwnInBox = !isEmployee && !alreadyCommented;
 
-const showOwnInBox = !isEmployee && !alreadyCommented;
-
-const appraiserBlocks = useMemo(
-  () =>
-    latestPerPerson.filter(
-      (r) =>
-        norm(r.COMMENT_TYPE) === "APPRAISER" &&
-        (!showOwnInBox || norm(r.COMMENT_BY) !== norm(loginid))
-    ),
-  [latestPerPerson, showOwnInBox, loginid]
-);
-
-useEffect(() => {
-  if (!isEmployee) onAppraiserCommentChange?.(appraiserComment, flowLevel);
-
-}, [appraiserComment]);
-
-useEffect(() => {
-  if (isEmployee) onAppraiseeCommentChange?.(appraiseeComment, 0);
-
-}, [appraiseeComment]);
-
+  const appraiserBlocks = useMemo(
+    () =>
+      latestPerPerson.filter(
+        (r) =>
+          norm(r.COMMENT_TYPE) === "APPRAISER" &&
+          (!showOwnInBox || norm(r.COMMENT_BY) !== norm(loginid))
+      ),
+    [latestPerPerson, showOwnInBox, loginid]
+  );
 
   const appraiseeBlocks = useMemo(
     () =>
@@ -335,12 +320,28 @@ useEffect(() => {
     [latestPerPerson, isEmployee]
   );
 
+  useEffect(() => {
+    if (!isEmployee) onAppraiserCommentChange?.(appraiserComment);
+  }, [appraiserComment]);
+
+  useEffect(() => {
+    if (isEmployee) onAppraiseeCommentChange?.(appraiseeComment);
+  }, [appraiseeComment]);
+
   const myAppraiserRow = commentLog.find(
     (r) => norm(r.COMMENT_TYPE) === "APPRAISER" && norm(r.COMMENT_BY) === norm(loginid)
   );
   const appraiseeRow = commentLog.find(
     (r) => norm(r.COMMENT_TYPE) === "APPRAISEE" && String(r.FLOW_LEVEL) === "0"
   );
+
+  // Textarea ke upar ka naam: pehle saved row, phir view se logged-in user ka naam,
+  // phir user object, aur aakhir mein loginid
+  const selfName =
+    text(myAppraiserRow?.COMMENT_BY_NAME) ||
+    currentUserName ||
+    myName ||
+    loginid;
 
   const finalRating = calcFinalRating(
     taskTotal,
@@ -389,6 +390,13 @@ useEffect(() => {
 
         {/* LEFT: appraiser comments */}
         <div style={{ padding: "8px", borderTop: "1px solid #111", borderRight: "1px solid #111" }}>
+          {/* Employee ke comment fill karne par next reviewer ka naam */}
+          {isEmployee && (
+            <div style={{ ...S.nameBox, marginBottom: "12px" }}>
+              {nextReviewerName || "—"}
+            </div>
+          )}
+
           {appraiserBlocks.length > 0 && (
             <div style={S.blocksContainer}>
               {appraiserBlocks.map((row, idx) => (
@@ -403,7 +411,7 @@ useEffect(() => {
 
           {!isEmployee && !alreadyCommented && (
             <>
-              {currentActorName && <div style={S.nameBox}>{currentActorName}</div>}
+              <div style={S.nameBox}>{selfName}</div>
               <textarea
                 style={S.textarea(appraiserReadOnly)}
                 value={appraiserComment}
@@ -413,7 +421,7 @@ useEffect(() => {
                   if (appraiserReadOnly) return;
                   const value = e.target.value;
                   setAppraiserComment(value);
-                  onAppraiserCommentChange?.(value, flowLevel);
+                  onAppraiserCommentChange?.(value);
                 }}
               />
               {myAppraiserRow?.COMMENT_DATE && (
@@ -462,7 +470,7 @@ useEffect(() => {
                   if (appraiseeReadOnly) return;
                   const value = e.target.value;
                   setAppraiseeComment(value);
-                  onAppraiseeCommentChange?.(value, 0);
+                  onAppraiseeCommentChange?.(value);
                 }}
               />
               {appraiseeRow?.COMMENT_DATE && (
