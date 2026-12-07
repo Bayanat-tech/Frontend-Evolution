@@ -1683,7 +1683,7 @@ export function LeaveRequestDialog({
         tenantName
       );
 
-      const record = (response || {}) as Record<string, unknown>;
+      const record = (response || {});
       const isValid = Boolean(record.isValid);
       const balanceRaw = record.availableBalance;
       const availableBalance = balanceRaw === null || balanceRaw === undefined ? null : Number(balanceRaw);
