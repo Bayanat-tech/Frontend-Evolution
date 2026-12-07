@@ -26,6 +26,7 @@ api.interceptors.response.use(
     if (error?.response?.status === 401 && requestToken && requestToken === activeToken) {
       localStorage.removeItem("bayanat_service_token");
       setAuthToken(null);
+      window.dispatchEvent(new Event("auth:expired")); // new line
     }
     return Promise.reject(error);
   },
