@@ -266,6 +266,7 @@ import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
 import { LeaveEntitlementEditor } from "../pages/hr/leave_entitlement/LeaveEntitlementEditor";
+import { HrRequestFlow } from "../pages/hr/HrRequestFlow";
 
 /* ============================================================================
  * TYPES
@@ -737,6 +738,11 @@ const hrRoutes: WorkspaceRoute[] = [
     name: "HR Employee Profile",
     match: (context) => isHrRoute(context) && isHrEmployeeProfileRoute(context),
     element: () => <EmployeeProfilePage />,
+  },
+  {
+    name: 'HR Request Flow',
+    match: ({ pathname }) => pathname.toLowerCase().includes('/hcm/ems/activity/request/request_flow'),
+    element: () => <HrRequestFlow />,
   },
   {
   name: "Leave Entitlement",

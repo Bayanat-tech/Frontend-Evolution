@@ -595,44 +595,112 @@ export function LeaveRequestDialog({
       .finally(() => setLoadingLeaveTypes(false));
   };
 
+  // const runLeaveValidation = async (requestedDays: number): Promise<LeaveValidationResult> => {
+  //   setValidating(true);
+  //   setShowValidationAlert(true);
+  //   try {
+  //     const response = await validateHrLeave(
+  //       {
+  //         companyCode,
+  //         employeeId: form.employeeCode,
+  //         leaveStartDate: toBackendDate(form.leaveStartDate),
+  //         leaveEndDate: toBackendDate(form.leaveEndDate),
+  //         leaveType: form.leaveType,
+  //         leaveDays: requestedDays,
+  //       },
+  //       tenantName
+  //     );
+
+  //     const record = (response || {}) as Record<string, unknown>;
+  //     const isValid = Boolean(record.isValid);
+  //     const balanceRaw = record.availableBalance;
+  //     const availableBalance = balanceRaw === null || balanceRaw === undefined ? null : Number(balanceRaw);
+  //     const message = String(record.message || (isValid ? "Leave validation passed" : "Leave validation failed"));
+
+  //     const result: LeaveValidationResult = { success: Boolean(record.success), isValid, availableBalance, message };
+  //     setValidationResult(result);
+  //     setNotice({ type: isValid ? "success" : "error", message });
+  //     return result;
+  //   } catch (error) {
+  //     const message = error instanceof Error ? error.message : "Unable to validate leave";
+  //     const result: LeaveValidationResult = { isValid: false, availableBalance: null, message };
+  //     setValidationResult(result);
+  //     setNotice({ type: "error", message });
+  //     return result;
+  //   } finally {
+  //     setValidating(false);
+  //   }
+  // };
+
+  // Marks invalid fields in red and raises one alert. Returns true when something is invalid.
   const runLeaveValidation = async (requestedDays: number): Promise<LeaveValidationResult> => {
     setValidating(true);
     setShowValidationAlert(true);
     try {
-      const response = await validateHrLeave(
+      const result = await validateHrLeave(
         {
           companyCode,
           employeeId: form.employeeCode,
-          leaveStartDate: toBackendDate(form.leaveStartDate),
-          leaveEndDate: toBackendDate(form.leaveEndDate),
+          leaveStartDate: form.leaveStartDate,
+          leaveEndDate: form.leaveEndDate,
           leaveType: form.leaveType,
           leaveDays: requestedDays,
         },
         tenantName
       );
 
-      const record = (response || {}) as Record<string, unknown>;
-      const isValid = Boolean(record.isValid);
-      const balanceRaw = record.availableBalance;
-      const availableBalance = balanceRaw === null || balanceRaw === undefined ? null : Number(balanceRaw);
-      const message = String(record.message || (isValid ? "Leave validation passed" : "Leave validation failed"));
+      console.log("validate result", result);
 
-      const result: LeaveValidationResult = { success: Boolean(record.success), isValid, availableBalance, message };
-      setValidationResult(result);
-      setNotice({ type: isValid ? "success" : "error", message });
-      return result;
+      let isValid = Boolean(result.success && result.isValid);
+      let message = result.message || "Leave validation passed!";
+      let severity: "success" | "error" = "success";
+      let availableBalance: number | null =
+        result.availableBalance === undefined ? null : result.availableBalance;
+
+      if (result.availableBalance !== undefined && result.availableBalance < requestedDays) {
+        isValid = false;
+        severity = "error";
+        message = `Insufficient leave balance. Available: ${result.availableBalance} days, Requested: ${requestedDays} days`;
+      }
+
+      if (result.message && result.message.includes("$$$")) {
+        const parts = result.message.split("$$$");
+        if (parts.length === 2) {
+          const balance = parseFloat(parts[1]);
+          if (!isNaN(balance) && balance < requestedDays) {
+            isValid = false;
+            severity = "error";
+            availableBalance = balance;
+            message = `Insufficient leave balance. Available: ${balance} days, Requested: ${requestedDays} days`;
+          } else if (!isNaN(balance)) {
+            availableBalance = balance;
+            message = `Leave validation passed! Available balance: ${balance} days`;
+          }
+        }
+      }
+
+      if (!isValid) severity = "error";
+
+      const finalResult: LeaveValidationResult = {
+        success: result.success,
+        isValid,
+        availableBalance,
+        message,
+      };
+      setValidationResult(finalResult);
+      setNotice({ type: severity, message });
+      return finalResult;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to validate leave";
-      const result: LeaveValidationResult = { isValid: false, availableBalance: null, message };
-      setValidationResult(result);
+      console.error("Error validating leave:", error);
+      const message = "Failed to validate leave request";
+      const failed: LeaveValidationResult = { isValid: false, availableBalance: null, message };
+      setValidationResult(failed);
       setNotice({ type: "error", message });
-      return result;
+      return failed;
     } finally {
       setValidating(false);
     }
   };
-
-  // Marks invalid fields in red and raises one alert. Returns true when something is invalid.
   const flagErrors = (): boolean => {
     const found = getFieldErrors(form);
     setFieldErrors(found);
