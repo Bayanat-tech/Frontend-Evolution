@@ -15,7 +15,11 @@ import { ParamLookup } from "../../components/ui/HrLookups";
 
 /* ================= TYPES ================= */
 
-export type ManReqFormHandle = { save: () => Promise<boolean | void> };
+export type ManReqFormHandle = {
+  save: () => Promise<boolean | void>;
+  /** screen par jo data hai (Print ke liye) */
+  getData: () => Record<string, unknown>;
+};
 export type SavedManReq = { doc_no?: number };
 
 type Props = {
@@ -281,7 +285,10 @@ export const AddManReqHrForm = forwardRef<ManReqFormHandle, Props>(
       }
     };
 
-    useImperativeHandle(ref, () => ({ save: handleSave }));
+    useImperativeHandle(ref, () => ({
+      save: handleSave,
+      getData: () => ({ ...form }),
+    }));
 
     return (
       <div style={{ zoom: 0.8 }} className="freight-workspace-ui freight-dense-form freight-ui-standard grid items-start gap-1.5">

@@ -538,15 +538,15 @@ export function PeriodProcessButton() {
     setNotifying(true);
     setResultMsg(null);
     try {
-      const result = await pamsCommonProcedure({
-        parameter: "PROC_NOTIFY_HOD_FOR_PERIOD",
+      // pamsCommonProcedure -> pamsSave
+      const result = await pamsSave({
+        parameter: "proc_notify_hod_for_period",
         loginid,
         val1s1: companyCode,
-        val1s2: "ALL",   // procedure ab ALL handle karta hai
+        val1s2: "ALL",  
         val1s3: loginid,
       });
 
-      // result.data mein out_msg aa sakta hai backend se
       const msg = (result as Record<string, unknown>)?.out_msg
         || (result as Record<string, unknown>)?.message
         || "Notification sent successfully for all periods";
@@ -1330,16 +1330,44 @@ export function PamsAppraisalViewPage() {
     }
   };
 
-  const runAction = async (action: "D" | "S" | "A" | "R" | "SB", level = "") => {
+    const runAction = async (action: "D" | "S" | "A" | "R" | "SB", level = "") => {
     setNotice(null);
     try {
       if (action === "D" || action === "S" || action === "A") {
         const allRows = Object.values(rowsByTab).flat();
         if (allRows.length) await pamsUpdateRatings(allRows);
-        if (appraiserComment.trim()) await pamsSelect({ parameter: "update_appraiser_comments", loginid, code1: docNo, code2: employeeCode, code3: appraiserComment.trim() });
-        if (appraiseeComment.trim()) await pamsSelect({ parameter: "update_appraisee_comments", loginid, code1: docNo, code2: employeeCode, code3: appraiseeComment.trim() });
+        
+        // Comments save karna bhi write operation hai, isliye pamsSave
+        if (appraiserComment.trim()) {
+          await pamsSave({ 
+            parameter: "update_appraiser_comments", 
+            loginid, 
+            val1s1: docNo, 
+            val1s2: employeeCode, 
+            val1s3: appraiserComment.trim() 
+          });
+        }
+        if (appraiseeComment.trim()) {
+          await pamsSave({ 
+            parameter: "update_appraisee_comments", 
+            loginid, 
+            val1s1: docNo, 
+            val1s2: employeeCode, 
+            val1s3: appraiseeComment.trim() 
+          });
+        }
       }
-      await pamsSelect({ parameter: "update_appraisal_status", loginid, code1: docNo, code2: employeeCode, code3: action, code4: level });
+      
+      // Status update (Write operation)
+      await pamsSave({ 
+        parameter: "update_appraisal_status", 
+        loginid, 
+        val1s1: docNo, 
+        val1s2: employeeCode, 
+        val1s3: action, 
+        val1s4: level,
+      });
+
       setNotice({ type: "success", message: action === "D" ? "Appraisal saved as draft" : action === "S" ? "Appraisal submitted" : action === "A" ? "Appraisal approved" : action === "SB" ? "Appraisal sent back" : "Appraisal rejected" });
       await loadView();
     } catch (error) {

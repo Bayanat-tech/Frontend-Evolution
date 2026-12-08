@@ -9,7 +9,7 @@
 import {
   ClipboardList, FileText, ListChecks, PenLine, ShieldCheck, UserRound,
 } from "lucide-react";
-import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
 import { executeDynamicMutationColumn90, getDynamicLookup, type LookupRow } from "../../api/lookups";
 import { useToast } from "../../components/ui/AlertToast";
 import { Field, SectionPanel } from "../../components/ui/Formblocks";
@@ -18,10 +18,13 @@ import { LookupField } from "../../components/ui/LookupField";
 import { Select } from "../../components/ui/Select";
 import { useAuth } from "../../state/AuthContext";
 import type { TManpowerTransaction } from "./HrManpower";
+import { getConfReviewReportHtml } from "../../api/transactions";
+import { NewReportDialog } from "../../components/new_report_format";
 
 /* ✅ Expose save() to the parent (header Save button) */
 export type ManpowerFormHandle = {
   save: () => Promise<void>;
+  print: () => void;
 };
 
 export type FormMode = "add" | "edit" | "view";
@@ -112,6 +115,130 @@ function extractDocNo(data: Record<string, unknown> | null | undefined): string 
   const str = String(raw).trim();
   if (!str || str === "undefined" || str === "null" || str === "0") return "";
   return str;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Report (form aur list page dono isko use karte hain)
+   ───────────────────────────────────────────────────────────── */
+const clean = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
+
+// code ke badle naam; lookup fail ho ya match na mile to code wapas
+async function lookupName(
+  parameter: string,
+  loginid: string,
+  companyCode: string,
+  code: unknown,
+  codeKey: string,
+  nameKey: string,
+): Promise<string> {
+  const wanted = clean(code);
+  if (!wanted) return "";
+  const pickKey = (row: Record<string, unknown>, key: string) => clean(row[key] ?? row[key.toUpperCase()]);
+  try {
+    const res: unknown = await getDynamicLookup({ parameter, loginid, code1: companyCode });
+    const data = Array.isArray(res) ? res : (res as { data?: unknown } | null)?.data;
+    const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+    const match = rows.find((r) => pickKey(r, codeKey) === wanted);
+    return (match && pickKey(match, nameKey)) || wanted;
+  } catch {
+    return wanted;
+  }
+}
+
+/**
+ * openReport(data, true)  -> saved record, backend DB se padhega (Actions column / View)
+ * openReport(data)        -> screen ka data print hoga (Add / Edit)
+ * reportDialog ko component ke JSX mein render karna zaroori hai.
+ */
+export function useConfReviewReport(loginid: string, companyCode: string) {
+  const [open, setOpen] = useState(false);
+  const [html, setHtml] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const openReport = useCallback(
+    async (data: Record<string, unknown>, saved = false) => {
+      setOpen(true);
+      setHtml(null);
+      setError("");
+      setLoading(true);
+      try {
+        const [division, designation, reviewer, grade] = await Promise.all([
+          lookupName("AC_ASSETS_DEPRECIATION_DIVISION_LIST", loginid, companyCode, data.division, "div_code", "div_name"),
+          lookupName("MST_HR_MS_HR_DESIGNATION_LIST", loginid, companyCode, data.desig, "desg_code", "desg_name"),
+          lookupName("HR_TRANSACTIONS_MEMO_AND_FORMS_HR_RPT_NAME_LIST", loginid, companyCode, data.reviewer, "employee_id", "rpt_name"),
+          lookupName("EDUCATION_QUALIFICATION_TICKET_ELIG_GRADE", loginid, companyCode, data.grade, "grade_code", "grade_name"),
+        ]);
+        setHtml(
+          await getConfReviewReportHtml({
+            parameter: "HR_CONF_REVW_FORM_REPORT",
+            loginid,
+            company_code: companyCode,
+            division_name: division,
+            designation_name: designation,
+            reviewer_name: reviewer,
+            grade_name: grade,
+            ...(saved ? { doc_no: data.doc_no } : { record: data }),
+          }),
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load report. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loginid, companyCode],
+  );
+
+  const openInNewWindow = () => {
+    if (!html) return;
+    const url = window.URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    const win = window.open(url, "_blank");
+    if (win) setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+    else window.URL.revokeObjectURL(url);
+  };
+
+  const downloadPdf = () => {
+    if (!html) return;
+    document.getElementById("conf-review-print-iframe")?.remove();
+    const frame = document.createElement("iframe");
+    frame.id = "conf-review-print-iframe";
+    frame.setAttribute("sandbox", "allow-same-origin allow-scripts allow-modals");
+    frame.style.cssText =
+      "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+    frame.onload = () =>
+      setTimeout(() => {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      }, 300);
+    frame.srcdoc = html;
+    document.body.appendChild(frame);
+  };
+
+  const reportDialog = (
+    <NewReportDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+        setHtml(null);
+      }}
+      title="Confirmatory Review Form"
+      htmlContent={html}
+      loading={loading}
+      error={error || null}
+      meta={{
+        companyName: companyCode,
+        user: loginid,
+        period: "-",
+        status: "Confirmation Review",
+        generatedAt: new Date().toLocaleString(),
+      }}
+      onOpenInNewWindow={openInNewWindow}
+      onDownloadPdf={downloadPdf}
+    />
+  );
+
+  return { openReport, reportDialog };
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -284,9 +411,13 @@ export const AddHrManpowerForm = forwardRef<ManpowerFormHandle, Props>(function 
     }
   };
 
-  /* ✅ Expose save() to parent */
+  // Print — View mein saved record, Add / Edit mein screen ka data
+  const { openReport, reportDialog } = useConfReviewReport(loginid, companyCode);
+
+  /* ✅ Expose save() / print() to parent */
   useImperativeHandle(ref, () => ({
     save: handleSubmit,
+    print: () => void openReport({ ...form }, readonly),
   }));
 
   // ── Field helpers (built on the shared Field) ────────────────────────────
@@ -494,6 +625,8 @@ export const AddHrManpowerForm = forwardRef<ManpowerFormHandle, Props>(function 
           {dateField("Date 3", "date_3")}
         </div>
       </SectionPanel>
+
+      {reportDialog}
     </div>
   );
 });

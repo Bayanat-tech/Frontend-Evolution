@@ -689,6 +689,7 @@ export function SalesInvoiceEditor({
           return {
             code: text(row.level_no),
             name: text(row.description),
+            employee_code_id: text(row.employee_code_id),
             level_no: numberOrZero(row.level_no),
           };
         })

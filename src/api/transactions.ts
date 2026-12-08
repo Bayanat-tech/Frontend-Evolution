@@ -2135,6 +2135,117 @@ export async function getSoOrderReportExcel(params: Record<string, any>): Promis
 }
 
 
+export async function getPurchaseReturnReportHtml(params: Record<string, any>): Promise<string> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/PurchaseReturnReport/html`,
+    params,
+    { responseType: "text" }
+  );
+  return response.data as string;
+}
+
+export async function getPurchaseReturnReportExcel(params: Record<string, any>): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/PurchaseReturnReport/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = response.data as Blob;
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "Purchase_Return_Report.xlsx";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+
+// Puchase Return Listing report 
+
+export async function getPurchaseReturnListingReportHtml(params: Record<string, any>): Promise<string> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/PurchaseReturnListingReport/html`,
+    params,
+    { responseType: "text" }
+  );
+  return response.data as string;
+}
+
+export async function getPurchaseReturnListingReportExcel(params: Record<string, any>): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/PurchaseReturnListingReport/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = response.data as Blob;
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "Purchase_Return_Listing_Report.xlsx";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+
+
+// Sales Return Listing report
+
+
+export async function getSalesReturnListingReportHtml(params: Record<string, any>): Promise<string> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/SalesReturnListingReport/html`,
+    params,
+    { responseType: "text" }
+  );
+  return response.data as string;
+}
+
+export async function getSalesReturnListingReportExcel(params: Record<string, any>): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/SalesReturnListingReport/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = response.data as Blob;
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "Sales_Return_Listing_Report.xlsx";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export async function getSalesReturnReportHtml(params: Record<string, any>): Promise<string> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/SalesReturnReport/html`,
+    params,
+    { responseType: "text" }
+  );
+  return response.data as string;
+}
+
+export async function getSalesReturnReportExcel(params: Record<string, any>): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/SalesReturnReport/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = response.data as Blob;
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "Sales_Return_Report.xlsx";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
 
 
 
@@ -2275,6 +2386,60 @@ export async function exportPurchaseRegisterExcel(params: ReportParams): Promise
   const link = document.createElement("a");
   link.href = url;
   link.download = "Purchase_Register.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+// ── Debit Note Register Report & Excel ──
+export async function openDebitNoteRegisterReport(params: ReportParams) {
+  return await openReportInTab(
+    `/api/finance/transactions/reports/debit-note-register/html`,
+    params
+  );
+}
+
+export async function exportDebitNoteRegisterExcel(params: ReportParams): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/debit-note-register/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Debit_Note_Register.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+// ── Credit Note Register Report & Excel ──
+export async function openCreditNoteRegisterReport(params: ReportParams) {
+  return await openReportInTab(
+    `/api/finance/transactions/reports/credit-note-register/html`,
+    params
+  );
+}
+
+export async function exportCreditNoteRegisterExcel(params: ReportParams): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/credit-note-register/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Credit_Note_Register.xlsx";
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -2454,6 +2619,26 @@ export async function getJoiningReportHtml(params:ReportParams):Promise<string>{
     {responseType:"text"}
   );
   return response.data as string;
+}
+
+
+//-----Confirmation Review Form-------------
+export async function getConfReviewReportHtml(params:ReportParams):Promise<string> {
+  const response= await api.post(
+    `/api/finance/transactions/reports/getConfReviewReport/html?print=false`,
+   params,
+    {responseType:"text"}
+  );
+   return response.data as string;
+}
+//-------Manpower Requisition------------
+export async function getManpowerRequisitionReportHtml(params:ReportParams):Promise<string>{
+  const response = await api.post(
+    `/api/finance/transactions/reports/getManpowerRequisitionReport/html?print=false`,
+    params,
+    {responseType:"text"}
+  );
+  return response.data  as string;
 }
 
 // ----------Interview Evaluation Report — HTML (inline preview)----------------

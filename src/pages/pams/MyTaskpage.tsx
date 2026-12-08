@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../state/AuthContext";
-import { pamsSelect, pamsDelete, pamsSave } from "../../api/pams";
+import { pamsSelect, pamsDelete, pamsSave, pamsCommonProcedure } from "../../api/pams";
 import { CheckCircle, Eye, Edit2, Save, Loader2 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Dialog } from "../../components/ui/Dialog";
@@ -13,7 +13,6 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { LookupRow } from "../../api/lookups";
 import { useToast } from "../../components/ui/AlertToast";
 import { DataTable } from "../../components/ui/DataTablePams";
-
 
 type Row = Record<string, unknown>;
 type EmpType = "ALL" | "MANAGER" | "NON-MANAGER";
@@ -42,13 +41,22 @@ interface ActiveWeightage {
 
 const TAB_STATUS = ["PENDING", "IN PROGRESS", "REJECTED", "SENTBACK_TAB", "APPROVED"] as const;
 const TAB_LABELS = ["Pending", "In Progress", "Rejected", "Sent Back", "Closed"] as const;
-const IN_PROGRESS_TAB = 1; // is tab me checkbox selection nahi dikhega
+const IN_PROGRESS_TAB = 1;
 const HR_APPROVERS = ["2021060535", "2010080001", "2018030473"];
 const taskPageCache = new Map<string, Row[]>();
 
 function text(val: unknown): string {
   if (val === null || val === undefined) return "";
   return String(val);
+}
+
+function normPeriod(v: unknown): string {
+  return text(v).trim().toUpperCase();
+}
+
+function periodTime(v: unknown): number {
+  const t = new Date(String(v)).getTime();
+  return isNaN(t) ? 0 : t;
 }
 
 function fmtDate(val: unknown): string {
@@ -239,6 +247,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const [empType, setEmpType] = useState<EmpType>("ALL");
   const [divFilter, setDivFilter] = useState("ALL");
   const [deptFilter, setDeptFilter] = useState("ALL");
+  const [periodFilter, setPeriodFilter] = useState<string>(""); // "" = latest period (default)
   const [activeWeightage, setActiveWeightage] = useState<ActiveWeightage | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState(false);
@@ -256,7 +265,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const fetchRequestId = useRef(0);
   const prevUserKeyRef = useRef(`${loginid}-${companyCode}`);
 
-  // ── Notify Next Level state (Direct Button) ──
   const [notifying, setNotifying] = useState(false);
 
   const showSelection = isHRApprover && activeTab !== IN_PROGRESS_TAB;
@@ -264,10 +272,8 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const [approveProgress, setApproveProgress] = useState({ done: 0, total: 0 });
   const APPROVE_CHUNK_SIZE = 50;
 
-  // ── Bulk approve confirmation dialog ──
   const [approveConfirmOpen, setApproveConfirmOpen] = useState(false);
 
-  // ── Current page ids (from DataTable) — for Gmail-style "select all on page" ──
   const [currentPageIds, setCurrentPageIds] = useState<string[]>([]);
 
   const resetFilters = () => {
@@ -275,13 +281,12 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     setEmpType("ALL");
     setDivFilter("ALL");
     setDeptFilter("ALL");
+    setPeriodFilter("");
   };
 
-  // Division master + employee->division map
   const [divMaster, setDivMaster] = useState<Row[]>([]);
   const [empDivMap, setEmpDivMap] = useState<Record<string, string>>({});
 
-  // employees lookup se code -> name map
   const empNameByCode = useMemo(() => {
     const m: Record<string, string> = {};
     employees.forEach((e) => {
@@ -324,7 +329,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
                 if (ec) map[ec] = code;
               });
             } catch {
-              /* ek division fail ho to baaki chalte rahein */
+              /* ignore */
             }
           })
         );
@@ -360,6 +365,30 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [rows, divFilter, empDivMap, divNameMap]);
 
+  // ── Period options: latest first (FROM date ke hisaab se) ──
+  const sortedPeriods = useMemo(
+    () => [...periods].sort((a, b) => periodTime(b.PERIOD_FROM_DATE) - periodTime(a.PERIOD_FROM_DATE)),
+    [periods]
+  );
+
+  const latestPeriodNumber = sortedPeriods.length
+    ? text(sortedPeriods[0].PERIOD_NUMBER).trim()
+    : "";
+
+  // Jab user ne kuch select nahi kiya, latest period default hai
+  const effectivePeriod = periodFilter || latestPeriodNumber || "ALL";
+
+  const periodLookupRows = useMemo(
+    () => [
+      { CODE: "ALL", LABEL: "All Periods" },
+      ...sortedPeriods.map((p) => ({
+        CODE: text(p.PERIOD_NUMBER).trim(),
+        LABEL: formatPeriodDisplay(p.PERIOD_NUMBER),
+      })),
+    ] as LookupRow[],
+    [sortedPeriods]
+  );
+
   const decoratedRows = useMemo(
     () => rows.map((r): Row => ({ ...r, _SEARCH: buildSearchText(r, activeWeightage, empDivMap, divNameMap) })),
     [rows, activeWeightage, empDivMap, divNameMap]
@@ -368,6 +397,10 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const visibleRows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return decoratedRows.filter((r) => {
+      if (effectivePeriod !== "ALL" && normPeriod(r.PERIOD_NUMBER) !== normPeriod(effectivePeriod)) {
+        return false;
+      }
+
       if (isHRApprover) {
         if (empType === "MANAGER" && !isManagerRow(r)) return false;
         if (empType === "NON-MANAGER" && isManagerRow(r)) return false;
@@ -376,9 +409,11 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       }
       return !q || text(r._SEARCH).toLowerCase().includes(q);
     });
-  }, [decoratedRows, query, isHRApprover, empType, divFilter, deptFilter, empDivMap, divNameMap]);
+  }, [
+    decoratedRows, query, isHRApprover, empType, divFilter, deptFilter,
+    empDivMap, divNameMap, effectivePeriod,
+  ]);
 
-  // ── Eligible Check: Next Action, Supervisor, Creator, HOD ──
   const isEligibleToNotify = useMemo(() => {
     return visibleRows.some((r) => {
       if (text(r.FINAL_APPROVED).toUpperCase() === "YES") return false;
@@ -647,7 +682,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     }
   };
 
-  // ── Selection: poore filtered set ke ids (bulk-action ke liye) ──
+  // Selection: poore filtered (period + filters) set ke ids
   const visibleIds = useMemo(
     () => visibleRows.map((r) => text(r.APPRAISAL_DOC_NO)).filter(Boolean),
     [visibleRows]
@@ -657,7 +692,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     [visibleIds, selectedRows]
   );
 
-  // ── Current PAGE ids (DataTable se) — Gmail-style select-all on page ──
   const pageIds = currentPageIds;
 
   const selectedOnPage = useMemo(
@@ -670,7 +704,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const toggleSelect = (id: string, checked: boolean) =>
     setSelectedRows((prev) => ({ ...prev, [id]: checked }));
 
-  // Header checkbox → sirf current page ke rows
   const toggleSelectAll = (checked: boolean) => {
     setSelectedRows((prev) => {
       const next = { ...prev };
@@ -679,7 +712,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     });
   };
 
-  // Optional: "select all N filtered" banner ke liye
   const toggleSelectAllVisible = (checked: boolean) => {
     setSelectedRows((prev) => {
       const next = { ...prev };
@@ -688,7 +720,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     });
   };
 
-  // ── Button click → sirf confirmation dialog kholo ──
   const handleBulkApprove = () => {
     if (approving) return;
     const ids = selectedVisibleIds;
@@ -699,7 +730,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     setApproveConfirmOpen(true);
   };
 
-  // ── Dialog me "Yes, Approve" → actual approve chalao ──
   const runBulkApprove = async () => {
     if (approving) return;
     const ids = selectedVisibleIds;
@@ -719,9 +749,12 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     for (let i = 0; i < ids.length; i += APPROVE_CHUNK_SIZE) {
       const chunk = ids.slice(i, i + APPROVE_CHUNK_SIZE);
       try {
-        await pamsSelect({
-          parameter: "proc_update_pams_doc_status_bulk", loginid,
-          code1: companyCode, code2: chunk.join(","), code3: "A", code4: "",
+        await pamsCommonProcedure({
+          parameter: "PROC_UPDATE_PAMS_DOC_STATUS_BULK",
+          loginid: loginid,
+          val1s1: companyCode,
+          val1s2: chunk.join(","),
+          val1s3: loginid,
         });
         approvedCount += chunk.length;
       } catch {
@@ -734,7 +767,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       toast.success(`${approvedCount} appraisal(s) approved successfully.`);
       setSelectedRows({});
     } else {
-      toast.warning(`${approvedCount} approved, ${failedIds.length} failed. Failed records selected rehenge, dobara try karo.`);
+      toast.warning(`${approvedCount} approved, ${failedIds.length} failed. Failed records selected`);
       const next: Record<string, boolean> = {};
       failedIds.forEach((id) => { next[id] = true; });
       setSelectedRows(next);
@@ -745,7 +778,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     void loadTabCounts();
   };
 
-  // ── Notify Next Level (auto-pick period from active rows) ──
+  // Notify Next Level: sirf selected period ki eligible row se period lo
   const handleNotifyNextLevel = async () => {
     const eligibleRow = visibleRows.find((r) => {
       if (text(r.FINAL_APPROVED).toUpperCase() === "YES") return false;
@@ -806,7 +839,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const columns = useMemo<ColumnDef<Row>[]>(() => {
     const cols: ColumnDef<Row>[] = [];
 
-    // ── 1. Appraisal Doc No (with page-level select-all checkbox) ──
     cols.push({
       accessorKey: "APPRAISAL_DOC_NO",
       size: 240,
@@ -866,7 +898,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
-    // ── 2. Appraisal Date ──
     cols.push({
       accessorKey: "APPRAISAL_DOC_DATE",
       header: "Appraisal Date",
@@ -877,7 +908,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       ),
     });
 
-    // ── 3. Period No ──
     cols.push({
       id: "PERIOD_NUMBER",
       accessorFn: (r) => formatPeriodDisplay(r.PERIOD_NUMBER),
@@ -895,7 +925,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
-    // ── 4. Employee ──
     cols.push({
       id: "EMPLOYEE_CODE",
       accessorFn: (r) => employeeLabel(r),
@@ -909,7 +938,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       ),
     });
 
-    // ── 5. Designation ──
     cols.push({
       id: "DESG_NAME",
       accessorFn: (r) => desgLabel(r),
@@ -921,7 +949,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       ),
     });
 
-    // ── 6. Period Range ──
     cols.push({
       id: "PERIOD_RANGE",
       accessorFn: (r) => `${fmtRangeDate(r.APPRAISAL_FROM)} ${fmtRangeDate(r.APPRAISAL_TO)}`.trim(),
@@ -942,7 +969,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
-    // ── 7. Avg Score ──
     cols.push({
       id: "FINAL_RATING",
       accessorFn: (r) => getAvg(r, activeWeightage) || "",
@@ -969,7 +995,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
-    // ── 8. Next Action By ──
     cols.push({
       id: "NEXT_ACTION_BY",
       accessorFn: (r) => nextActionLabel(r),
@@ -983,7 +1008,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
-    // ── 9. Reason ──
     cols.push({
       id: "SENT_BACK_REASON",
       accessorFn: (r) => {
@@ -1030,7 +1054,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
-    // ── 10. Status ──
     cols.push({
       id: "LAST_ACTION",
       accessorFn: (r) => statusLabelOf(r),
@@ -1055,7 +1078,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       },
     });
 
-    // ── 11. Actions ──
     cols.push({
       id: "actions",
       header: "Actions",
@@ -1087,7 +1109,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     visibleIds, activeWeightage, activeTab, empNameByCode,
   ]);
 
-  // HR users ke liye: search box ke right side me 3 dropdown
   const empTypeLookupRows = useMemo(
     () => [
       { CODE: "ALL", LABEL: `All Employees (${rows.length})` },
@@ -1114,64 +1135,88 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const labelOf = (list: LookupRow[], code: string) =>
     text(list.find((r) => text(r.CODE) === code)?.LABEL);
 
-  const filterToolbar = isHRApprover ? (
+  // Period filter sabhi users ko, HR filters sirf HR ko
+  const filterToolbar = (
     <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-      <div style={{ width: "190px" }}>
+      <div style={{ width: "200px" }}>
         <LookupField
           compact
-          label="Employee Type"
-          value={empType}
-          displayValue={labelOf(empTypeLookupRows, empType)}
-          placeholder="Employee type"
-          columns={[{ field: "LABEL", header: "Employee Type" }]}
+          label="Period"
+          value={effectivePeriod}
+          displayValue={labelOf(periodLookupRows, effectivePeriod)}
+          placeholder="Period"
+          columns={[{ field: "LABEL", header: "Period" }]}
           valueField="CODE"
           displayFields={["LABEL"]}
-          popoverWidth={260}
-          loadOptions={async () => empTypeLookupRows}
-          onChange={(v) => setEmpType((v || "ALL") as EmpType)}
+          popoverWidth={240}
+          loadOptions={async () => periodLookupRows}
+          onChange={(v) => {
+            setPeriodFilter(v || "ALL");
+            setCurrentPageIds([]);
+            setSelectedRows({}); // hidden rows ki selection approve na ho
+          }}
         />
       </div>
 
-      <div style={{ width: "230px" }}>
-        <LookupField
-          compact
-          label="Division"
-          value={divFilter}
-          displayValue={labelOf(divLookupRows, divFilter)}
-          placeholder="Division"
-          columns={[{ field: "LABEL", header: "Division" }]}
-          valueField="CODE"
-          displayFields={["LABEL"]}
-          popoverWidth={340}
-          loadOptions={async () => divLookupRows}
-          onChange={(v) => { setDivFilter(v || "ALL"); setDeptFilter("ALL"); }}
-        />
-      </div>
+      {isHRApprover && (
+        <>
+          <div style={{ width: "190px" }}>
+            <LookupField
+              compact
+              label="Employee Type"
+              value={empType}
+              displayValue={labelOf(empTypeLookupRows, empType)}
+              placeholder="Employee type"
+              columns={[{ field: "LABEL", header: "Employee Type" }]}
+              valueField="CODE"
+              displayFields={["LABEL"]}
+              popoverWidth={260}
+              loadOptions={async () => empTypeLookupRows}
+              onChange={(v) => setEmpType((v || "ALL") as EmpType)}
+            />
+          </div>
 
-      <div style={{ width: "230px" }}>
-        <LookupField
-          compact
-          label="Department"
-          value={deptFilter}
-          displayValue={labelOf(deptLookupRows, deptFilter)}
-          placeholder="Department"
-          columns={[{ field: "LABEL", header: "Department" }]}
-          valueField="CODE"
-          displayFields={["LABEL"]}
-          popoverWidth={340}
-          loadOptions={async () => deptLookupRows}
-          onChange={(v) => setDeptFilter(v || "ALL")}
-        />
-      </div>
+          <div style={{ width: "230px" }}>
+            <LookupField
+              compact
+              label="Division"
+              value={divFilter}
+              displayValue={labelOf(divLookupRows, divFilter)}
+              placeholder="Division"
+              columns={[{ field: "LABEL", header: "Division" }]}
+              valueField="CODE"
+              displayFields={["LABEL"]}
+              popoverWidth={340}
+              loadOptions={async () => divLookupRows}
+              onChange={(v) => { setDivFilter(v || "ALL"); setDeptFilter("ALL"); }}
+            />
+          </div>
+
+          <div style={{ width: "230px" }}>
+            <LookupField
+              compact
+              label="Department"
+              value={deptFilter}
+              displayValue={labelOf(deptLookupRows, deptFilter)}
+              placeholder="Department"
+              columns={[{ field: "LABEL", header: "Department" }]}
+              valueField="CODE"
+              displayFields={["LABEL"]}
+              popoverWidth={340}
+              loadOptions={async () => deptLookupRows}
+              onChange={(v) => setDeptFilter(v || "ALL")}
+            />
+          </div>
+        </>
+      )}
     </div>
-  ) : null;
+  );
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "16px", padding: "16px" }}>
 
       <NoticeToast notice={notice} onClose={() => setNotice(null)} />
 
-      {/* Tabs UI */}
       <div
         style={{
           display: "flex", alignItems: "flex-end", gap: "4px",
@@ -1233,7 +1278,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
         )}
       </div>
 
-      {/* Gmail-style "select all N" banner (optional) */}
       {showSelection && allOnPageChecked && visibleIds.length > pageIds.length && (
         <div style={{
           display: "flex", alignItems: "center", gap: "8px",
@@ -1257,6 +1301,8 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
       <div style={{ position: "relative" }}>
         <DataTable
+          // Period/tab badalne par table ka pagination + internal filter state reset
+          key={`${activeTab}-${effectivePeriod}`}
           columns={columns}
           data={visibleRows}
           title={`${visibleRows.length.toLocaleString()} Records`}
@@ -1322,7 +1368,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
         </div>
       )}
 
-      {/* ─── Bulk Approve confirmation dialog ─── */}
       <Dialog
         open={approveConfirmOpen}
         title="Confirm Approval"

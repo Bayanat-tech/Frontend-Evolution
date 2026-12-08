@@ -1,7 +1,7 @@
 import { Download, Edit2, Eye, Plus, Printer, RefreshCw } from "lucide-react";
 import type { ColumnDef, ColumnFiltersState } from "@tanstack/react-table";
 import { useEffect, useMemo, useState } from "react";
-import { Division, getDivisions, getPoOrderReportExcel, getPoOrderReportHtml } from "../../../api/transactions";
+import { Division, getDivisions, getSalesReturnReportExcel, getSalesReturnReportHtml } from "../../../api/transactions";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { DataTable } from "../../../components/ui/DataTable";
@@ -241,45 +241,83 @@ useEffect(() => {
 ]);
 
   // ── Row-level print handler ───────────────────────────────────────────────
- const handlePrintPurchaseOrder = async (row: PurchaseOrderRow) => {
-  if (!row.doc_no) return;
+//  const handlePrintPurchaseOrder = async (row: PurchaseOrderRow) => {
+//   if (!row.doc_no) return;
 
-  const params = {
+//   const params = {
+//     company_code: user?.company_code,
+//     doc_type: row.doc_type,
+//     doc_no: row.doc_no,
+//   };
+//   const preview = openPurchaseReport(`Purchase Order ${row.doc_no}`.trim());
+
+//   try {
+//     const html = await getPoOrderReportHtml(params);
+//     preview.ready({
+//       html,
+//       filename: `purchase_order_${row.doc_no}_${new Date().toISOString().slice(0, 10)}`,
+//       orientation: "portrait",
+//       onExcel: async () => {
+//         await getPoOrderReportExcel(params);
+//       },
+//     });
+//   } catch (error) {
+//     preview.fail(error instanceof Error ? error : new Error("Unable to load report"));
+//   }
+// };
+
+// const handleExportPurchaseOrder = async (row: PurchaseOrderRow) => {
+//     try {
+//       await getPoOrderReportExcel({
+//         company_code: user?.company_code,
+//         doc_type: row.doc_type,
+//         doc_no: row.doc_no,
+//       });
+//     } catch (error) {
+//       setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to export report" });
+//   }};
+
+
+  // ── Row-level print handler ───────────────────────────────────────────────
+  const buildSalesReturnReportParams = (row: PurchaseOrderRow) => ({
     company_code: user?.company_code,
-    doc_type: row.doc_type,
+    doc_type: row.doc_type || PO_DOC_TYPE.SOR,
     doc_no: row.doc_no,
-  };
-  const preview = openPurchaseReport(`Purchase Order ${row.doc_no}`.trim());
+  });
 
-  try {
-    const html = await getPoOrderReportHtml(params);
-    preview.ready({
-      html,
-      filename: `purchase_order_${row.doc_no}_${new Date().toISOString().slice(0, 10)}`,
-      orientation: "portrait",
-      onExcel: async () => {
-        await getPoOrderReportExcel(params);
-      },
-    });
-  } catch (error) {
-    preview.fail(error instanceof Error ? error : new Error("Unable to load report"));
-  }
-};
+  const handlePrintSalesReturn = async (row: PurchaseOrderRow) => {
+    if (!row.doc_no) return;
 
- 
+    const params = buildSalesReturnReportParams(row);
+    const preview = openPurchaseReport(`Sales Return ${row.doc_no}`.trim());
 
-  const handleExportPurchaseOrder = async (row: PurchaseOrderRow) => {
     try {
-      await getPoOrderReportExcel({
-        company_code: user?.company_code,
-        doc_type: row.doc_type,
-        doc_no: row.doc_no,
+      const html = await getSalesReturnReportHtml(params);
+      preview.ready({
+        html,
+        filename: `sales_return_${row.doc_no}_${new Date().toISOString().slice(0, 10)}`,
+        orientation: "portrait",
+        onExcel: async () => {
+          await getSalesReturnReportExcel(params);
+        },
       });
     } catch (error) {
-      setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to export report" });
+      preview.fail(error instanceof Error ? error : new Error("Unable to load report"));
     }
   };
 
+  const handleExportSalesReturn = async (row: PurchaseOrderRow) => {
+    if (!row.doc_no) return;
+
+    try {
+      await getSalesReturnReportExcel(buildSalesReturnReportParams(row));
+    } catch (error) {
+      setNotice({
+        type: "error",
+        message: error instanceof Error ? error.message : "Unable to export report",
+      });
+    }
+  };
   useEffect(() => {
     if (approvalLevel === 0 && !["PENDING", "CLOSED", "CANCELED"].includes(tab)) {
       setTab("PENDING");
@@ -348,10 +386,7 @@ useEffect(() => {
       enableSorting: false,
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
-          {/* <Button size="icon" variant="ghost" onClick={() => setEditor({ mode: "edit", row: row.original })} title="Edit">
-            <Edit2 size={15} />
-          </Button> */}
-
+          
 
           <Button
             size="icon"
@@ -361,16 +396,16 @@ useEffect(() => {
           >
             {isViewOnlyTab ? <Eye size={15} /> : <Edit2 size={15} />}
           </Button>
-          <Button size="icon" variant="ghost" title="Print / PDF" onClick={() => void handlePrintPurchaseOrder(row.original)}>
+          <Button size="icon" variant="ghost" title="Print / PDF" onClick={() => void handlePrintSalesReturn(row.original)}>
             <Printer size={15} />
           </Button>
-          <Button size="icon" variant="ghost" title="Excel" onClick={() => void handleExportPurchaseOrder(row.original)}>
+          <Button size="icon" variant="ghost" title="Excel" onClick={() => void handleExportSalesReturn(row.original)}>
             <Download size={15} />
           </Button>
         </div>
       ),
     },
-  ], [isViewOnlyTab]);
+  ], [isViewOnlyTab , user?.company_code]);
 
   const openCreateForDivision = (division: Division) => {
     setDivisionPicker(false);

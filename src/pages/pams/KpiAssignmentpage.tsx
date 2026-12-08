@@ -17,12 +17,8 @@ import { useToast } from "../../components/ui/AlertToast";
 
 type Row = Record<string, unknown>;
 
-// Q4 se aage ke periods par Skill exactly itne hone chahiye
-const SKILL_REQUIRED_COUNT = 4;
+const SKILL_MIN_COUNT = 4;
 
-// ═══════════════════════════════════════════════════════════════════
-// MAIN PAGE — KPI Assignment
-// ═══════════════════════════════════════════════════════════════════
 export function KpiAssignmentPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -53,7 +49,7 @@ export function KpiAssignmentPage() {
   const [processAllPreviewOpen, setProcessAllPreviewOpen] = useState(false);
   const [processAllConfirmOpen, setProcessAllConfirmOpen] = useState(false);
   const [processAllTargets, setProcessAllTargets] = useState<Row[]>([]);
-  // NEW: Process All me kaun se employees selected hain (default sab selected)
+  // Process All me kaun se employees selected hain (default sab selected)
   const [processAllSelected, setProcessAllSelected] = useState<Record<string, boolean>>({});
   const [processAllLoading, setProcessAllLoading] = useState(false);
   const [hasSameDesgEmployees, setHasSameDesgEmployees] = useState(false);
@@ -78,7 +74,7 @@ export function KpiAssignmentPage() {
 
   const canEditRow = true;
 
-  // NEW: Process All me jo employees tick hain
+  // Process All me jo employees tick hain
   const processAllSelectedTargets = useMemo(
     () => processAllTargets.filter((t) => processAllSelected[text(t.EMPLOYEE_CODE)]),
     [processAllTargets, processAllSelected]
@@ -94,6 +90,70 @@ export function KpiAssignmentPage() {
     );
   };
 
+  // ─────────────────────────────────────────────────────────────
+  // WMS common procedure helpers
+  // ─────────────────────────────────────────────────────────────
+  const getSqlOut = (res: { data?: unknown; message?: string } | null | undefined): string => {
+    const fromMessage = String(res?.message ?? "").trim();
+    if (fromMessage) return fromMessage;
+    return String(res?.data ?? "").trim();
+  };
+
+  const runPopulate = async (
+    parameter: "POPULATE_DEPT_KPI" | "POPULATE_NEW_DEPT_KPI",
+    employee: string,
+    type: string,
+    period: string,
+  ) => {
+    const res = await pamsCommonProcedure({
+      parameter,
+      loginid,
+      val1s1: companyCode,
+      val1s2: employee,
+      val1s3: type,
+      val1s4: period,
+    });
+    const out = getSqlOut(res);
+    if (out.toUpperCase().startsWith("ERROR")) {
+      throw new Error(out.replace(/^ERROR\s*:\s*/i, ""));
+    }
+    return out;
+  };
+
+  const runCreateAppraisal = async (empCode: string) => {
+    const res = await pamsCommonProcedure({
+      parameter: "PROC_CREATE_APPRAISAL_DOC_BULK",
+      loginid,
+      val1s1: companyCode,
+      val1s2: selectedPeriod,
+      val1s3: empCode,
+    });
+    console.log("PROC_CREATE_APPRAISAL_DOC_BULK response:", res);
+
+    const out = getSqlOut(res);
+    if (!out) {
+      throw new Error(`Empty response from server: ${JSON.stringify(res)}`);
+    }
+    if (!out.toUpperCase().startsWith("SUCCESS")) {
+      throw new Error(out);
+    }
+    return out;
+  };
+
+  // HDR se is period ke processed employee codes (fresh, normalized)
+  const fetchProcessedCodes = async (period: string): Promise<Set<string>> => {
+    const hdrData = await pamsSelect({
+      parameter: "appraisal_hdr_employees",
+      loginid,
+      code1: companyCode,
+      code2: period,
+    });
+    return new Set(
+      hdrData.map((d) => normCode(d.EMPLOYEE_CODE || d.employee_code)).filter(Boolean)
+    );
+  };
+
+  // Period change: employees + processed list load
   useEffect(() => {
     if (!selectedPeriod) {
       setEmployees([]);
@@ -112,56 +172,46 @@ export function KpiAssignmentPage() {
         if (cancelled) return;
         setEmployees(data.map(normalizeRow));
 
-        try {
-          const hdrData = await pamsSelect({
-            parameter: "appraisal_hdr_employees",
-            loginid,
-            code1: companyCode,
-            code2: selectedPeriod,
-          });
-          if (!cancelled) {
-            const codes = new Set(
-              hdrData.map((d) => text(d.EMPLOYEE_CODE || d.employee_code)).filter(Boolean)
-            );
-            setProcessedEmployees(codes);
-          }
-        } catch {
-          if (!cancelled) setProcessedEmployees(new Set());
-        }
+        const codes = await fetchProcessedCodes(selectedPeriod).catch(() => new Set<string>());
+        if (!cancelled) setProcessedEmployees(codes);
       } catch (error) {
         if (!cancelled) {
           setEmployees([]);
           setProcessedEmployees(new Set());
-          toast.error(
-            error instanceof Error ? error.message : "Unable to load employees"
-          );
+          toast.error(error instanceof Error ? error.message : "Unable to load employees");
         }
       }
     })();
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loginid, companyCode, selectedPeriod, toast]);
+
+  // Window focus par HDR se processed list refresh (doc delete karke wapas aane par)
+  useEffect(() => {
+    if (!selectedPeriod) return;
+    const onFocus = () => {
+      fetchProcessedCodes(selectedPeriod)
+        .then(setProcessedEmployees)
+        .catch(() => { /* silent */ });
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPeriod, loginid, companyCode]);
 
   const loadAssignments = async () => {
     if (!selectedEmployee || !selectedType || !selectedPeriod) return;
     const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
-      await pamsSelect({
-        parameter: "populate_dept_kpi", loginid,
-        code1: companyCode, code2: selectedEmployee,
-        code3: selectedType, code4: selectedPeriod,
-      });
-      await pamsSelect({
-        parameter: "populate_new_dept_kpi", loginid,
-        code1: companyCode, code2: selectedEmployee,
-        code3: selectedType, code4: selectedPeriod,
-      });
+      await runPopulate("POPULATE_DEPT_KPI", selectedEmployee, selectedType, selectedPeriod);
+      await runPopulate("POPULATE_NEW_DEPT_KPI", selectedEmployee, selectedType, selectedPeriod);
       const data = await pamsSelect({
         parameter: "kpi_assignment_page", loginid,
         code1: companyCode, code2: selectedType,
         code3: selectedEmployee, code4: selectedPeriod,
       });
-      if (seq !== loadSeqRef.current) return; // purana response ignore
+      if (seq !== loadSeqRef.current) return;
       setRows(data.map(normalizeRow));
       setExpandedRows({});
     } catch (error) {
@@ -216,10 +266,6 @@ export function KpiAssignmentPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEmployee, selectedPeriod, companyCode, loginid]);
 
-  // ─────────────────────────────────────────────────────────────
-  // Validation: period table ka VALIDATION_REQUIRED = 'Y' ho tab hi
-  // Task 100%, Skill = SKILL_REQUIRED_COUNT, Goal 100%
-  // ─────────────────────────────────────────────────────────────
   const validateAssignments = async (): Promise<string | null> => {
     const periodRows = (
       await pamsSelect({ parameter: "period", loginid, code1: companyCode })
@@ -228,11 +274,7 @@ export function KpiAssignmentPage() {
     if (text(cur?.VALIDATION_REQUIRED).toUpperCase() !== "Y") return null;
 
     const fetchType = async (type: string) => {
-      await pamsSelect({
-        parameter: "populate_dept_kpi", loginid,
-        code1: companyCode, code2: selectedEmployee,
-        code3: type, code4: selectedPeriod,
-      });
+      await runPopulate("POPULATE_DEPT_KPI", selectedEmployee, type, selectedPeriod);
       const data = await pamsSelect({
         parameter: "kpi_assignment_page", loginid,
         code1: companyCode, code2: type,
@@ -250,8 +292,8 @@ export function KpiAssignmentPage() {
     const errors: string[] = [];
     if (sumWt(kpiRows) !== 100)
       errors.push(`Task weightage is ${sumWt(kpiRows)}% (must be 100%)`);
-    if (skillRows.length !== SKILL_REQUIRED_COUNT)
-      errors.push(`Skill count is ${skillRows.length} (must be exactly ${SKILL_REQUIRED_COUNT})`);
+    if (skillRows.length < SKILL_MIN_COUNT)
+      errors.push(`Skill count is ${skillRows.length} (minimum ${SKILL_MIN_COUNT} required)`);
     if (sumWt(goalRows) !== 100)
       errors.push(`Goal weightage is ${sumWt(goalRows)}% (must be 100%)`);
 
@@ -267,16 +309,10 @@ export function KpiAssignmentPage() {
       const validationError = await validateAssignments();
       if (validationError) {
         toast.error(validationError);
-        return; // finally block saving ko false kar deta hai
+        return;
       }
 
-      await pamsCommonProcedure({
-        parameter: "PROC_CREATE_APPRAISAL_DOC_BULK",
-        loginid,
-        val1s1: companyCode,
-        val1s2: selectedPeriod,
-        val1s3: selectedEmployee,
-      });
+      await runCreateAppraisal(selectedEmployee);
 
       const msg = `Appraisal document for "${
         selectedEmployeeLabel || selectedEmployee
@@ -290,16 +326,7 @@ export function KpiAssignmentPage() {
       setRows([]);
 
       try {
-        const hdrData = await pamsSelect({
-          parameter: "appraisal_hdr_employees",
-          loginid,
-          code1: companyCode,
-          code2: selectedPeriod,
-        });
-        const codes = new Set(
-          hdrData.map((d) => text(d.EMPLOYEE_CODE || d.employee_code)).filter(Boolean)
-        );
-        setProcessedEmployees(codes);
+        setProcessedEmployees(await fetchProcessedCodes(selectedPeriod));
       } catch { /* silent */ }
     } catch (error) {
       toast.error(
@@ -325,7 +352,7 @@ export function KpiAssignmentPage() {
       const validationError = await validateAssignments();
       if (validationError) {
         toast.error(validationError);
-        return; // finally block loading ko false kar deta hai
+        return;
       }
 
       const data = await pamsSelect({
@@ -342,7 +369,6 @@ export function KpiAssignmentPage() {
       );
 
       setProcessAllTargets(pending);
-      // NEW: by default sab employees selected
       setProcessAllSelected(
         Object.fromEntries(pending.map((t) => [text(t.EMPLOYEE_CODE), true]))
       );
@@ -357,7 +383,6 @@ export function KpiAssignmentPage() {
   const runProcessAll = async () => {
     if (!selectedEmployee || !selectedPeriod) return;
 
-    // NEW: sirf selected employees
     const targets = processAllSelectedTargets;
     if (targets.length === 0) {
       toast.warning("Select at least one employee");
@@ -433,13 +458,7 @@ export function KpiAssignmentPage() {
       }
 
       try {
-        await pamsCommonProcedure({
-          parameter: "PROC_CREATE_APPRAISAL_DOC_BULK",
-          loginid,
-          val1s1: companyCode,
-          val1s2: selectedPeriod,
-          val1s3: selectedEmployee,
-        });
+        await runCreateAppraisal(selectedEmployee);
         okCount++;
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Unknown error";
@@ -448,13 +467,7 @@ export function KpiAssignmentPage() {
 
       for (const targetEmp of copiedTargets) {
         try {
-          await pamsCommonProcedure({
-            parameter: "PROC_CREATE_APPRAISAL_DOC_BULK",
-            loginid,
-            val1s1: companyCode,
-            val1s2: selectedPeriod,
-            val1s3: targetEmp,
-          });
+          await runCreateAppraisal(targetEmp);
           okCount++;
         } catch (err) {
           const target = targets.find(
@@ -466,16 +479,7 @@ export function KpiAssignmentPage() {
       }
 
       try {
-        const hdrData = await pamsSelect({
-          parameter: "appraisal_hdr_employees",
-          loginid,
-          code1: companyCode,
-          code2: selectedPeriod,
-        });
-        const codes = new Set(
-          hdrData.map((d) => text(d.EMPLOYEE_CODE || d.employee_code)).filter(Boolean)
-        );
-        setProcessedEmployees(codes);
+        setProcessedEmployees(await fetchProcessedCodes(selectedPeriod));
       } catch { /* silent */ }
 
       if (failed.length === 0) {
@@ -584,7 +588,7 @@ export function KpiAssignmentPage() {
   const availableEmployees = useMemo(
     () =>
       employees.filter(
-        (e) => !processedEmployees.has(text(e.EMPLOYEE_CODE || e.employee_code))
+        (e) => !processedEmployees.has(normCode(e.EMPLOYEE_CODE || e.employee_code))
       ),
     [employees, processedEmployees]
   );
@@ -703,6 +707,7 @@ export function KpiAssignmentPage() {
 
           <Field label="Employee" required>
             <LookupField
+              key={`emp-${selectedPeriod}-${processedEmployees.size}`}
               compact
               label="Employee"
               value={selectedEmployee}
@@ -721,10 +726,16 @@ export function KpiAssignmentPage() {
               ]}
               valueField="EMPLOYEE_CODE"
               displayFields={["EMPLOYEE_CODE", "EMP_NAME", "RPT_NAME"]}
-              loadOptions={async () => availableEmployees as LookupRow[]}
+              loadOptions={async () => {
+                // Dropdown khulne par HDR se latest processed list
+                const codes = await fetchProcessedCodes(selectedPeriod);
+                setProcessedEmployees(codes);
+                return employees.filter(
+                  (e) => !codes.has(normCode(e.EMPLOYEE_CODE || e.employee_code))
+                ) as LookupRow[];
+              }}
               onChange={(value, row) => {
                 setSelectedEmployee(value);
-                // FIX: code ek hi baar dikhe
                 setSelectedEmployeeLabel(row ? buildEmployeeLabel(value, row) : value);
               }}
             />
@@ -1367,13 +1378,11 @@ function KpiEditorModal({
       : [];
 
     if (needsActivities) {
-      // Task me kam se kam ek activity zaroori
       if (finalActivities.length === 0) {
         toast.warning("Add at least one activity for this task");
         return;
       }
 
-      // Delimiter activity text me nahi aana chahiye, nahi to activity toot jayegi
       if (finalActivities.some((a) => a.includes(ITEM_DELIM))) {
         toast.error(`Activity me "${ITEM_DELIM}" character allowed nahi hai.`);
         return;
@@ -1800,13 +1809,17 @@ function text(v: unknown): string {
   return String(v);
 }
 
+// Code compare ke liye: trim + uppercase (CHAR columns ke trailing spaces se match miss na ho)
+function normCode(v: unknown): string {
+  return text(v).trim().toUpperCase();
+}
+
 function number(v: unknown): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 }
 
-// NEW: "2016050397-MOHAMMED" ya "MOHAMMED" dono se sahi label: "2016050397 - MOHAMMED"
-// (code sirf ek baar)
+// "2016050397-MOHAMMED" ya "MOHAMMED" dono se sahi label: "2016050397 - MOHAMMED"
 function buildEmployeeLabel(code: string, row: Row): string {
   const raw = text(row.EMP_NAME || row.emp_name || row.RPT_NAME || row.rpt_name).trim();
   const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

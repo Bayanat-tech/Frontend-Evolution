@@ -365,6 +365,7 @@ export default function SalesDnListing() {
     const [prodCodes, setProdCodes] = useState("");
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState("Select filters and run the report.");
+    const [reportType, setReportType] = useState<"SUMMARY" | "DETAILS">("SUMMARY");
 
     const lastRequestRef = useRef<DnListingParams | null>(null);
 
@@ -378,6 +379,7 @@ export default function SalesDnListing() {
         todate: toDate || "All",
         ac_code: acCode || "All",
         prod_codes: prodCodes || "All",
+        report_type: reportType,
     });
 
     const runReport = useCallback(async () => {
@@ -421,7 +423,7 @@ export default function SalesDnListing() {
             setLoading(false);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dateRangeValid, fromDate, toDate, acCode, prodCodes, companyCode, loginId]);
+    }, [dateRangeValid, fromDate, toDate, acCode, prodCodes, companyCode, loginId, reportType]);
 
     function resetFilters() {
         setFromDate("");
@@ -430,6 +432,7 @@ export default function SalesDnListing() {
         setAcName("");
         setProdCodes("");
         setMessage("Select filters and run the report.");
+        setReportType("SUMMARY");
     }
 
     return (
@@ -502,6 +505,38 @@ export default function SalesDnListing() {
                         }
                         disabled={false}
                     />
+
+
+                    <div>
+    <Field label="Report Type">
+        <div
+            className="flex flex-row items-center gap-x-7 rounded-md px-3 py-1.5 shadow-sm"
+            style={{ border: "1px solid #aebdce", background: "#f4f7fb", minHeight: "36px" }}
+        >
+            {[
+                { value: "SUMMARY", label: "Summary" },
+                { value: "DETAILS", label: "Details" },
+            ].map((opt) => (
+                <div
+                    key={opt.value}
+                    onClick={() => setReportType(opt.value as "SUMMARY" | "DETAILS")}
+                    className="flex flex-row items-center gap-2 cursor-pointer select-none whitespace-nowrap"
+                    style={{ display: "flex", flexDirection: "row", alignItems: "center" }}
+                >
+                    <span
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${reportType === opt.value ? "border-blue-600" : "border-gray-300"}`}
+                        style={{ display: "flex", alignItems: "center", justifyContent: "center" }}
+                    >
+                        {reportType === opt.value && <span className="h-2 w-2 rounded-full bg-blue-600" />}
+                    </span>
+                    <span className={`text-sm font-normal ${reportType === opt.value ? "text-blue-700" : "text-foreground"}`}>
+                        {opt.label}
+                    </span>
+                </div>
+            ))}
+        </div>
+    </Field>
+</div>
                 </div>
 
                 <div className="freight-report-actions">
