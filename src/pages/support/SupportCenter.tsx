@@ -29,8 +29,24 @@ import {
   AlertCircle,
   RotateCcw,
   Tags,
-  Play
+  Play,
+  UserPlus
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+  AreaChart,
+  Area,
+  CartesianGrid,
+  Legend
+} from 'recharts';
 import { supportApi, supportMessage, playSupportNotificationSound, type Ticket, type Message, type Upload, type Attachment, type SupportCategory } from '../../api/support';
 import { useAuth } from '../../state/AuthContext';
 import { useSupport } from '../../components/SupportProvider';
@@ -226,6 +242,11 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
   const pageSize = 12;
 
   const [newIssue, setNewIssue] = useState(false);
+  const [newTicketDev, setNewTicketDev] = useState('');
+  const [newTicketCategory, setNewTicketCategory] = useState<number | ''>('');
+  const [newTicketPriority, setNewTicketPriority] = useState('NORMAL');
+  const [newTicketDays, setNewTicketDays] = useState<number>(1);
+  const [newTicketHours, setNewTicketHours] = useState<number>(0);
   const [drafts, setDrafts] = useState<Record<string, { text: string; subject: string; files: Upload[] }>>({});
   const [busy, setBusy] = useState(false);
   const [fetching, setFetching] = useState(false);
@@ -266,6 +287,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
   const [reworkCommentsInput, setReworkCommentsInput] = useState('');
 
   // Settings & Team
+  const [devMode, setDevMode] = useState<'candidate' | 'custom'>('candidate');
   const [teamLogin, setTeamLogin] = useState('');
   const [teamName, setTeamName] = useState('');
   const [teamEmail, setTeamEmail] = useState('');
@@ -409,12 +431,28 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
     void loadMessages();
     const timer = setInterval(() => void loadMessages(), 10000);
     const update = () => void loadMessages();
+    let typingTimer: ReturnType<typeof setTimeout> | undefined;
+    const onTyping = (e: Event) => {
+      const d = (e as CustomEvent).detail;
+      if (Number(d?.ticketId) === selected && String(d?.loginid || '').toUpperCase() !== user?.loginid?.toUpperCase()) {
+        if (d?.typing) {
+          setTyping(`${d.username || d.loginid} is typing...`);
+          clearTimeout(typingTimer);
+          typingTimer = setTimeout(() => setTyping(''), 3000);
+        } else {
+          setTyping('');
+        }
+      }
+    };
     window.addEventListener('support:updated', update);
+    window.addEventListener('support:typing-updated', onTyping);
     return () => {
       clearInterval(timer);
+      clearTimeout(typingTimer);
       window.removeEventListener('support:updated', update);
+      window.removeEventListener('support:typing-updated', onTyping);
     };
-  }, [selected, newIssue, loadMessages]);
+  }, [selected, newIssue, loadMessages, user?.loginid]);
 
   useEffect(() => {
     setDeveloper(ticket?.DEVELOPER_LOGINID || '');
@@ -451,7 +489,15 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
     const id = selected;
     const key = draftKey;
     const body = { message: draft.text.trim(), attachments: draft.files };
-    if (!body.message.trim()) return;
+    if (newIssue) {
+      if (!body.message.trim()) return;
+    } else if (!body.message.trim() && !body.attachments.length) {
+      return;
+    }
+
+    if (!newIssue && id) {
+      window.dispatchEvent(new CustomEvent('support:typing-request', { detail: { ticketId: id, typing: false } }));
+    }
 
     void run(async () => {
       if (newIssue) {
@@ -459,12 +505,26 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
         const subModMatch = draft.subject.match(/\[([A-Za-z0-9_-]+)\]/);
         const effectiveMod = subModMatch ? subModMatch[1] : detectedMod;
         const subject = draft.subject.trim() || draft.text.trim().slice(0, 80) || 'Support Request';
-        const c = await supportApi.create({
+        const selectedCatObj = categories.find(cat => cat.CATEGORY_ID === Number(newTicketCategory));
+        const slaMin = (Number(newTicketDays) || 0) * 1440 + (Number(newTicketHours) || 0) * 60;
+        const createPayload: any = {
           ...body,
           subject,
           module: effectiveMod || 'Workspace',
           page_url: location.pathname
-        });
+        };
+        if (isAdmin) {
+          createPayload.priority = newTicketPriority;
+          if (newTicketDev) {
+            createPayload.developer_loginid = newTicketDev;
+            createPayload.category_id = newTicketCategory ? Number(newTicketCategory) : undefined;
+            createPayload.category_name = selectedCatObj?.CATEGORY_NAME;
+            createPayload.estimated_days = Number(newTicketDays) || 0;
+            createPayload.estimated_hours = Number(newTicketHours) || 0;
+            createPayload.sla_minutes = slaMin > 0 ? slaMin : 480;
+          }
+        }
+        const c = await supportApi.create(createPayload);
         setNewIssue(false);
         setSelected(c.ticketId);
         setMobileThread(true);
@@ -472,7 +532,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
         await supportApi.reply(id, body);
       }
       setDrafts(d => ({ ...d, [key]: { text: '', subject: '', files: [] } }));
-    }, newIssue ? 'Ticket created. Support team notified.' : 'Reply sent.');
+    }, newIssue ? (isAdmin && newTicketDev ? 'Ticket created and assigned to developer.' : 'Ticket created. Support team notified.') : 'Reply sent.');
   };
 
   // Close ticket handler for Admin
@@ -615,10 +675,18 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
   };
 
   const startNewIssue = () => {
+    if (!compact && isAdmin && tab !== 'tickets') {
+      navigate('/workspace/support/support/tickets');
+    }
     setSelected(null);
     setNewIssue(true);
     setMobileThread(true);
     setNotice('');
+    setNewTicketDev('');
+    setNewTicketCategory('');
+    setNewTicketPriority('NORMAL');
+    setNewTicketDays(1);
+    setNewTicketHours(0);
     const detectedMod = detectCurrentModule(location.pathname);
     setDrafts(d => {
       const prevSub = d.new?.subject || '';
@@ -634,6 +702,77 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
     });
     setTimeout(() => textInput.current?.focus(), 50);
   };
+
+  // Dashboard tickets: filtered by year, month, and priority
+  const dashboardTickets = useMemo(() => {
+    return tickets.filter(t => {
+      if (priorityFilter !== 'all' && t.PRIORITY !== priorityFilter) return false;
+      if (yearFilter !== 'all' || monthFilter !== 'all') {
+        const ticketDate = new Date(t.CREATED_AT || t.LAST_MESSAGE_AT);
+        if (yearFilter !== 'all' && String(ticketDate.getFullYear()) !== yearFilter) return false;
+        if (monthFilter !== 'all' && String(ticketDate.getMonth()) !== monthFilter) return false;
+      }
+      return true;
+    });
+  }, [tickets, yearFilter, monthFilter, priorityFilter]);
+
+  const statusChartData = useMemo(() => {
+    const counts: Record<string, number> = {
+      OPEN: 0,
+      ASSIGNED: 0,
+      IN_PROGRESS: 0,
+      RESOLVED: 0,
+      CLOSED: 0,
+      REOPENED: 0
+    };
+    dashboardTickets.forEach(t => {
+      const s = (t.STATUS || 'OPEN').toUpperCase();
+      counts[s] = (counts[s] || 0) + 1;
+    });
+    return [
+      { name: 'Open', value: counts.OPEN, color: '#3b82f6' },
+      { name: 'Assigned', value: counts.ASSIGNED, color: '#6366f1' },
+      { name: 'In Progress', value: counts.IN_PROGRESS, color: '#f59e0b' },
+      { name: 'Dev Resolved', value: counts.RESOLVED, color: '#8b5cf6' },
+      { name: 'Closed', value: counts.CLOSED, color: '#10b981' },
+      { name: 'Reopened', value: counts.REOPENED, color: '#ef4444' }
+    ].filter(d => d.value > 0);
+  }, [dashboardTickets]);
+
+  const monthlyTrendData = useMemo(() => {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const buckets = months.map(m => ({ month: m, created: 0, resolved: 0 }));
+    tickets.forEach(t => {
+      const d = new Date(t.CREATED_AT || t.LAST_MESSAGE_AT);
+      if (Number.isNaN(d.getTime())) return;
+      if (yearFilter !== 'all' && String(d.getFullYear()) !== yearFilter) return;
+      if (priorityFilter !== 'all' && t.PRIORITY !== priorityFilter) return;
+      const idx = d.getMonth();
+      if (buckets[idx]) {
+        buckets[idx].created += 1;
+        if (['CLOSED', 'RESOLVED'].includes(t.STATUS)) {
+          buckets[idx].resolved += 1;
+        }
+      }
+    });
+    return buckets;
+  }, [tickets, yearFilter, priorityFilter]);
+
+  const moduleChartData = useMemo(() => {
+    return ['Finance', 'HCM', 'IMS', 'WMS', 'FMS', 'VMS', 'Security', 'Masters', 'General'].map(mod => {
+      const modTickets = dashboardTickets.filter(t =>
+        (t.MODULE_NAME || '').toUpperCase().includes(mod.toUpperCase()) ||
+        (t.PAGE_URL || '').toUpperCase().includes(mod.toUpperCase()) ||
+        (t.SUBJECT || '').toUpperCase().includes(`[${mod.toUpperCase()}]`)
+      );
+      return {
+        module: mod,
+        Active: modTickets.filter(t => !['CLOSED', 'RESOLVED'].includes(t.STATUS)).length,
+        Closed: modTickets.filter(t => ['CLOSED', 'RESOLVED'].includes(t.STATUS)).length,
+        Total: modTickets.length
+      };
+    });
+  }, [dashboardTickets]);
 
   // KPIs
   const totalCount = tickets.length;
@@ -674,9 +813,9 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
               <Download size={14} />Export CSV
             </button>
           )}
-          {!isStaff && (
+          {(!isStaff || isAdmin) && (
             <button className="sup-primary" onClick={startNewIssue} disabled={busy}>
-              <Plus size={15} />New issue
+              <Plus size={15} />{isAdmin ? 'New Ticket' : 'New issue'}
             </button>
           )}
           {compact && isStaff && (
@@ -812,7 +951,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                 <span className="sup-kpi-label">Total Tickets</span>
                 <span className="sup-kpi-icon"><MessageSquare size={16} /></span>
               </div>
-              <div className="sup-kpi-value">{totalCount}</div>
+              <div className="sup-kpi-value">{dashboardTickets.length}</div>
               <div className="sup-kpi-sub">Across all registered tenants</div>
             </div>
 
@@ -821,7 +960,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                 <span className="sup-kpi-label">Active Workload</span>
                 <span className="sup-kpi-icon"><Clock3 size={16} /></span>
               </div>
-              <div className="sup-kpi-value">{activeCount}</div>
+              <div className="sup-kpi-value">{dashboardTickets.filter(t => !['CLOSED', 'RESOLVED'].includes(t.STATUS)).length}</div>
               <div className="sup-kpi-sub">Open & in developer progress</div>
             </div>
 
@@ -830,7 +969,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                 <span className="sup-kpi-label">Awaiting Admin Close</span>
                 <span className="sup-kpi-icon"><CheckCircle2 size={16} /></span>
               </div>
-              <div className="sup-kpi-value">{reviewCount}</div>
+              <div className="sup-kpi-value">{dashboardTickets.filter(t => t.STATUS === 'RESOLVED').length}</div>
               <div className="sup-kpi-sub">Developer resolved & verified</div>
             </div>
 
@@ -839,7 +978,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                 <span className="sup-kpi-label">Closed Tickets</span>
                 <span className="sup-kpi-icon"><ShieldCheck size={16} /></span>
               </div>
-              <div className="sup-kpi-value">{closedCount}</div>
+              <div className="sup-kpi-value">{dashboardTickets.filter(t => t.STATUS === 'CLOSED').length}</div>
               <div className="sup-kpi-sub">Successfully resolved</div>
             </div>
 
@@ -848,7 +987,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                 <span className="sup-kpi-label">Overdue SLA</span>
                 <span className="sup-kpi-icon"><AlertCircle size={16} /></span>
               </div>
-              <div className="sup-kpi-value">{overdueCount}</div>
+              <div className="sup-kpi-value">{dashboardTickets.filter(overdue).length}</div>
               <div className="sup-kpi-sub">Requiring immediate escalation</div>
             </div>
           </div>
@@ -904,23 +1043,83 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
               {/* Status & Priority Breakdown */}
               <div className="sup-panel">
                 <div className="sup-panel-title">
-                  <span>Priority & Status Breakdown</span>
+                  <span>Status & Priority Breakdown</span>
+                  <span style={{ fontSize: 11, color: 'var(--sup-muted)' }}>{dashboardTickets.length} tickets</span>
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '10px 0' }}>
+                {statusChartData.length > 0 ? (
+                  <div style={{ width: '100%', height: 220 }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={statusChartData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={52}
+                          outerRadius={80}
+                          paddingAngle={3}
+                        >
+                          {statusChartData.map((entry, idx) => (
+                            <Cell key={idx} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                        <Legend verticalAlign="bottom" height={28} iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <div style={{ padding: '32px 0', textAlign: 'center', color: 'var(--sup-muted)', fontSize: 12 }}>
+                    No tickets match the selected filters.
+                  </div>
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '8px 0 0' }}>
                   {[
-                    ['Critical', tickets.filter(t => t.PRIORITY === 'CRITICAL').length, '#ef4444'],
-                    ['High', tickets.filter(t => t.PRIORITY === 'HIGH').length, '#f97316'],
-                    ['Normal / Medium', tickets.filter(t => ['NORMAL', 'MEDIUM'].includes(t.PRIORITY)).length, '#3b82f6'],
-                    ['Low', tickets.filter(t => t.PRIORITY === 'LOW').length, '#64748b']
+                    ['Critical', dashboardTickets.filter(t => t.PRIORITY === 'CRITICAL').length, '#ef4444'],
+                    ['High', dashboardTickets.filter(t => t.PRIORITY === 'HIGH').length, '#f97316'],
+                    ['Normal / Medium', dashboardTickets.filter(t => ['NORMAL', 'MEDIUM'].includes(t.PRIORITY)).length, '#3b82f6'],
+                    ['Low', dashboardTickets.filter(t => t.PRIORITY === 'LOW').length, '#64748b']
                   ].map(([pName, count, col]) => (
                     <div key={pName as string} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span style={{ width: 120, fontSize: 12 }}>{pName}</span>
-                      <div style={{ flex: 1, background: '#e2e8f0', height: 8, borderRadius: 4, overflow: 'hidden' }}>
-                        <div style={{ width: `${totalCount ? ((count as number) / totalCount) * 100 : 0}%`, background: col as string, height: '100%' }} />
+                      <span style={{ width: 110, fontSize: 11.5 }}>{pName}</span>
+                      <div style={{ flex: 1, background: '#e2e8f0', height: 7, borderRadius: 4, overflow: 'hidden' }}>
+                        <div style={{ width: `${dashboardTickets.length ? ((count as number) / dashboardTickets.length) * 100 : 0}%`, background: col as string, height: '100%' }} />
                       </div>
-                      <span style={{ width: 30, textAlign: 'right', fontSize: 12, fontWeight: 600 }}>{count}</span>
+                      <span style={{ width: 28, textAlign: 'right', fontSize: 11.5, fontWeight: 600 }}>{count}</span>
                     </div>
                   ))}
+                </div>
+              </div>
+
+              {/* Monthly Ticket Trend Chart */}
+              <div className="sup-panel" style={{ gridColumn: 'span 2' }}>
+                <div className="sup-panel-title">
+                  <span>Monthly Ticket Volume Trend ({yearFilter !== 'all' ? yearFilter : 'All Years'})</span>
+                  <span style={{ fontSize: 11, color: 'var(--sup-muted)' }}>Created vs Resolved / Closed</span>
+                </div>
+                <div style={{ width: '100%', height: 230 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={monthlyTrendData} margin={{ top: 10, right: 16, left: -16, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="supCreatedGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.28} />
+                          <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.02} />
+                        </linearGradient>
+                        <linearGradient id="supResolvedGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.28} />
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Legend iconSize={10} wrapperStyle={{ fontSize: 11.5 }} />
+                      <Area type="monotone" dataKey="created" name="Created" stroke="#3b82f6" strokeWidth={2} fill="url(#supCreatedGrad)" />
+                      <Area type="monotone" dataKey="resolved" name="Resolved / Closed" stroke="#10b981" strokeWidth={2} fill="url(#supResolvedGrad)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
                 </div>
               </div>
 
@@ -930,22 +1129,30 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                   <span>Module Issue Breakdown</span>
                   <span style={{ fontSize: 11, color: 'var(--sup-muted)' }}>Distribution across ERP & Supply Chain</span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, padding: '8px 0' }}>
-                  {['Finance', 'HCM', 'IMS', 'WMS', 'FMS', 'VMS', 'Security', 'Masters', 'General'].map(mod => {
-                    const modTickets = tickets.filter(t => (t.MODULE_NAME || '').toUpperCase().includes(mod.toUpperCase()) || (t.PAGE_URL || '').toUpperCase().includes(mod.toUpperCase()));
-                    const modActive = modTickets.filter(t => !['CLOSED', 'RESOLVED'].includes(t.STATUS)).length;
-                    const modClosed = modTickets.filter(t => ['CLOSED', 'RESOLVED'].includes(t.STATUS)).length;
-                    return (
-                      <div key={mod} style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid var(--sup-line)' }}>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--sup-blue)', marginBottom: 4 }}>BT-{mod}</div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--sup-muted)' }}>
-                          <span>Active: <strong style={{ color: modActive > 0 ? '#b45309' : 'inherit' }}>{modActive}</strong></span>
-                          <span>Closed: <strong style={{ color: '#15803d' }}>{modClosed}</strong></span>
-                        </div>
-                        <div style={{ fontSize: 11, marginTop: 4, fontWeight: 600 }}>Total: {modTickets.length}</div>
+                <div style={{ width: '100%', height: 220, marginBottom: 12 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={moduleChartData} margin={{ top: 8, right: 16, left: -16, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="module" tick={{ fontSize: 11 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Legend iconSize={10} wrapperStyle={{ fontSize: 11.5 }} />
+                      <Bar dataKey="Active" stackId="a" fill="#f59e0b" radius={[0, 0, 0, 0]} />
+                      <Bar dataKey="Closed" stackId="a" fill="#10b981" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, padding: '4px 0' }}>
+                  {moduleChartData.map(m => (
+                    <div key={m.module} style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid var(--sup-line)' }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--sup-blue)', marginBottom: 4 }}>BT-{m.module}</div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--sup-muted)' }}>
+                        <span>Active: <strong style={{ color: m.Active > 0 ? '#b45309' : 'inherit' }}>{m.Active}</strong></span>
+                        <span>Closed: <strong style={{ color: '#15803d' }}>{m.Closed}</strong></span>
                       </div>
-                    );
-                  })}
+                      <div style={{ fontSize: 11, marginTop: 4, fontWeight: 600 }}>Total: {m.Total}</div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -1110,58 +1317,167 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
             className="sup-developer-grant-card"
             onSubmit={e => {
               e.preventDefault();
-              if (!teamLogin) return;
+              const cleanLogin = teamLogin.trim().toUpperCase();
+              const cleanName = teamName.trim();
+              const cleanEmail = teamEmail.trim();
+              if (!cleanLogin) return;
+              if (devMode === 'custom') {
+                if (!cleanName || !cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+                  setNoticeGood(false);
+                  setNotice('Developer ID, Name, and a valid Email are compulsory.');
+                  return;
+                }
+              }
               void run(async () => {
-                await supportApi.developer({ loginid: teamLogin, username: teamName, email_id: teamEmail, active_flag: 'Y' });
+                await supportApi.developer({
+                  loginid: cleanLogin,
+                  username: cleanName,
+                  email_id: cleanEmail,
+                  active_flag: 'Y',
+                  is_manual: devMode === 'custom'
+                });
                 setDevelopers(await supportApi.developers());
                 setCandidates(await supportApi.candidateDevelopers());
                 setSelectedCandidate('');
                 setTeamLogin('');
                 setTeamName('');
                 setTeamEmail('');
-              }, `Developer ${teamName || teamLogin} registered and granted access.`);
+              }, `Developer ${cleanName || cleanLogin} registered and granted access.`);
             }}
           >
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) auto', gap: 14, alignItems: 'flex-end' }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
-                <select
-                  required
-                  value={selectedCandidate}
-                  onChange={e => {
-                    const login = e.target.value;
-                    setSelectedCandidate(login);
-                    const found = candidates.find(c => c.loginid === login);
-                    if (found) {
-                      setTeamLogin(found.loginid);
-                      setTeamName(found.username);
-                      setTeamEmail(found.email_id);
-                    } else {
-                      setTeamLogin('');
-                      setTeamName('');
-                      setTeamEmail('');
-                    }
-                  }}
-                  style={{ height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid var(--sup-line)', background: 'var(--sup-card-bg)', fontSize: 13 }}
-                >
-                  <option value="">Choose Developer</option>
-                  {candidates.map(c => (
-                    <option key={c.loginid} value={c.loginid}>
-                      {c.username} ({c.loginid}) - {c.email_id} {c.is_registered ? (c.is_active ? '✓ Active' : '⚠ Disabled') : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <button className="sup-primary" style={{ height: 38, padding: '0 20px', whiteSpace: 'nowrap' }} disabled={busy || !teamLogin}>
-                <UserCheck size={15} />Grant Developer Access
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={devMode === 'candidate' ? 'sup-primary' : ''}
+                style={{ fontSize: 12, padding: '6px 14px', borderRadius: 6 }}
+                onClick={() => {
+                  setDevMode('candidate');
+                  setSelectedCandidate('');
+                  setTeamLogin('');
+                  setTeamName('');
+                  setTeamEmail('');
+                }}
+              >
+                <Users size={14} /> Select BI Developer
+              </button>
+              <button
+                type="button"
+                className={devMode === 'custom' ? 'sup-primary' : ''}
+                style={{ fontSize: 12, padding: '6px 14px', borderRadius: 6 }}
+                onClick={() => {
+                  setDevMode('custom');
+                  setSelectedCandidate('');
+                  setTeamLogin('');
+                  setTeamName('');
+                  setTeamEmail('');
+                }}
+              >
+                <UserPlus size={14} /> Add Another Developer
               </button>
             </div>
 
-            {teamLogin && (
-              <div style={{ display: 'flex', gap: 20, marginTop: 12, padding: '10px 14px', background: '#f1f5f9', borderRadius: 8, fontSize: 12 }}>
-                <span><strong>Login ID:</strong> {teamLogin}</span>
-                <span><strong>Full Name:</strong> {teamName}</span>
-                <span><strong>Email:</strong> {teamEmail}</span>
+            {devMode === 'candidate' ? (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) auto', gap: 14, alignItems: 'flex-end' }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                    <select
+                      required
+                      value={selectedCandidate}
+                      onChange={e => {
+                        const login = e.target.value;
+                        if (login === '__CUSTOM__') {
+                          setDevMode('custom');
+                          setSelectedCandidate('');
+                          setTeamLogin('');
+                          setTeamName('');
+                          setTeamEmail('');
+                          return;
+                        }
+                        setSelectedCandidate(login);
+                        const found = candidates.find(c => c.loginid === login);
+                        if (found) {
+                          setTeamLogin(found.loginid);
+                          setTeamName(found.username);
+                          setTeamEmail(found.email_id);
+                        } else {
+                          setTeamLogin('');
+                          setTeamName('');
+                          setTeamEmail('');
+                        }
+                      }}
+                      style={{ height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid var(--sup-line)', background: 'var(--sup-card-bg)', fontSize: 13 }}
+                    >
+                      <option value="">Choose Developer</option>
+                      {candidates.map(c => (
+                        <option key={c.loginid} value={c.loginid}>
+                          {c.username} ({c.loginid}) - {c.email_id} {c.is_registered ? (c.is_active ? '✓ Active' : '⚠ Disabled') : ''}
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">+ Add Another Developer (Custom ID, Name & Email)...</option>
+                    </select>
+                  </label>
+
+                  <button className="sup-primary" style={{ height: 38, padding: '0 20px', whiteSpace: 'nowrap' }} disabled={busy || !teamLogin}>
+                    <UserCheck size={15} />Grant Developer Access
+                  </button>
+                </div>
+
+                {teamLogin && (
+                  <div style={{ display: 'flex', gap: 20, marginTop: 12, padding: '10px 14px', background: '#f1f5f9', borderRadius: 8, fontSize: 12 }}>
+                    <span><strong>Login ID:</strong> {teamLogin}</span>
+                    <span><strong>Full Name:</strong> {teamName}</span>
+                    <span><strong>Email:</strong> {teamEmail}</span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, alignItems: 'flex-end' }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                  <span>Developer ID <span className="sup-req">*</span></span>
+                  <input
+                    type="text"
+                    required
+                    maxLength={100}
+                    placeholder="e.g. DEV001 or JOHN.D"
+                    value={teamLogin}
+                    onChange={e => setTeamLogin(e.target.value.toUpperCase())}
+                    style={{ height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid var(--sup-line)', background: 'var(--sup-card-bg)', fontSize: 13 }}
+                  />
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                  <span>Developer Name <span className="sup-req">*</span></span>
+                  <input
+                    type="text"
+                    required
+                    maxLength={400}
+                    placeholder="Enter full name"
+                    value={teamName}
+                    onChange={e => setTeamName(e.target.value)}
+                    style={{ height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid var(--sup-line)', background: 'var(--sup-card-bg)', fontSize: 13 }}
+                  />
+                </label>
+
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                  <span>Developer Email <span className="sup-req">*</span></span>
+                  <input
+                    type="email"
+                    required
+                    maxLength={400}
+                    placeholder="developer@company.com"
+                    value={teamEmail}
+                    onChange={e => setTeamEmail(e.target.value)}
+                    style={{ height: 38, padding: '0 10px', borderRadius: 8, border: '1px solid var(--sup-line)', background: 'var(--sup-card-bg)', fontSize: 13 }}
+                  />
+                </label>
+
+                <button
+                  className="sup-primary"
+                  style={{ height: 38, padding: '0 20px', whiteSpace: 'nowrap' }}
+                  disabled={busy || !teamLogin.trim() || !teamName.trim() || !teamEmail.trim()}
+                >
+                  <UserCheck size={15} />Grant Developer Access
+                </button>
               </div>
             )}
           </form>
@@ -1756,6 +2072,31 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
 
             <div className="sup-section-card">
               <h3><Users size={16} />Developer Workload & Performance</h3>
+              {developers.length > 0 && (
+                <div style={{ width: '100%', height: 210, marginBottom: 12 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={developers.map(d => {
+                        const devTickets = reportsTickets.filter(t => t.DEVELOPER_LOGINID === d.LOGINID);
+                        return {
+                          name: (d.USERNAME || d.LOGINID).split(' ')[0],
+                          Active: devTickets.filter(t => !['CLOSED', 'RESOLVED'].includes(t.STATUS)).length,
+                          Resolved: devTickets.filter(t => ['CLOSED', 'RESOLVED'].includes(t.STATUS)).length
+                        };
+                      })}
+                      margin={{ top: 8, right: 12, left: -18, bottom: 0 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+                      <Bar dataKey="Active" fill="#f59e0b" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="Resolved" fill="#10b981" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
               <div className="sup-table-scroll" style={{ maxHeight: 260 }}>
                 <table>
                   <thead>
@@ -1877,14 +2218,14 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                 </select>
               </div>
 
-              {compact && !isStaff && (
+              {((compact && !isStaff) || (!compact && isAdmin)) && (
                 <button
                   type="button"
                   className="sup-primary"
                   style={{ width: '100%', height: 34, fontSize: 12.5, justifyContent: 'center' }}
                   onClick={startNewIssue}
                 >
-                  <Plus size={14} />Raise New Ticket
+                  <Plus size={14} />{isAdmin ? 'Create New Ticket' : 'Raise New Ticket'}
                 </button>
               )}
             </div>
@@ -2044,6 +2385,96 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                       rows={5}
                     />
                   </div>
+
+                  {isAdmin && (
+                    <div style={{ padding: '14px', background: '#f8fafc', borderRadius: 10, border: '1px solid var(--sup-line)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                        <span>Assign Developer (Optional)</span>
+                        <select
+                          value={newTicketDev}
+                          onChange={e => setNewTicketDev(e.target.value)}
+                          className="sup-input-modern"
+                          style={{ height: 36 }}
+                        >
+                          <option value="">-- Assign Later (Open) --</option>
+                          {developers.filter(d => d.ACTIVE_FLAG === 'Y').map(d => (
+                            <option key={d.LOGINID} value={d.LOGINID}>
+                              {d.USERNAME || d.LOGINID} ({d.LOGINID})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                        <span>Category Master</span>
+                        <select
+                          value={newTicketCategory}
+                          onChange={e => {
+                            const catId = e.target.value ? Number(e.target.value) : '';
+                            setNewTicketCategory(catId);
+                            const cat = categories.find(c => c.CATEGORY_ID === catId);
+                            if (cat) {
+                              setNewTicketDays(cat.ESTIMATED_DAYS);
+                              setNewTicketHours(cat.ESTIMATED_HOURS);
+                            }
+                          }}
+                          className="sup-input-modern"
+                          style={{ height: 36 }}
+                        >
+                          <option value="">-- Select Category --</option>
+                          {categories.filter(c => c.ACTIVE_FLAG === 'Y').map(c => (
+                            <option key={c.CATEGORY_ID} value={c.CATEGORY_ID}>
+                              {c.CATEGORY_NAME} ({c.ESTIMATED_DAYS}d {c.ESTIMATED_HOURS}h)
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                        <span>Priority</span>
+                        <select
+                          value={newTicketPriority}
+                          onChange={e => setNewTicketPriority(e.target.value)}
+                          className="sup-input-modern"
+                          style={{ height: 36 }}
+                        >
+                          <option value="CRITICAL">Critical</option>
+                          <option value="HIGH">High</option>
+                          <option value="NORMAL">Normal</option>
+                          <option value="LOW">Low</option>
+                        </select>
+                      </label>
+
+                      {newTicketDev && (
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                            <span>Est Days</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={365}
+                              value={newTicketDays}
+                              onChange={e => setNewTicketDays(Number(e.target.value) || 0)}
+                              className="sup-input-modern"
+                              style={{ height: 36 }}
+                            />
+                          </label>
+                          <label style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600 }}>
+                            <span>Est Hrs</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={23}
+                              value={newTicketHours}
+                              onChange={e => setNewTicketHours(Number(e.target.value) || 0)}
+                              className="sup-input-modern"
+                              style={{ height: 36 }}
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div className="sup-attachment-zone">
                     <div className="sup-att-header">
@@ -2488,13 +2919,21 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                 <div className="sup-messages">
                   {messages.map(m => {
                     const isMine = m.SENDER_LOGINID.toUpperCase() === user?.loginid?.toUpperCase();
+                    const roleTag = m.SENDER_ROLE === 'ADMIN' ? 'DevAdmin' : m.SENDER_ROLE === 'DEVELOPER' ? 'Developer' : m.SENDER_ROLE === 'USER' ? 'User' : '';
                     return (
                       <article key={m.MESSAGE_ID} className={`sup-message ${m.SENDER_ROLE === 'SYSTEM' ? 'system' : isMine ? 'mine' : ''}`}>
                         <div>
-                          <strong>{m.SENDER_ROLE === 'SYSTEM' ? 'System Notification' : m.SENDER_NAME || m.SENDER_LOGINID}</strong>
+                          <strong>
+                            {m.SENDER_ROLE === 'SYSTEM' ? 'System Notification' : m.SENDER_NAME || m.SENDER_LOGINID}
+                            {roleTag && (
+                              <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 600, padding: '1px 6px', borderRadius: 10, background: m.SENDER_ROLE === 'ADMIN' ? '#dbeafe' : m.SENDER_ROLE === 'DEVELOPER' ? '#fef3c7' : '#e2e8f0', color: m.SENDER_ROLE === 'ADMIN' ? '#1e40af' : m.SENDER_ROLE === 'DEVELOPER' ? '#92400e' : '#475569' }}>
+                                {roleTag}
+                              </span>
+                            )}
+                          </strong>
                           <time>{dateFmt(m.CREATED_AT)}</time>
                         </div>
-                        <p>{m.MESSAGE_TEXT}</p>
+                        {m.MESSAGE_TEXT && <p>{m.MESSAGE_TEXT}</p>}
                         {m.attachments?.map(a => (
                           <AttachmentLink key={a.ATTACHMENT_ID} attachment={a} ticketId={ticket.TICKET_ID} />
                         ))}
@@ -2576,9 +3015,9 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                 <Headphones size={36} color="var(--sup-blue)" />
                 <h2>Select a ticket to view conversation</h2>
                 <p>Choose an item from the left queue {isStaff ? 'to view discussion, assignment, and status.' : 'or click "+ New issue" to raise a new request.'}</p>
-                {!isStaff && (
+                {(!isStaff || isAdmin) && (
                   <button className="sup-primary" onClick={startNewIssue}>
-                    <Plus size={15} />New issue
+                    <Plus size={15} />{isAdmin ? 'New Ticket' : 'New issue'}
                   </button>
                 )}
               </div>
@@ -2587,17 +3026,28 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
             {/* Compose Area for active conversation */}
             {!newIssue && ticket && ticket.STATUS !== 'CLOSED' && (
               <div className="sup-compose">
+                {typing && (
+                  <div style={{ fontSize: 11.5, color: 'var(--sup-blue)', fontStyle: 'italic', padding: '0 4px 6px', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span className="sup-pulse-dot" />
+                    <span>{typing}</span>
+                  </div>
+                )}
                 <textarea
                   ref={textInput}
                   maxLength={8000}
                   value={draft.text}
-                  onChange={e => patch({ text: e.target.value })}
+                  onChange={e => {
+                    patch({ text: e.target.value });
+                    if (ticket?.TICKET_ID) {
+                      window.dispatchEvent(new CustomEvent('support:typing-request', { detail: { ticketId: ticket.TICKET_ID, typing: Boolean(e.target.value.trim()) } }));
+                    }
+                  }}
                   onPaste={paste}
                   placeholder="Write your reply... (Ctrl + Enter to send)"
                   onKeyDown={e => {
                     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                       e.preventDefault();
-                      if (!busy && !readingFiles && draft.text.trim()) send();
+                      if (!busy && !readingFiles && (draft.text.trim() || draft.files.length > 0)) send();
                     }
                   }}
                 />
@@ -2631,7 +3081,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                     <ImagePlus size={15} />{readingFiles ? 'Reading...' : 'Attach Screenshots'}
                   </button>
                   <small style={{ fontSize: 11, color: 'var(--sup-muted)' }}>Paste screenshots directly</small>
-                  <button className="sup-primary" disabled={busy || readingFiles || !draft.text.trim()} onClick={send}>
+                  <button className="sup-primary" disabled={busy || readingFiles || (!draft.text.trim() && !draft.files.length)} onClick={send}>
                     <Send size={14} />{newIssue ? 'Submit Issue' : 'Send'}
                   </button>
                 </div>
