@@ -1305,7 +1305,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
         </div>
       ) : tab === 'team' && isAdmin ? (
         /* TAB 2: DEVELOPER MANAGEMENT (DEVADMIN) */
-        <div className="sup-settings">
+        <div className="sup-settings-wrap" style={{ padding: '16px 20px' }}>
           <div className="sup-master-header" style={{ marginBottom: 16 }}>
             <h2>Enterprise Support Developers</h2>
             <p style={{ color: 'var(--sup-muted)', fontSize: 12 }}>
@@ -1548,19 +1548,36 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                         </span>
                       </td>
                       <td>
-                        <button
-                          disabled={busy}
-                          onClick={() => {
-                            const nextFlag = d.ACTIVE_FLAG === 'Y' ? 'N' : 'Y';
-                            void run(async () => {
-                              await supportApi.developer({ loginid: d.LOGINID, active_flag: nextFlag });
-                              setDevelopers(await supportApi.developers());
-                              setCandidates(await supportApi.candidateDevelopers());
-                            }, `Developer ${nextFlag === 'Y' ? 'Enabled' : 'Disabled'}.`);
-                          }}
-                        >
-                          {d.ACTIVE_FLAG === 'Y' ? 'Disable' : 'Enable'}
-                        </button>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <button
+                            disabled={busy}
+                            onClick={() => {
+                              const nextFlag = d.ACTIVE_FLAG === 'Y' ? 'N' : 'Y';
+                              void run(async () => {
+                                await supportApi.developer({ loginid: d.LOGINID, active_flag: nextFlag });
+                                setDevelopers(await supportApi.developers());
+                                setCandidates(await supportApi.candidateDevelopers());
+                              }, `Developer ${nextFlag === 'Y' ? 'Enabled' : 'Disabled'}.`);
+                            }}
+                          >
+                            {d.ACTIVE_FLAG === 'Y' ? 'Disable' : 'Enable'}
+                          </button>
+                          <button
+                            type="button"
+                            className="sup-danger"
+                            disabled={busy}
+                            onClick={() => {
+                              if (!window.confirm(`Delete developer ${d.USERNAME || d.LOGINID} (${d.LOGINID})?`)) return;
+                              void run(async () => {
+                                await supportApi.deleteDeveloper(d.LOGINID);
+                                setDevelopers(await supportApi.developers());
+                                setCandidates(await supportApi.candidateDevelopers());
+                              }, `Developer ${d.USERNAME || d.LOGINID} deleted.`);
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -2217,17 +2234,6 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                   <option value="11">Dec</option>
                 </select>
               </div>
-
-              {((compact && !isStaff) || (!compact && isAdmin)) && (
-                <button
-                  type="button"
-                  className="sup-primary"
-                  style={{ width: '100%', height: 34, fontSize: 12.5, justifyContent: 'center' }}
-                  onClick={startNewIssue}
-                >
-                  <Plus size={14} />{isAdmin ? 'Create New Ticket' : 'Raise New Ticket'}
-                </button>
-              )}
             </div>
 
             {/* Scrollable WhatsApp List */}
@@ -3014,12 +3020,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
               <div className="sup-empty sup-welcome">
                 <Headphones size={36} color="var(--sup-blue)" />
                 <h2>Select a ticket to view conversation</h2>
-                <p>Choose an item from the left queue {isStaff ? 'to view discussion, assignment, and status.' : 'or click "+ New issue" to raise a new request.'}</p>
-                {(!isStaff || isAdmin) && (
-                  <button className="sup-primary" onClick={startNewIssue}>
-                    <Plus size={15} />{isAdmin ? 'New Ticket' : 'New issue'}
-                  </button>
-                )}
+                <p>Choose an item from the left queue {isStaff ? 'to view discussion, assignment, and status.' : 'or click "+ New issue" at the top right to raise a new request.'}</p>
               </div>
             )}
 

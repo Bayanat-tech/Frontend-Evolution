@@ -95,6 +95,7 @@ export const supportApi = {
     developers: () => data<any[]>(api.get('/api/support/developers')),
     candidateDevelopers: () => data<any[]>(api.get('/api/support/candidate-developers')),
     developer: (body: any) => data(api.post('/api/support/developers', body)),
+    deleteDeveloper: (loginid: string) => data(api.delete(`/api/support/developers/${encodeURIComponent(loginid)}`)),
     sendReminder: (id: number) => data(api.post(`/api/support/tickets/${id}/reminder`)),
     events: (id: number) => data<any[]>(api.get(`/api/support/tickets/${id}/events`)),
     settings: () => data<{
