@@ -775,13 +775,13 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     },
   },
 
-  activity: {
+  transport_activity: {
     title: "Transport Activities",
     subtitle: "Maintain operational and billing activities for fleet services, repairs and job cards.",
     master: "tms-activity",
     gmEndpoint: "tms/activities",
     keyField: "activity_code",
-    routeKeys: ["activities", "activity", "tms/masters/activities"],
+      routeKeys: ["transport_activity", "activities", "tms/masters/transport_activity"],
     fieldsPerRow: 3,
     fields: [
       {

@@ -266,7 +266,6 @@ import ManReqMasterPage from "../pages/hr/ManReqMasterPage";
 import HcmDashboardTabs from "../pages/pams/HcmDashboardTabs";
 import { PRDashboardPanel } from "../pages/almswf/PRDashboardPanel";
 import { LeaveEntitlementEditor } from "../pages/hr/leave_entitlement/LeaveEntitlementEditor";
-import { HrRequestFlow } from "../pages/hr/HrRequestFlow";
 import PurchaseReturnListing from "../pages/purchase_sales/Reports/PurchaseReturnListing";
 import SalesReturnListing from "../pages/purchase_sales/Reports/SalesReturnListing";
 import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
@@ -428,24 +427,6 @@ const tmsRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => /^\/workspace\/tms(?:\/dashboard)?\/?$/i.test(pathname) || pathname.toLowerCase().includes("/tms/dashboard"),
     element: () => <TMSDashboardPage />,
   },
-  {
-  name: "TMS Activity Master",
-  match: ({ pathname }) =>
-    pathname.toLowerCase().replace(/\/+$/, "") ===
-    "/tms/tms/masters/activity",
-  element: () => (
-    <WmsSimpleMasterPage config={wmsSimpleMasterConfigs.activity} />
-  ),
-},
-{
-  name: "TMS Activity Group Master",
-  match: ({ pathname }) =>
-    pathname.toLowerCase().replace(/\/+$/, "") ===
-    "/tms/tms/masters/activity_group",
-  element: () => (
-    <WmsSimpleMasterPage config={wmsSimpleMasterConfigs.activitygroup} />
-  ),
-},
 
 {
     name: "TMS Billing Activity Master",
@@ -454,6 +435,94 @@ const tmsRoutes: WorkspaceRoute[] = [
   },
 
 
+
+
+
+ {
+  name: "TMS Transport Activity Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "transport_activity", "activities"),
+  element: () => (
+    <WmsSimpleMasterPage
+      key="transport_activity"
+      config={tmsMasterConfigs.transport_activity}
+    />
+  ),
+},
+{
+  name: "TMS Activity Master",
+  match: ({ pathname }) => {
+    const p = pathname.toLowerCase().replace(/\/+$/, "");
+    return p.endsWith("/tms/masters/activity");
+  },
+  element: () => (
+    <WmsSimpleMasterPage key="activity" config={wmsSimpleMasterConfigs.activity} />
+  ),
+},
+{
+  name: "TMS Activity Group Master",
+  match: ({ pathname }) => {
+    const p = pathname.toLowerCase().replace(/\/+$/, "");
+    return (
+      p.endsWith("/tms/masters/activity_group") ||
+      p.endsWith("/tms/masters/activity-group")
+    );
+  },
+  element: () => (
+    <WmsSimpleMasterPage key="activitygroup" config={wmsSimpleMasterConfigs.activitygroup} />
+  ),
+},
+
+ {
+  name: "TMS Line Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "line"),
+  element: () => (
+    <WmsSimpleMasterPage key="line" config={wmsSimpleMasterConfigs.line} />
+  ),
+},
+{
+  name: "TMS Vessel Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "vessel"),
+  element: () => (
+    <WmsSimpleMasterPage key="vessel" config={wmsSimpleMasterConfigs.vessel} />
+  ),
+},
+{
+  name: "TMS Airline Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "airline"),
+  element: () => (
+    <WmsSimpleMasterPage key="airline" config={wmsSimpleMasterConfigs.airline} />
+  ),
+},
+{
+  name: "TMS Partner Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "partner"),
+  element: () => (
+    <WmsSimpleMasterPage key="partner" config={wmsSimpleMasterConfigs.partner} />
+  ),
+},
+{
+  name: "TMS Product Type Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "product_type", "product-type", "producttype"),
+  element: () => (
+    <WmsSimpleMasterPage key="producttype" config={wmsSimpleMasterConfigs.producttype} />
+  ),
+},
+{
+  name: "TMS Principal Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "principal"),
+  element: () => (
+    <WmsSimpleMasterPage key="principal" config={wmsSimpleMasterConfigs.principal} />
+  ),
+},
+{
+  name: "TMS Customer Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "customer"),
+  element: () => (
+    <WmsSimpleMasterPage key="customer" config={wmsSimpleMasterConfigs.customer} />
+  ),
+},
 
   {
     name: "TMS Driver Master",
@@ -838,11 +907,6 @@ const hrRoutes: WorkspaceRoute[] = [
     element: () => <EmployeeProfilePage />,
   },
   {
-    name: 'HR Request Flow',
-    match: ({ pathname }) => pathname.toLowerCase().includes('/hcm/ems/activity/request/request_flow'),
-    element: () => <HrRequestFlow />,
-  },
-  {
   name: "Leave Entitlement",
   match: ({ pathname }) =>
     pathname.toLowerCase().includes(
@@ -869,14 +933,9 @@ const hrRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hr/transactions/memo_and_forms/addition/deduction_letter"),
     element: () => <SalaryAdditionDeductionMainPage />,
   },
-    //       {
-    //   name: "HR Absent Process Memo",
-    //   match: ({ pathname }) => pathname.toLowerCase().includes("/workspace/hcm/hcm/memos/absent_process_memo"),
-    //   element: () => <AbsentProcessPage />,
-    // },
-     {
+          {
       name: "HR Absent Process Memo",
-      match: ({ pathname }) => pathname.toLowerCase().includes("/workspace/memo/hcm/memos/absent_process_memo"),
+      match: ({ pathname }) => pathname.toLowerCase().includes("/workspace/hcm/hcm/memos/absent_process_memo"),
       element: () => <AbsentProcessPage />,
     },
 
@@ -4256,3 +4315,18 @@ function isSalesReturnListingRegisterRoute(pathname: string) {
   const normalized = pathname.toLowerCase();
   return normalized.includes("/workspace/ims/ims/reports/sales_return_listing");
 }
+
+// ------------------------------TMS helpers------------------------------
+// const isTmsMasterRoute = (pathname: string, ...slugs: string[]) => {
+//   const p = pathname.toLowerCase().replace(/\/+$/, "");
+//   return slugs.some(
+//     (slug) =>
+//       p.endsWith(`/tms/masters/${slug}`) ||
+//       p.endsWith(`/tms/tms/masters/${slug}`),
+//   );
+// };
+
+const isTmsMasterRoute = (pathname: string, ...slugs: string[]) => {
+  const p = pathname.toLowerCase().replace(/\/+$/, "");
+  return slugs.some((slug) => p.endsWith(`/masters/${slug}`));
+};
