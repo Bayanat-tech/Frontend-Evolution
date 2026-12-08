@@ -292,14 +292,14 @@ const CreditRequestPage = ({ initialTab = 0 }: CreditRequestPageProps) => {
       { accessorKey: "REQUEST_DATE", header: "Request Date", size: 120, cell: ({ getValue }) => fmtDate(getValue()) },
       { accessorKey: "COMPANY_NAME", header: "Company Name", size: 260, cell: ({ getValue }) => String(getValue() || "—") },
       { accessorKey: "DESCRIPTION", header: "Description", size: 300, cell: ({ getValue }) => String(getValue() || "—") },
-      {
-        accessorKey: "AMOUNT",
-        header: () => <div className="text-right">Amount</div>,
-        size: 120,
-        cell: ({ getValue }) => (
-          <div className="text-right font-semibold">{Number(getValue() || 0).toLocaleString()}</div>
-        ),
-      },
+      // {
+      //   accessorKey: "AMOUNT",
+      //   header: () => <div className="text-right">Amount</div>,
+      //   size: 120,
+      //   cell: ({ getValue }) => (
+      //     <div className="text-right font-semibold">{Number(getValue() || 0).toLocaleString()}</div>
+      //   ),
+      // },
       { accessorKey: "CREATE_USER", header: "Create User", size: 120 },
       { accessorKey: "CREATE_DATE", header: "Create Date", size: 120, cell: ({ getValue }) => fmtDate(getValue()) },
       {
