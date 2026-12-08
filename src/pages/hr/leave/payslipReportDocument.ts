@@ -153,32 +153,43 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
       }
     : { text: "No attendance data available", fontSize: 7.5, color: "#9ca3af" };
 
-  const expiry: Content = {
-    table: {
-      widths: ["*"],
-      body: [[{
+  // Expiry Details sirf tab dikhao jab backend ne box bheja ho aur kam se kam ek date ho
+  const hasExpiry = p.expiry.some((e) => e.value);
+
+  const expiry: Content | null = hasExpiry
+    ? {
         table: {
-          widths: [58, "*"],
-          body: [
-            [{ text: "Expiry Details", bold: true, colSpan: 2, fontSize: 8 }, {}],
-            ...p.expiry.map((e): TableCell[] => [{ text: e.label, bold: true }, { text: `: ${e.value}` }]),
-          ],
+          widths: ["*"],
+          body: [[{
+            table: {
+              widths: [58, "*"],
+              body: [
+                [{ text: "Expiry Details ", bold: true, colSpan: 2, fontSize: 8 }, {}],
+                ...p.expiry.map((e): TableCell[] => [{ text: e.label, bold: true }, { text: `: ${e.value}` }]),
+              ],
+            },
+            layout: plain,
+          }]],
         },
-        layout: plain,
-      }]],
-    },
-    layout: {
-      hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => GREY, vLineColor: () => GREY,
-      paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 4, paddingBottom: () => 4,
-    },
-  };
+        layout: {
+          hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => GREY, vLineColor: () => GREY,
+          paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 4, paddingBottom: () => 4,
+        },
+      }
+    : null;
 
   const attendanceBox: Content = {
     table: {
       widths: ["*"],
       body: [
         [{ text: "Attendance Details", bold: true, fontSize: 8.5 }],
-        [{ columns: [{ width: "*", stack: [attendance] }, { width: 200, stack: [expiry] }], columnGap: 20 }],
+        [{
+          columns: [
+            { width: "*", stack: [attendance] },
+            ...(expiry ? [{ width: 200, stack: [expiry] }] : []),
+          ],
+          columnGap: 20,
+        }],
       ],
     },
     layout: {

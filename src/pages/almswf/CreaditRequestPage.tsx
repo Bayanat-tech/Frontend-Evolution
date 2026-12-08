@@ -90,11 +90,13 @@ const CreditRequestPage = ({ initialTab = 0 }: CreditRequestPageProps) => {
   const [tabCounts, setTabCounts] = useState<Record<string, number>>({
     PENDING: 0, INPROGRESS: 0, CLOSED: 0, CANCELED: 0, REJECTED: 0, SENDBACK: 0,
   });
-  const isInProgressTab = tab === "INPROGRESS";
+  // const isInProgressTab = tab === "INPROGRESS";
 
-  const isClosedTab = tab === "CLOSED";
+  // const isClosedTab = tab === "CLOSED";
   // Edit icon is hidden on these tabs (view only)
-  const hideEdit = isInProgressTab || isClosedTab;
+  // const hideEdit = isInProgressTab || isClosedTab;
+
+  const hideEdit = tab !== "PENDING";
 
   // ── Popup state (Add / Edit / View) ─────────────────────────────────────────
   const [taskPopup, setTaskPopup] = useState({
@@ -182,7 +184,7 @@ const CreditRequestPage = ({ initialTab = 0 }: CreditRequestPageProps) => {
           : 0;
         setUserLevel(Number.isFinite(level) ? level : 0);
       } catch {
-     
+
         if (mounted) setUserLevel(null);
       }
     })();
@@ -292,14 +294,14 @@ const CreditRequestPage = ({ initialTab = 0 }: CreditRequestPageProps) => {
       { accessorKey: "REQUEST_DATE", header: "Request Date", size: 120, cell: ({ getValue }) => fmtDate(getValue()) },
       { accessorKey: "COMPANY_NAME", header: "Company Name", size: 260, cell: ({ getValue }) => String(getValue() || "—") },
       { accessorKey: "DESCRIPTION", header: "Description", size: 300, cell: ({ getValue }) => String(getValue() || "—") },
-      {
-        accessorKey: "AMOUNT",
-        header: () => <div className="text-right">Amount</div>,
-        size: 120,
-        cell: ({ getValue }) => (
-          <div className="text-right font-semibold">{Number(getValue() || 0).toLocaleString()}</div>
-        ),
-      },
+      // {
+      //   accessorKey: "AMOUNT",
+      //   header: () => <div className="text-right">Amount</div>,
+      //   size: 120,
+      //   cell: ({ getValue }) => (
+      //     <div className="text-right font-semibold">{Number(getValue() || 0).toLocaleString()}</div>
+      //   ),
+      // },
       { accessorKey: "CREATE_USER", header: "Create User", size: 120 },
       { accessorKey: "CREATE_DATE", header: "Create Date", size: 120, cell: ({ getValue }) => fmtDate(getValue()) },
       {
@@ -326,14 +328,29 @@ const CreditRequestPage = ({ initialTab = 0 }: CreditRequestPageProps) => {
         enableSorting: false,
         cell: ({ row }) => (
           <div className="flex items-center gap-1">
-            <Button size="icon" variant="ghost" onClick={() => handleActions("view", row.original)} title="View">
+
+            {/* View button - All tabs */}
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => handleActions("view", row.original)}
+              title="View"
+            >
               <Eye size={15} />
             </Button>
+
+            {/* Edit button - Only Pending tab */}
             {!hideEdit && (
-              <Button size="icon" variant="ghost" onClick={() => handleActions("edit", row.original)} title="Edit">
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => handleActions("edit", row.original)}
+                title="Edit"
+              >
                 <Edit2 size={15} />
               </Button>
             )}
+            {/* Print button - All tabs */}
             <Button
               size="icon"
               variant="ghost"
