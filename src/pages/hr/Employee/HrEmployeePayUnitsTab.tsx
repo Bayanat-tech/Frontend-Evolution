@@ -1,13 +1,14 @@
 // Employee Pay Units tab — rendered inside EmployeeWorkspacePage.
 // Employee comes from the workspace route; Add / Retrieve live in the grid toolbar;
 // the header Save calls save() through the ref. save() returns true when the workspace should
-// move on (after the last tab that means back to the Employee Master list) and false to stay.
+// move on and false to stay.
+// An employee with no pay units gets 3 default lines (Basic, HRA, Transport Allowance).
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { Download, Loader2, Plus, Trash2 } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from "react";
 import { getDynamicLookup, type LookupRow } from "../../../api/lookups";
-import { upsertHrEmpComponentsApi, type THrEmpComponentPayload } from "../../../api/wms";
+import { executeWmsInboundSql, upsertHrEmpComponentsApi, type THrEmpComponentPayload } from "../../../api/wms";
 import { useToast } from "../../../components/ui/AlertToast";
 import { Button } from "../../../components/ui/Button";
 import { DataTable } from "../../../components/ui/DataTable";
@@ -44,7 +45,6 @@ const PAY_UNIT_STATUS_OPTIONS: Opt[] = [
   { code: "R", label: "Rejected" },
   { code: "A", label: "Pending" },
 ];
-
 const STATUS_OPTIONS: Opt[] = [
   { code: "A", label: "Active" },
   { code: "I", label: "Inactive" },
@@ -57,6 +57,13 @@ const PAY_UNIT_COLUMNS = [
 const CURRENCY_COLUMNS = [
   { field: "CURR_CODE", header: "Code" },
   { field: "CURR_NAME", header: "Description" },
+];
+
+// Default lines are matched against the pay unit description.
+const DEFAULT_PAY_UNITS = [
+  { label: "Basic", match: /basic/i },
+  { label: "HRA", match: /\bhra\b|house\s*rent|housing/i },
+  { label: "Transport Allowance", match: /transport|conveyance/i },
 ];
 
 const P_CURRENCY = "HR_DROPDOWN_MS_CURRENCY";
@@ -88,7 +95,7 @@ function localTimestamp(d: Date = new Date()): string {
   );
 }
 
-const makeNewRow = (): TPayUnitRow => ({
+const makeNewRow = (patch: Partial<TPayUnitRow> = {}): TPayUnitRow => ({
   row_id: `new-${crypto.randomUUID()}`,
   pay_unit_code: "",
   pay_unit_name: "",
@@ -101,6 +108,7 @@ const makeNewRow = (): TPayUnitRow => ({
   remarks: "",
   dirty: true,
   is_new: true,
+  ...patch,
 });
 
 /* ================= TAB ================= */
@@ -116,6 +124,7 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
 
   const [rows, setRows] = useState<TPayUnitRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [companyCurrency, setCompanyCurrency] = useState("");
 
   const employeeReady = !!companyCode && !!employeeId;
 
@@ -162,15 +171,58 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
     });
   }, [loadLookupRows, companyCode]);
 
+  const fetchCompanyCurrency = useCallback(async (): Promise<string> => {
+    try {
+      const data = (await executeWmsInboundSql(
+        `SELECT CURR_CODE FROM MS_COMPANY WHERE COMPANY_CODE = '${companyCode.replace(/'/g, "''")}'`,
+      )) as Record<string, unknown>[];
+      return String(data?.[0]?.CURR_CODE ?? data?.[0]?.curr_code ?? "");
+    } catch (error) {
+      console.error("Company currency load failed:", error);
+      toast.warning("Unable to load company currency");
+      return "";
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyCode]);
+
+  const buildDefaultRows = useCallback(
+    async (currency: string): Promise<TPayUnitRow[]> => {
+      const options = (await loadPayUnitOptions()) as Record<string, unknown>[];
+      const missing: string[] = [];
+      const defaults = DEFAULT_PAY_UNITS.map(({ label, match }) => {
+        const found = options.find((o) => match.test(`${o.PAY_COMP_DESC} ${o.PAY_COMP_SHORT_DESC}`));
+        if (!found) missing.push(label);
+        // dirty: false, so an untouched default line is not saved with amount 0
+        return makeNewRow({
+          pay_unit_code: String(found?.PAY_COMP_ID ?? ""),
+          pay_unit_name: String(found?.PAY_COMP_DESC ?? ""),
+          pay_comp_earn_ded: String(found?.PAY_COMP_EARN_DED ?? ""),
+          curr_code: currency,
+          dirty: false,
+        });
+      });
+      if (missing.length) toast.warning(`Pay unit not found: ${missing.join(", ")}. Select it manually.`);
+      return defaults;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [loadPayUnitOptions],
+  );
+
   /* ── Retrieve ── */
   const handleRetrieve = useCallback(async () => {
     if (!companyCode || !employeeId) return;
     setLoading(true);
     try {
-      const response = await getDynamicLookup({
-        parameter: P_RETRIEVE, loginid, code1: companyCode, code2: employeeId, ...NULLS,
-      });
+      const [response, currency] = await Promise.all([
+        getDynamicLookup({ parameter: P_RETRIEVE, loginid, code1: companyCode, code2: employeeId, ...NULLS }),
+        fetchCompanyCurrency(),
+      ]);
+      setCompanyCurrency(currency);
       const list = (Array.isArray(response) ? response : []) as Record<string, any>[];
+      if (list.length === 0) {
+        setRows(await buildDefaultRows(currency));
+        return;
+      }
       setRows(
         list.map((r, idx) => ({
           row_id: `${r.pay_unit_code ?? "row"}-${idx}`,
@@ -194,7 +246,7 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loginid, companyCode, employeeId]);
+  }, [loginid, companyCode, employeeId, fetchCompanyCurrency, buildDefaultRows]);
 
   useEffect(() => {
     if (employeeReady) void handleRetrieve();
@@ -213,15 +265,13 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
     [],
   );
   const addRow = () => {
-    if (employeeReady) setRows((prev) => [makeNewRow(), ...prev]);
+    if (employeeReady) setRows((prev) => [makeNewRow({ curr_code: companyCurrency }), ...prev]);
   };
-
 
   const save = async (): Promise<boolean> => {
     if (!employeeReady) return false;
 
     const dirtyRows = rows.filter((r) => r.dirty);
-    // Nothing changed on this tab: nothing to save, so let the workspace finish
     if (dirtyRows.length === 0) return true;
 
     if (dirtyRows.some((r) => !r.pay_unit_code.trim())) {
@@ -230,7 +280,7 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
     }
 
     try {
-      const now = localTimestamp(); // computed per save (was a stale module-level constant)
+      const now = localTimestamp();
       const payloads: THrEmpComponentPayload[] = dirtyRows.map((row) => ({
         employee_id: employeeId,
         pay_comp_id: row.pay_unit_code,
@@ -342,25 +392,22 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
         header: "Currency",
         size: 130,
         enableSorting: false,
-        cell: ({ row }) => {
-          const r = row.original;
-          return (
-            <div className="min-w-[130px] flex-1">
-              <LookupField
-                compact
-                label="Currency"
-                value={r.curr_code}
-                displayValue={r.curr_code ? `${r.curr_code}` : ""}
-                columns={CURRENCY_COLUMNS}
-                valueField="curr_code"
-                displayFields={["curr_code", "curr_name"]}
-                loadOptions={loadCurrencyOptions}
-                onChange={(value) => updateRow(r.row_id, { curr_code: value })}
-                placeholder="Currency code or name"
-              />
-            </div>
-          );
-        },
+        cell: ({ row }) => (
+          <div className="min-w-[130px] flex-1">
+            <LookupField
+              compact
+              label="Currency"
+              value={row.original.curr_code}
+              displayValue={row.original.curr_code}
+              columns={CURRENCY_COLUMNS}
+              valueField="curr_code"
+              displayFields={["curr_code", "curr_name"]}
+              loadOptions={loadCurrencyOptions}
+              onChange={(value) => updateRow(row.original.row_id, { curr_code: value })}
+              placeholder="Currency code or name"
+            />
+          </div>
+        ),
       },
       {
         id: "pay_unit_status",

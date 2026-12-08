@@ -16,6 +16,7 @@ import { useAuth } from "../../../state/AuthContext";
 import type { AbsentMemoRow } from "./AbsentMemoMainPage";
 import type { AbsentMemoDetailRow } from "./types";
 import { toApiDateInput } from "../../../hooks/apiDate";
+import { HolidayDateInput, useWeekOffLoader } from "./HolidayDateInput";
 
 /* ✅ Expose save() to the parent (header Save button) */
 export type AbsentMemoFormHandle = {
@@ -306,6 +307,7 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
   // Caches the in-flight/resolved *promise* per employee, so several rows
   // asking for the same employee share a single request.
   const grossCache = useRef<Record<string, Promise<number>>>({});
+  const { loadOffDays, divCodeRef } = useWeekOffLoader(user?.loginid ?? "", user?.company_code ?? "");
 
   const set = (field: keyof AbsentMemoFormState, value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -453,6 +455,7 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
     const code = String(value ?? "");
     const picked = (row ?? {}) as Record<string, unknown>;
     const empId = String(picked.employee_id ?? picked.EMPLOYEE_ID ?? code);
+    divCodeRef.current = String(picked.div_code ?? picked.DIV_CODE ?? "") || "%";
 
     setForm((prev) => ({ ...prev, employeeCode: code, employeeId: empId }));
     setEmployeeName(String(picked.rpt_name ?? picked.RPT_NAME ?? ""));
@@ -496,6 +499,21 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
     const validationError = validateAbsentMemo(form, detailRows);
     if (validationError) {
       toast.warning(validationError);
+      return;
+    }
+
+    try {
+      for (const r of detailRows) {
+        for (const date of [r.absentFromDate, r.absentToDate]) {
+          const offDays = await loadOffDays(Number(date.slice(0, 4)));
+          if (offDays.has(date)) {
+            toast.warning(`Line ${r.srNo}: ${date.split("-").reverse().join("/")} is a weekly off`);
+            return;
+          }
+        }
+      }
+    } catch {
+      toast.error("Unable to check weekly offs");
       return;
     }
 
@@ -616,11 +634,10 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
         size: 130,
         enableSorting: false,
         cell: ({ row }) => (
-          <Input
-            className="h-7 px-2 text-sm"
-            type="date"
+          <HolidayDateInput
             value={row.original.absentFromDate}
-            onChange={(e) => recalcLine(row.original, { absentFromDate: e.target.value })}
+            loadOffDays={loadOffDays}
+            onChange={(v) => recalcLine(row.original, { absentFromDate: v })}
           />
         ),
       },
@@ -630,11 +647,11 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
         size: 130,
         enableSorting: false,
         cell: ({ row }) => (
-          <Input
-            className="h-7 px-2 text-sm"
-            type="date"
+          <HolidayDateInput
             value={row.original.absentToDate}
-            onChange={(e) => recalcLine(row.original, { absentToDate: e.target.value })}
+            min={row.original.absentFromDate}
+            loadOffDays={loadOffDays}
+            onChange={(v) => recalcLine(row.original, { absentToDate: v })}
           />
         ),
       },
@@ -720,7 +737,7 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
         ),
       },
     ],
-    [updateRow, removeDetailRow, recalcLine],
+    [updateRow, removeDetailRow, recalcLine, loadOffDays],
   );
 
   // No per-column filter icons in this grid (keeps the header clean).
