@@ -9,6 +9,10 @@ export type ActionKey = "draft" | "submit" | "sendBack" | "reject" | "cancel" | 
 
 export interface PurchaseOrderLineRow {
   id: string;
+  grn_unit_chgs?: number;
+  po_disc_price?:number;
+  po_disc_percent?:number;
+  po_tx_compnt_perc_1?:number;
   div_code: string;
   prod_code: string;
   prod_name: string;
@@ -38,7 +42,6 @@ export interface PurchaseOrderLineRow {
   quantity: number,
   ex_rate: number,
   tx_cat_code: string,
-  tx_compntcat_code_1: string,
   tx_compnt_perc_1: number,
   tx_compnt_amt_1: number,
   tx_compnt_1_expmt: string,
@@ -71,18 +74,18 @@ export interface PurchaseOrderLineRow {
   porder_zone_code?: string;
   porder_zone_name?: string;
   porder_doc_no?: string,
-   porder_disc_percent?: number;
-   porder_disc_price?: number;
-     porder_tx_cat_code?: string,
-   porder_tx_compntcat_code_1?: string,
-   porder_tx_compnt_perc_1?: number,
-   porder_tx_compnt_amt_1?: number,
-   porder_tx_compnt_1_expmt?: string,
-   porder_tx_cat_name?: string
-   porder_tx_compntcat_name_1?: string,
-   porder_required_dt?: string;
-   serial_no?: number;
-   porder_remarks?: string
+  porder_disc_percent?: number;
+  porder_disc_price?: number;
+  porder_tx_cat_code?: string,
+  tx_compntcat_code_1?: string,
+  porder_tx_compnt_perc_1?: number,
+  porder_tx_compnt_amt_1?: number,
+  porder_tx_compnt_1_expmt?: string,
+  porder_tx_cat_name?: string
+  porder_tx_compntcat_name_1?: string,
+  porder_required_dt?: string;
+  serial_no?: number;
+  porder_remarks?: string
 
 
 
@@ -90,6 +93,20 @@ export interface PurchaseOrderLineRow {
 }
 
 export interface PurchaseOrderForm {
+  pr_req_no?: string;
+  po_discount_scoope?: string;
+  po_tx_compnt_1_expmt?: string;
+  po_tx_compntcat_name_1?:string;
+  job_card_no?: string;
+  warranty_period?: number;
+  warranty_uom?: "D" | "M" | "Y";
+  warranty_desc?: string;
+  salesman_name?: string;
+  salesman_code?: string;
+  job_no?: string;
+  job_name?: string;
+  job_type?: string;
+  order_details?: string;
   doc_no: string;
   doc_type?: string
   doc_date: string;
@@ -102,12 +119,20 @@ export interface PurchaseOrderForm {
   ac_code: string;
   ac_name: string;
   party_address: string;
+  address1: string;
+  address2: string;
+  address3: string;
+  e_mail: string;
+  prin_code: string;
+  prin_name: string;
   credit_period: number;
+  credit_amount: number;
   party_name: string;
   dept_code: string;
   dept_name: string;
   party_phone: string;
   party_fax: string;
+  phone: string;
   buyer: string;
   wo_no: string;
   wo_number: string;
@@ -122,6 +147,7 @@ export interface PurchaseOrderForm {
   payment_terms: string;
   dlvr_term: string;
   dlvr_contact: string;
+  dlvr_date?: string;
   dlvr_mobile: string;
   dlvr_email: string;
   remarks: string;
@@ -272,6 +298,11 @@ export interface PurchaseOrderForm {
   inv_date?: string;
   tx_compnt_1_expmt?: string;
   tx_compnt_perc_1?: number;
+  pinvoice_total_amount?: number;
+  discount_scoope: "PO" | "ITEM";
+  tx_compntcat_name_1: string;
+  tx_cat_name_1: string;
+  detail: PurchaseOrderLineRow[]
 
 }
 
@@ -336,6 +367,7 @@ export interface ExpenseRow {
   dept_code: string | null;
   serial_no: number;
   exp_code: string | null;
+  expense_name?: string | null;
   remarks: string | null;
   amount: number;
   curr_code: string | null;
@@ -358,15 +390,18 @@ export interface SendBackUserOption {
   code: string;
   name: string;
   level_no: number;
+  employee_code_id?: string;
 }
 
 export const PO_DOC_TYPE = {
   LPO: "LPO",
-  PQA: "PQA",
+  PQO: "PQO",
   GRN: "GRN",
   JO: "JO",
   FGP: "FGP",
   PIN: "PIN",
+  SOR: "SOR",
+  MRT: "MRT",
 
 } as const;
 export const PROCESS = "purchase_order";
@@ -377,6 +412,11 @@ export const PROCESSJP = 'job_production'
 export const EXPENSE_AC_OPTIONS = [
   { label: "Inventory A/c", value: "I" },
   { label: "Direct Expense A/c", value: "D" },
+];
+export const WARRANT_OPTIONS = [
+  { label: "Days", value: "D" },
+  { label: "Months", value: "M" },
+  { label: "Years", value: "Y" },
 ];
 export type PODocType = typeof PO_DOC_TYPE[keyof typeof PO_DOC_TYPE];
 
@@ -392,6 +432,7 @@ export interface PurchaseConfig {
   docType: PODocType;
   headerParameter: string;
   detailParameter: string;
+  expenseDetails?: string;
 }
 
 export const LPO_CONFIG: PurchaseConfig = {
@@ -400,8 +441,8 @@ export const LPO_CONFIG: PurchaseConfig = {
   detailParameter: "PS_POORDER_ENTRY_DETAIL_PAGE",
 };
 
-export const PQA_CONFIG: PurchaseConfig = {
-  docType: PO_DOC_TYPE.PQA,
+export const PQO_CONFIG: PurchaseConfig = {
+  docType: PO_DOC_TYPE.PQO,
   headerParameter: "PS_QUOTATION_ENTRY_HEADER_PAGE",
   detailParameter: "PS_QUOTATION_ENTRY_DETAIL_PAGE",
 };
@@ -410,6 +451,12 @@ export const GRN_CONFIG: PurchaseConfig = {
   docType: PO_DOC_TYPE.GRN,
   headerParameter: "PS_GRN_ENTRY_HEADER_PAGE",
   detailParameter: "PS_GRN_ENTRY_DETAIL_PAGE",
+  expenseDetails: "PS_GRN_ENTRY_VW_TTE_PGRN_EXP_CHGS",
+};
+export const MRT_CONFIG: PurchaseConfig = {
+  docType: PO_DOC_TYPE.MRT,
+  headerParameter: "PS_GRN_ENTRY_MATERIAL_HEADER_PAGE",
+  detailParameter: "PS_GRN_ENTRY_MATERIAL_DETAIL_PAGE",
 };
 
 export const JO_CONFIG: PurchaseConfig = {
@@ -430,4 +477,10 @@ export const PIN_CONFIG: PurchaseConfig = {
   docType: PO_DOC_TYPE.PIN,
   headerParameter: "PS_INVOICE_ENTRY_HEADER_PAGE",
   detailParameter: "PS_INVOICE_ENTRY_DETAIL_PAGE",
+};
+
+export const SOR_CONFIG: PurchaseConfig = {
+  docType: PO_DOC_TYPE.SOR,
+  headerParameter: "PS_POORDER_ENTRY_HEADER_PAGE",
+  detailParameter: "PS_POORDER_ENTRY_DETAIL_PAGE",
 };

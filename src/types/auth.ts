@@ -11,6 +11,9 @@ export type MenuNode = {
 };
 
 export type UserProfile = {
+  isPlatformAdmin?: boolean;
+  platformAccess?: { loginid:string;scope:"ALL"|"SCOPED";tenants:string[] };
+  platformPolicyVersion?: number;
   username?: string;
   USERNAME?: string;
   email_id?: string;
@@ -23,10 +26,24 @@ export type UserProfile = {
   COMPANY_CODE?: string;
   company_name?: string;
   COMPANY_NAME?: string;
+  company_logo?: string;
+  COMPANY_LOGO?: string;
   tenantId?: string;
   tenant_name?: string;
   TENANT_NAME?: string;
   tenantName?: string;
+  decimals?: number;
+  DECIMALS?: number;
+  amount_decimal_nos?: number;
+  AMOUNT_DECIMAL_NOS?: number;
+  price_decimal_nos?: number;
+  PRICE_DECIMAL_NOS?: number;
+  lcur_decimal_nos?: number;
+  LCUR_DECIMAL_NOS?: number;
+  base_curr_code?: string;
+  BASE_CURR_CODE?: string;
+  currency?: string;
+  CURRENCY?: string;
   TENANTNAME?: string;
 };
 

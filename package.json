@@ -19,6 +19,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dayjs": "^1.11.23",
+    "flag-icons": "^7.6.0",
     "formik": "^2.4.9",
     "html-to-pdfmake": "^2.5.32",
     "lucide-react": "^0.503.0",
@@ -30,12 +31,14 @@
     "react-icons": "^5.6.0",
     "react-router-dom": "^6.30.1",
     "react-to-print": "^3.3.0",
+    "recharts": "^3.10.1",
     "socket.io-client": "^4.8.1",
     "tailwind-merge": "^3.6.0",
     "tesseract.js": "^6.0.1",
     "typescript": "^5.9.3",
     "vite": "^6.3.5",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "xlsx-js-style": "^1.2.0"
   },
   "devDependencies": {
     "@types/html-to-pdfmake": "^2.4.5",

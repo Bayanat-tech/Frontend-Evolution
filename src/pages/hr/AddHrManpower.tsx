@@ -1,19 +1,37 @@
-import { Save, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { executeDynamicMutationColumn90, getDynamicLookup, LookupRow } from "../../api/lookups";
-import { Button } from "../../components/ui/Button";
-import { Card, CardContent, CardHeader } from "../../components/ui/Card";
+// AddHrManpower.tsx
+//
+// Confirmation Review form — single-page layout (no stepper/tabs)
+//  • forwardRef + useImperativeHandle → parent header "Save" button calls save()
+//  • All sections stacked vertically with SectionPanel / Field from shared Formblocks
+//  • toast for validation / API feedback (no inline alert banners)
+//  • No bottom button row — Close / Save live in the page header
+
+import {
+  ClipboardList, FileText, ListChecks, PenLine, ShieldCheck, UserRound,
+} from "lucide-react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
+import { executeDynamicMutationColumn90, getDynamicLookup, type LookupRow } from "../../api/lookups";
+import { useToast } from "../../components/ui/AlertToast";
+import { Field, SectionPanel } from "../../components/ui/Formblocks";
 import { Input } from "../../components/ui/Input";
 import { LookupField } from "../../components/ui/LookupField";
 import { Select } from "../../components/ui/Select";
 import { useAuth } from "../../state/AuthContext";
-import { TManpowerTransaction } from "./HrManpower";
+import type { TManpowerTransaction } from "./HrManpower";
+import { getConfReviewReportHtml } from "../../api/transactions";
+import { NewReportDialog } from "../../components/new_report_format";
 
-type FormMode = "add" | "edit" | "view";
+/* ✅ Expose save() to the parent (header Save button) */
+export type ManpowerFormHandle = {
+  save: () => Promise<void>;
+  print: () => void;
+};
+
+export type FormMode = "add" | "edit" | "view";
 
 type Props = {
   mode: FormMode;
-  existingData?: Partial<TManpowerTransaction>;
+  existingData?: Partial<TManpowerTransaction> | null;
   onClose: (shouldRefetch?: boolean) => void;
 };
 
@@ -25,7 +43,7 @@ const DEFAULT_AREAS = [
   "Communication Skills",
 ];
 
-const STEPS = ["Document & Employee", "Key Responsibilities", "Performance", "Decision & Signatories"];
+type Key = keyof TManpowerTransaction;
 
 function toDate(value: unknown): string {
   if (!value) return "";
@@ -79,7 +97,19 @@ const EMPTY: TManpowerTransaction = {
   date_3: "",
 };
 
-function extractDocNo(data: Record<string, unknown> | undefined): string {
+const normalizeDates = (data: Partial<TManpowerTransaction>): TManpowerTransaction => ({
+  ...EMPTY,
+  ...data,
+  doc_date: toDate(data.doc_date),
+  doj: toDate(data.doj),
+  conf_due_dt: toDate(data.conf_due_dt),
+  extended_till: toDate(data.extended_till),
+  date_1: toDate(data.date_1),
+  date_2: toDate(data.date_2),
+  date_3: toDate(data.date_3),
+});
+
+function extractDocNo(data: Record<string, unknown> | null | undefined): string {
   const raw = data?.doc_no ?? data?.DOC_NO ?? null;
   if (raw === null || raw === undefined) return "";
   const str = String(raw).trim();
@@ -87,38 +117,153 @@ function extractDocNo(data: Record<string, unknown> | undefined): string {
   return str;
 }
 
-export function AddHrManpowerForm({ mode, existingData, onClose }: Props) {
+/* ─────────────────────────────────────────────────────────────
+   Report (form aur list page dono isko use karte hain)
+   ───────────────────────────────────────────────────────────── */
+const clean = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
+
+// code ke badle naam; lookup fail ho ya match na mile to code wapas
+async function lookupName(
+  parameter: string,
+  loginid: string,
+  companyCode: string,
+  code: unknown,
+  codeKey: string,
+  nameKey: string,
+): Promise<string> {
+  const wanted = clean(code);
+  if (!wanted) return "";
+  const pickKey = (row: Record<string, unknown>, key: string) => clean(row[key] ?? row[key.toUpperCase()]);
+  try {
+    const res: unknown = await getDynamicLookup({ parameter, loginid, code1: companyCode });
+    const data = Array.isArray(res) ? res : (res as { data?: unknown } | null)?.data;
+    const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : [];
+    const match = rows.find((r) => pickKey(r, codeKey) === wanted);
+    return (match && pickKey(match, nameKey)) || wanted;
+  } catch {
+    return wanted;
+  }
+}
+
+/**
+ * openReport(data, true)  -> saved record, backend DB se padhega (Actions column / View)
+ * openReport(data)        -> screen ka data print hoga (Add / Edit)
+ * reportDialog ko component ke JSX mein render karna zaroori hai.
+ */
+export function useConfReviewReport(loginid: string, companyCode: string) {
+  const [open, setOpen] = useState(false);
+  const [html, setHtml] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const openReport = useCallback(
+    async (data: Record<string, unknown>, saved = false) => {
+      setOpen(true);
+      setHtml(null);
+      setError("");
+      setLoading(true);
+      try {
+        const [division, designation, reviewer, grade] = await Promise.all([
+          lookupName("AC_ASSETS_DEPRECIATION_DIVISION_LIST", loginid, companyCode, data.division, "div_code", "div_name"),
+          lookupName("MST_HR_MS_HR_DESIGNATION_LIST", loginid, companyCode, data.desig, "desg_code", "desg_name"),
+          lookupName("HR_TRANSACTIONS_MEMO_AND_FORMS_HR_RPT_NAME_LIST", loginid, companyCode, data.reviewer, "employee_id", "rpt_name"),
+          lookupName("EDUCATION_QUALIFICATION_TICKET_ELIG_GRADE", loginid, companyCode, data.grade, "grade_code", "grade_name"),
+        ]);
+        setHtml(
+          await getConfReviewReportHtml({
+            parameter: "HR_CONF_REVW_FORM_REPORT",
+            loginid,
+            company_code: companyCode,
+            division_name: division,
+            designation_name: designation,
+            reviewer_name: reviewer,
+            grade_name: grade,
+            ...(saved ? { doc_no: data.doc_no } : { record: data }),
+          }),
+        );
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load report. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loginid, companyCode],
+  );
+
+  const openInNewWindow = () => {
+    if (!html) return;
+    const url = window.URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+    const win = window.open(url, "_blank");
+    if (win) setTimeout(() => window.URL.revokeObjectURL(url), 60_000);
+    else window.URL.revokeObjectURL(url);
+  };
+
+  const downloadPdf = () => {
+    if (!html) return;
+    document.getElementById("conf-review-print-iframe")?.remove();
+    const frame = document.createElement("iframe");
+    frame.id = "conf-review-print-iframe";
+    frame.setAttribute("sandbox", "allow-same-origin allow-scripts allow-modals");
+    frame.style.cssText =
+      "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;";
+    frame.onload = () =>
+      setTimeout(() => {
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+      }, 300);
+    frame.srcdoc = html;
+    document.body.appendChild(frame);
+  };
+
+  const reportDialog = (
+    <NewReportDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+        setHtml(null);
+      }}
+      title="Confirmatory Review Form"
+      htmlContent={html}
+      loading={loading}
+      error={error || null}
+      meta={{
+        companyName: companyCode,
+        user: loginid,
+        period: "-",
+        status: "Confirmation Review",
+        generatedAt: new Date().toLocaleString(),
+      }}
+      onOpenInNewWindow={openInNewWindow}
+      onDownloadPdf={downloadPdf}
+    />
+  );
+
+  return { openReport, reportDialog };
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Main Form (forwardRef so parent can trigger save)
+   ───────────────────────────────────────────────────────────── */
+export const AddHrManpowerForm = forwardRef<ManpowerFormHandle, Props>(function AddHrManpowerForm(
+  { mode, existingData, onClose },
+  ref,
+) {
   const { user } = useAuth();
+  const { toast } = useToast();
   const readonly = mode === "view";
   const isEdit = mode === "edit";
   const loginid = user?.loginid ?? "";
   const companyCode = user?.company_code ?? "";
 
-  const [activeStep, setActiveStep] = useState(0);
-  const [form, setForm] = useState<TManpowerTransaction>({ ...EMPTY });
-  const [errors, setErrors] = useState<Partial<Record<keyof TManpowerTransaction, string>>>({});
-  const [saving, setSaving] = useState(false);
-  const [apiError, setApiError] = useState("");
+  const [form, setForm] = useState<TManpowerTransaction>(() =>
+    mode !== "add" && existingData ? normalizeDates(existingData) : { ...EMPTY },
+  );
+  const [errors, setErrors] = useState<Partial<Record<Key, string>>>({});
   const [loadingRecord, setLoadingRecord] = useState(false);
 
-  const docNoFromGrid = extractDocNo(existingData as Record<string, unknown>);
+  const docNoFromGrid = extractDocNo(existingData as Record<string, unknown> | null);
 
-  useEffect(() => {
-    if ((isEdit || readonly) && existingData) {
-      setForm({
-        ...EMPTY,
-        ...existingData,
-        doc_date: toDate(existingData.doc_date),
-        doj: toDate(existingData.doj),
-        conf_due_dt: toDate(existingData.conf_due_dt),
-        extended_till: toDate(existingData.extended_till),
-        date_1: toDate(existingData.date_1),
-        date_2: toDate(existingData.date_2),
-        date_3: toDate(existingData.date_3),
-      });
-    }
-  }, [isEdit, readonly, existingData]);
-
+  // ── Fetch the full record on edit / view (grid row only has a subset) ───
   useEffect(() => {
     if (!(isEdit || readonly) || !docNoFromGrid || !companyCode) return;
 
@@ -151,20 +296,10 @@ export function AddHrManpowerForm({ mode, existingData, onClose }: Props) {
           Object.entries(row as Record<string, unknown>).map(([k, v]) => [k.toLowerCase(), v]),
         ) as Partial<TManpowerTransaction>;
 
-        setForm({
-          ...EMPTY,
-          ...normalised,
-          doc_date: toDate(normalised.doc_date),
-          doj: toDate(normalised.doj),
-          conf_due_dt: toDate(normalised.conf_due_dt),
-          extended_till: toDate(normalised.extended_till),
-          date_1: toDate(normalised.date_1),
-          date_2: toDate(normalised.date_2),
-          date_3: toDate(normalised.date_3),
-        });
+        setForm(normalizeDates(normalised));
       } catch (error) {
         if (!cancelled) {
-          setApiError(error instanceof Error ? error.message : "Unable to load full record");
+          toast.error(error instanceof Error ? error.message : "Unable to load full record");
         }
       } finally {
         if (!cancelled) setLoadingRecord(false);
@@ -176,10 +311,10 @@ export function AddHrManpowerForm({ mode, existingData, onClose }: Props) {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEdit, readonly, docNoFromGrid, companyCode, loginid]);
 
-  const set = (field: keyof TManpowerTransaction, value: unknown) =>
-    setForm((prev) => ({ ...prev, [field]: value }));
+  const set = (field: Key, value: unknown) => setForm((prev) => ({ ...prev, [field]: value }));
 
   const fetchLookup = async (parameter: string): Promise<LookupRow[]> => {
     const response = await getDynamicLookup({
@@ -201,23 +336,26 @@ export function AddHrManpowerForm({ mode, existingData, onClose }: Props) {
     return Array.isArray(response) ? (response as LookupRow[]) : [];
   };
 
-  const validate = (): boolean => {
-    const next: Partial<Record<keyof TManpowerTransaction, string>> = {};
+  // ── Validation ───────────────────────────────────────────────────────────
+  const validate = (): string | null => {
+    const next: Partial<Record<Key, string>> = {};
     if (!form.cand_name?.trim()) next.cand_name = "Candidate Name is required";
     if (!form.desig?.trim()) next.desig = "Designation is required";
     if (!form.doj) next.doj = "Date of Joining is required";
     if (!form.conf_due_dt) next.conf_due_dt = "Confirmation Due Date is required";
     setErrors(next);
-    return Object.keys(next).length === 0;
+
+    return Object.values(next)[0] ?? null;
   };
 
+  // ── Save (called by the page header Save button) ─────────────────────────
   const handleSubmit = async () => {
-    if (!validate()) {
-      setActiveStep(0);
+    const error = validate();
+    if (error) {
+      toast.warning(error);
       return;
     }
-    setSaving(true);
-    setApiError("");
+
     try {
       await executeDynamicMutationColumn90({
         parameter: "hr_conf_revw_form_ins_upd",
@@ -266,58 +404,57 @@ export function AddHrManpowerForm({ mode, existingData, onClose }: Props) {
         val1s42: toDate(form.date_3),
       });
 
+      toast.success(isEdit ? "Record updated successfully" : "Record saved successfully");
       onClose(true);
     } catch (error) {
-      setApiError(error instanceof Error ? error.message : "Unable to save record");
-    } finally {
-      setSaving(false);
+      toast.error(error instanceof Error ? error.message : "Unable to save record");
     }
   };
 
-  const field = (label: string, key: keyof TManpowerTransaction, required = false) => (
-    <label className="field" key={key}>
-      <span>
-        {label}
-        {required && <strong className="text-destructive"> *</strong>}
-      </span>
+  // Print — View mein saved record, Add / Edit mein screen ka data
+  const { openReport, reportDialog } = useConfReviewReport(loginid, companyCode);
+
+  /* ✅ Expose save() / print() to parent */
+  useImperativeHandle(ref, () => ({
+    save: handleSubmit,
+    print: () => void openReport({ ...form }, readonly),
+  }));
+
+  // ── Field helpers (built on the shared Field) ────────────────────────────
+  const field = (label: string, key: Key, required = false, className?: string) => (
+    <Field label={label} required={required} error={errors[key]} className={className}>
       <Input
         disabled={readonly}
         value={String(form[key] ?? "")}
         onChange={(e) => set(key, e.target.value)}
       />
-      {errors[key] && <span className="text-destructive text-xs mt-0.5">{errors[key]}</span>}
-    </label>
+    </Field>
   );
 
-  const dateField = (label: string, key: keyof TManpowerTransaction, required = false) => (
-    <label className="field" key={key}>
-      <span>
-        {label}
-        {required && <strong className="text-destructive"> *</strong>}
-      </span>
+  const dateField = (label: string, key: Key, required = false) => (
+    <Field label={label} required={required} error={errors[key]}>
       <Input
         type="date"
         disabled={readonly}
         value={String(form[key] ?? "")}
         onChange={(e) => set(key, e.target.value)}
       />
-      {errors[key] && <span className="text-destructive text-xs mt-0.5">{errors[key]}</span>}
-    </label>
+    </Field>
   );
 
   const lookupField = (
     label: string,
-    key: keyof TManpowerTransaction,
+    key: Key,
     parameter: string,
     valueField: string,
     displayFields: string[],
     columns: { field: string; header: string }[],
     required = false,
   ) => (
-    <label className="field" key={key}>
+    <Field label={label} required={required} error={errors[key]}>
       <LookupField
+        compact
         label={label}
-        required={required}
         value={String(form[key] ?? "")}
         columns={columns}
         valueField={valueField}
@@ -326,174 +463,140 @@ export function AddHrManpowerForm({ mode, existingData, onClose }: Props) {
         onChange={(value) => set(key, value)}
         disabled={readonly}
       />
-      {errors[key] && <span className="text-destructive text-xs mt-0.5">{errors[key]}</span>}
-    </label>
+    </Field>
   );
 
-  const ratingSelect = (num: number) => {
-    const key = `rating_${num}` as keyof TManpowerTransaction;
-    return (
-      <Select
-        disabled={readonly}
-        value={String(form[key] ?? "")}
-        onChange={(e) => set(key, e.target.value)}
-      >
-        <option value="">-</option>
-        {[1, 2, 3, 4, 5].map((v) => (
-          <option key={v} value={String(v)}>
-            {v}
-          </option>
-        ))}
-      </Select>
-    );
-  };
+  // ── UI (single page — all sections stacked) ──────────────────────────────
+  return (
+    <div className="freight-workspace-ui freight-dense-form freight-ui-standard flex flex-col gap-3">
+      {loadingRecord && (
+        <p className="m-0 text-xs text-muted-foreground">Loading full record...</p>
+      )}
 
-  const commentField = (num: number) => {
-    const key = `comment${num}` as keyof TManpowerTransaction;
-    return (
-      <Input
-        placeholder="Comments"
-        disabled={readonly}
-        value={String(form[key] ?? "")}
-        onChange={(e) => set(key, e.target.value)}
-      />
-    );
-  };
+      {/* ══ Document Information ══ */}
+      <SectionPanel title="Document Information" icon={FileText}>
+        <div className="grid gap-3 md:grid-cols-3">
+          {dateField("Doc Date", "doc_date")}
+          {field("Reference No", "doc_ref_no")}
+        </div>
+      </SectionPanel>
 
-  const renderStepDocumentEmployee = () => (
-    <Card>
-      <CardHeader>
-        <div>
-          <p className="eyebrow">Document</p>
-          <h2 className="m-0 text-sm font-semibold">Document Information</h2>
+      {/* ══ Employee Details ══ */}
+      <SectionPanel title="Employee Details" icon={UserRound}>
+        <div className="grid gap-3 md:grid-cols-3">
+          {field("Candidate No", "cand_no")}
+          {field("Candidate Name", "cand_name", true)}
+          {lookupField(
+            "Designation",
+            "desig",
+            "MST_HR_MS_HR_DESIGNATION_LIST",
+            "desg_code",
+            ["desg_name"],
+            [
+              { field: "desg_code", header: "Code" },
+              { field: "desg_name", header: "Name" },
+            ],
+            true,
+          )}
+          {lookupField(
+            "Division",
+            "division",
+            "AC_ASSETS_DEPRECIATION_DIVISION_LIST",
+            "div_code",
+            ["div_name"],
+            [
+              { field: "div_code", header: "Code" },
+              { field: "div_name", header: "Name" },
+            ],
+          )}
+          {lookupField(
+            "Reviewer",
+            "reviewer",
+            "HR_TRANSACTIONS_MEMO_AND_FORMS_HR_RPT_NAME_LIST",
+            "employee_id",
+            ["rpt_name"],
+            [
+              { field: "employee_id", header: "Employee ID" },
+              { field: "rpt_name", header: "Name" },
+            ],
+          )}
+          {lookupField(
+            "Grade",
+            "grade",
+            "EDUCATION_QUALIFICATION_TICKET_ELIG_GRADE",
+            "grade_code",
+            ["grade_name"],
+            [
+              { field: "grade_code", header: "Code" },
+              { field: "grade_name", header: "Name" },
+            ],
+          )}
+          {dateField("Date of Joining", "doj", true)}
+          {dateField("Confirmation Due Date", "conf_due_dt", true)}
         </div>
-      </CardHeader>
-      <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {dateField("Doc Date", "doc_date")}
-        {field("Reference No", "doc_ref_no")}
-      </CardContent>
-      <CardHeader>
-        <div>
-          <p className="eyebrow">Employee</p>
-          <h2 className="m-0 text-sm font-semibold">Employee Details</h2>
-        </div>
-      </CardHeader>
-      <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {field("Candidate No", "cand_no")}
-        {field("Candidate Name", "cand_name", true)}
-        {lookupField(
-          "Designation",
-          "desig",
-          "HR_TRANSACTIONS_MEMO_AND_FORMS_HR_DESIG_LIST",
-          "desig_code",
-          ["desig_name"],
-          [
-            { field: "desig_code", header: "Code" },
-            { field: "desig_name", header: "Name" },
-          ],
-          true,
-        )}
-        {lookupField(
-          "Division",
-          "division",
-          "HR_TRANSACTIONS_MEMO_AND_FORMS_HR_DIVISION_LIST",
-          "div_code",
-          ["div_name"],
-          [
-            { field: "div_code", header: "Code" },
-            { field: "div_name", header: "Name" },
-          ],
-        )}
-        {lookupField(
-          "Reviewer",
-          "reviewer",
-          "HR_TRANSACTIONS_MEMO_AND_FORMS_HR_RPT_NAME_LIST",
-          "employee_id",
-          ["rpt_name"],
-          [
-            { field: "employee_id", header: "Employee ID" },
-            { field: "rpt_name", header: "Name" },
-          ],
-        )}
-        {lookupField(
-          "Grade",
-          "grade",
-          "HR_TRANSACTIONS_MEMO_AND_FORMS_HR_GRADE_LIST",
-          "grade_code",
-          ["grade_name"],
-          [
-            { field: "grade_code", header: "Code" },
-            { field: "grade_name", header: "Name" },
-          ],
-        )}
-        {dateField("Date of Joining", "doj", true)}
-        {dateField("Confirmation Due Date", "conf_due_dt", true)}
-      </CardContent>
-    </Card>
-  );
+      </SectionPanel>
 
-  const renderStepKeyResponsibilities = () => (
-    <Card>
-      <CardHeader>
-        <div>
-          <p className="eyebrow">Responsibilities</p>
-          <h2 className="m-0 text-sm font-semibold">Key Responsibilities</h2>
+      {/* ══ Key Responsibilities ══ */}
+      <SectionPanel title="Key Responsibilities" icon={ClipboardList}>
+        <div className="grid gap-3 md:grid-cols-2">
+          {field("Responsibility 1", "kr_1")}
+          {field("Responsibility 2", "kr_2")}
+          {field("Responsibility 3", "kr_3")}
+          {field("Responsibility 4", "kr_4")}
+          {field("Responsibility 5", "kr_5")}
         </div>
-      </CardHeader>
-      <CardContent className="grid gap-3 md:grid-cols-2">
-        {field("Responsibility 1", "kr_1")}
-        {field("Responsibility 2", "kr_2")}
-        {field("Responsibility 3", "kr_3")}
-        {field("Responsibility 4", "kr_4")}
-        {field("Responsibility 5", "kr_5")}
-      </CardContent>
-    </Card>
-  );
+      </SectionPanel>
 
-  const renderStepPerformance = () => (
-    <Card>
-      <CardHeader>
-        <div>
-          <p className="eyebrow">Assessment</p>
-          <h2 className="m-0 text-sm font-semibold">Performance Assessment</h2>
-        </div>
-      </CardHeader>
-      <CardContent className="grid gap-2">
-        <div className="grid grid-cols-[2.5fr_0.6fr_3fr] gap-2 text-xs font-semibold text-muted-foreground">
-          <span>Assessment Area</span>
-          <span>Rating</span>
-          <span>Comments</span>
-        </div>
-        {DEFAULT_AREAS.map((area, i) => {
-          const num = i + 1;
-          const areaKey = `assesmnt_area${num}` as keyof TManpowerTransaction;
-          const displayArea = String(form[areaKey] ?? area);
-          return (
-            <div key={num} className="grid grid-cols-[2.5fr_0.6fr_3fr] items-center gap-2">
-              <span className="truncate rounded-md border bg-muted/40 px-2 py-1.5 text-sm" title={displayArea}>
-                {displayArea}
-              </span>
-              {ratingSelect(num)}
-              {commentField(num)}
-            </div>
-          );
-        })}
-      </CardContent>
-    </Card>
-  );
-
-  const renderStepDecisionSignatories = () => (
-    <>
-      <Card>
-        <CardHeader>
-          <div>
-            <p className="eyebrow">Decision</p>
-            <h2 className="m-0 text-sm font-semibold">Confirmation Decision</h2>
+      {/* ══ Performance Assessment ══ */}
+      <SectionPanel title="Performance Assessment" icon={ListChecks}>
+        <div className="grid gap-2">
+          <div className="grid grid-cols-[2.5fr_0.6fr_3fr] gap-2 text-[11px] font-medium text-muted-foreground">
+            <span>Assessment Area</span>
+            <span>Rating</span>
+            <span>Comments</span>
           </div>
-        </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          <label className="field">
-            <span>Confirmed</span>
+          {DEFAULT_AREAS.map((area, i) => {
+            const num = i + 1;
+            const areaKey = `assesmnt_area${num}` as Key;
+            const ratingKey = `rating_${num}` as Key;
+            const commentKey = `comment${num}` as Key;
+            const displayArea = String(form[areaKey] ?? area);
+            return (
+              <div key={num} className="grid grid-cols-[2.5fr_0.6fr_3fr] items-center gap-2">
+                <span
+                  className="truncate rounded-md border bg-muted/40 px-2 py-1.5 text-[12px]"
+                  title={displayArea}
+                >
+                  {displayArea}
+                </span>
+                <Select
+                  disabled={readonly}
+                  value={String(form[ratingKey] ?? "")}
+                  onChange={(e) => set(ratingKey, e.target.value)}
+                >
+                  <option value="">-</option>
+                  {[1, 2, 3, 4, 5].map((v) => (
+                    <option key={v} value={String(v)}>
+                      {v}
+                    </option>
+                  ))}
+                </Select>
+                <Input
+                  placeholder="Comments"
+                  disabled={readonly}
+                  value={String(form[commentKey] ?? "")}
+                  onChange={(e) => set(commentKey, e.target.value)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </SectionPanel>
+
+      {/* ══ Confirmation Decision ══ */}
+      <SectionPanel title="Confirmation Decision" icon={ShieldCheck}>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="Confirmed">
             <Select
               disabled={readonly}
               value={form.confirmed ?? ""}
@@ -503,105 +606,27 @@ export function AddHrManpowerForm({ mode, existingData, onClose }: Props) {
               <option value="Y">Yes</option>
               <option value="N">No</option>
             </Select>
-          </label>
+          </Field>
           {field("Extended", "extended")}
           {dateField("Extended Till", "extended_till")}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <div>
-            <p className="eyebrow">Signatories</p>
-            <h2 className="m-0 text-sm font-semibold">Signatories</h2>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        </div>
+      </SectionPanel>
+
+      {/* ══ Signatories ══ */}
+      <SectionPanel title="Signatories" icon={PenLine}>
+        <div className="grid gap-3 md:grid-cols-3">
           {field("Signatory 1", "sign_1")}
           {dateField("Date 1", "date_1")}
+          <div className="hidden md:block" />
           {field("Signatory 2", "sign_2")}
           {dateField("Date 2", "date_2")}
+          <div className="hidden md:block" />
           {field("Signatory 3", "sign_3")}
           {dateField("Date 3", "date_3")}
-        </CardContent>
-      </Card>
-    </>
-  );
-
-  const renderActiveStep = () => {
-    switch (activeStep) {
-      case 0:
-        return renderStepDocumentEmployee();
-      case 1:
-        return renderStepKeyResponsibilities();
-      case 2:
-        return renderStepPerformance();
-      case 3:
-        return renderStepDecisionSignatories();
-      default:
-        return null;
-    }
-  };
-
-  return (
-    <div className="grid gap-4">
-      {apiError && <div className="alert error">{apiError}</div>}
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-        <div>
-          <p className="eyebrow m-0">
-            {readonly ? "View Only" : isEdit ? "Edit Mode" : "Autogenerated"}
-          </p>
-          <p className="m-0 text-sm font-semibold text-foreground">
-            {form.doc_no ? `Doc No: ${form.doc_no}` : "New Document"}
-          </p>
         </div>
-        {loadingRecord && <span className="text-xs text-muted-foreground">Loading record...</span>}
-      </div>
+      </SectionPanel>
 
-      <div className="flex flex-wrap gap-2">
-        {STEPS.map((label, index) => (
-          <Button
-            key={label}
-            type="button"
-            size="sm"
-            variant={activeStep === index ? "default" : "outline"}
-            onClick={() => setActiveStep(index)}
-          >
-            {index + 1}. {label}
-          </Button>
-        ))}
-      </div>
-
-      <div className="grid gap-4">{loadingRecord ? <p className="text-sm text-muted-foreground">Loading full record...</p> : renderActiveStep()}</div>
-
-      <div className="flex justify-between gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={activeStep === 0}
-          onClick={() => setActiveStep((prev) => Math.max(prev - 1, 0))}
-        >
-          Back
-        </Button>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => onClose(false)}>
-            <X size={15} /> {readonly ? "Close" : "Cancel"}
-          </Button>
-          {activeStep < STEPS.length - 1 && (
-            <Button
-              type="button"
-              onClick={() => setActiveStep((prev) => Math.min(prev + 1, STEPS.length - 1))}
-            >
-              Next
-            </Button>
-          )}
-          {!readonly && activeStep === STEPS.length - 1 && (
-            <Button disabled={saving} onClick={handleSubmit}>
-              <Save size={15} /> {saving ? "Saving..." : isEdit ? "Update" : "Submit"}
-            </Button>
-          )}
-        </div>
-      </div>
+      {reportDialog}
     </div>
   );
-}
+});

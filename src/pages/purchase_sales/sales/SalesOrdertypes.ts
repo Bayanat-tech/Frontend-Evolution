@@ -9,7 +9,7 @@ export type ActionKey = "draft" | "submit" | "sendBack" | "reject" | "cancel" | 
 
 export interface SalesOrderLineRow {
   id: string;
-
+tx_compntcat_name?:string;
   div_code: string;
   prod_code: string;
   prod_name: string;
@@ -98,7 +98,11 @@ export interface SalesOrderLineRow {
 }
 
 export interface PurchaseOrderForm {
-  doc_no: number | string;
+  doc_no: string;
+  job_card_no?:string;
+  so_tx_compnt_1_expmt?:string;
+  so_discount_scoope?:string;
+  so_tx_compntcat_name_1?:string;
     // doc_no: string;
   doc_type?: string;
   doc_date: string;
@@ -116,6 +120,14 @@ export interface PurchaseOrderForm {
   dept_code: string;
   dept_name: string;
   party_phone: string;
+   address1: string;
+  address2: string;
+  address3: string;
+  e_mail: string;
+  prin_code: string;
+  prin_name: string;
+  phone: string;
+  credit_amount: number;
   party_fax: string;
   buyer: string;
   wo_no: string;
@@ -157,6 +169,7 @@ export interface PurchaseOrderForm {
   delivery_contact: string;
   delivery_tel: string;
   delivery_email: string;
+    tx_compnt_perc_1?: number;
 
   // SDN
   sdn_company_code?: string;
@@ -199,6 +212,9 @@ export interface PurchaseOrderForm {
   so_ex_rate?: number;
   so_dlvr_contact?: string;
   so_dlvr_mobile?: string;
+  warranty_period?: number;
+  warranty_uom?: "D" | "M" | "Y";
+  warranty_desc?: string;
   so_dlvr_email?: string;
   so_remarks?: string;
   so_disc_hdr_price?: number;
@@ -280,6 +296,12 @@ export interface PurchaseOrderForm {
   inv_no?: string;
   inv_date?: string;
   tx_compnt_1_expmt?: string;
+  sinvoice_total_amount?: number;
+  discount_scoope: "PO" | "ITEM";
+ tx_compntcat_name_1:string, 
+ tx_cat_name_1:string,
+ detail: SalesOrderLineRow[]
+
 }
 
 export interface SendBackUserOption {
@@ -294,6 +316,8 @@ export const SO_DOC_TYPE = {
   STR: "STR",
   SAJ :"SAJ",
   SIN: "SIN",
+  LPR: "LPR",
+  MIS: "MIS",
 } as const;
 export const PROCESSSO ='sales_order'
 export const PROCESSSDN ='sales_dn'
@@ -318,6 +342,12 @@ export const SDN_CONFIG: SalesConfig = {
   detailParameter: "PS_SDN_ENTRY_DETAIL_PAGE",
 };
 
+export const MIS_CONFIG: SalesConfig = {
+  docType: SO_DOC_TYPE.MIS,
+  headerParameter: "PS_SDN_ENTRY_MATERIAL_HEADER_PAGE",
+  detailParameter: "PS_SDN_ENTRY_MATERIAL_DETAIL_PAGE",
+};
+
 export const STR_CONFIG: SalesConfig = {
   docType: SO_DOC_TYPE.STR,
   headerParameter: "PS_GRN_ENTRY_HEADER_PAGE",
@@ -334,4 +364,11 @@ export const SIN_CONFIG: SalesConfig = {
   docType: SO_DOC_TYPE.SIN,
   headerParameter: "PS_SALE_PURCHASE_ENTRY_SINV_HEADER_PAGE",
   detailParameter: "PS_SALE_PURCHASE_ENTRY_SINV_DETAIL_PAGE",
+};
+
+
+export const LPR_CONFIG: SalesConfig = {
+  docType: SO_DOC_TYPE.LPR,
+  headerParameter: "PS_SORDER_ENTRY_HEADER_PAGE",
+  detailParameter: "PS_SORDER_ENTRY_DETAIL_PAGE",
 };

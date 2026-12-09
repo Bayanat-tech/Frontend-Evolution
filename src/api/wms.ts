@@ -225,15 +225,43 @@ export async function processStockAdjustment(payload: ProcessStockAdjustmentPayl
 export async function confirmStockAdjustment(payload: ConfirmStockAdjustmentPayload) {
   return postWmsStockAdjustment("confirm-adj-detail", payload as unknown as Record<string, unknown>);
 }
+// In wms.ts
+
+export async function fetchHrDashboardData(params: {
+  parameter: string;
+  loginid?: string;
+  code1?: string;
+  number1?: number;
+  number2?: number;
+}) {
+  // Point to the new API endpoint
+  const response = await api.post<ApiResponse<LookupRow[]>>(
+    "/api/hr/dashboard/summary", 
+    params
+  );
+  
+  if (!response.data.success) {
+    throw new Error(response.data.message || "Unable to load HR Dashboard data");
+  }
+  
+  return response.data.data || [];
+}
 
 /** GET all stock adjustment reports for the print dialog */
 export async function getAllStockAdjReports() {
   return getWmsStockAdjustment<{ reportid: string; reportname: string }[]>({ view: "reports" });
 }
 
-export async function getWmsMaster(master: string, options: WmsPagination & Record<string, unknown> = {}) {
+export async function getWmsMaster(
+  master: string,
+  options: WmsPagination & Record<string, unknown> = {},
+  companyCode?: string,
+) {
   const response = await api.get<ApiResponse<WmsMasterResponse>>(`/api/wms/${master}`, {
-    params: options,
+    params: {
+      ...options,
+      ...(companyCode ? { company_code: companyCode } : {}),
+    },
   });
   if (!response.data.success) throw new Error(response.data.message || `Unable to load ${master}`);
   return response.data.data || { tableData: [], count: 0 };
@@ -976,6 +1004,17 @@ export async function getInvocieDetailReport(prin_code: string, invoice_no: stri
   if (!response.data) throw new Error("Unable to fetch Invoice Detail Report");
   return response.data;
 }
+// Add this new function next to your existing getInvocieDetailReport
+export async function getInvoiceDetailStandardReport(prin_code: string, invoice_no: string, company_code: string): Promise<string> {
+  // Assuming your Express route for the new standard report is "/api/wms/inbound/reports/invoice-report-standard"
+  // You will need to make sure this route is mapped in your backend routes file!
+  const response = await api.get(
+    `/api/wms/inbound/reports/invoice-report-standard?prin_code=${prin_code}&invoice_no=${invoice_no}&company_code=${company_code}`,
+    { responseType: "text" }
+  );
+  if (!response.data) throw new Error("Unable to fetch Standard Invoice Detail Report");
+  return response.data;
+}
 
 export async function downloadInvocieDetailReportExcel(prin_code: string, invoice_no: string): Promise<void> {
   const response = await api.get(
@@ -1455,12 +1494,6 @@ export type THrEmpComponentSaveResult = {
   details?: string;
 };
 
-/**
- * POSTs a single HR_EMP_COMPONENTS row. The backend reads req.body?.component
- * (singular), so the row is wrapped as { component } here — sending the raw
- * payload directly (as the previous version of this function did) means
- * `component` arrives as undefined and the backend 400s.
- */
 export async function insUpdHrEmpComponentApi<TPayload extends Record<string, unknown>>(component: TPayload) {
   const response = await api.post<THrEmpComponentSaveResult>(
     `/api/hr/employee/pay-components/upsert`,
@@ -1470,13 +1503,20 @@ export async function insUpdHrEmpComponentApi<TPayload extends Record<string, un
   return response.data;
 }
 
-/**
- * Bulk-style helper: saves multiple HR_EMP_COMPONENTS rows by issuing one
- * insUpdHrEmpComponentApi call per row (the backend proc is single-row).
- * Returns per-row results in the same order as the input array; rejected
- * rows carry an `error` string instead of throwing, so one bad row doesn't
- * abort the rest.
- */
+  export async function insUpdHrApptLetter<TPayload extends Record<string, unknown>>(
+    component: TPayload,
+  ) {
+    const response = await api.post<THrEmpComponentSaveResult>(
+      `/api/finance/hr-appointment-letter`,
+      component, // <-- send flat, do NOT wrap in { component }
+    );
+    if (!response.data.success)
+      throw new Error(
+        response.data.details || response.data.message || `Unable to save`,
+      );
+    return response.data;
+  }
+
 export async function upsertHrEmpComponentsApi<TPayload extends Record<string, unknown>>(
   components: TPayload[],
 ) {

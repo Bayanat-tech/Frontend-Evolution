@@ -1,18 +1,25 @@
-import { Download, Edit2, Plus, Printer, RefreshCw } from "lucide-react";
+import { Download, Edit2, Eye, Plus, Printer, RefreshCw } from "lucide-react";
 import type { ColumnDef, ColumnFiltersState } from "@tanstack/react-table";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Division, getDivisions, getPoOrderReportExcel, getPoOrderReportHtml } from "../../../api/transactions";
+import { useEffect, useMemo, useState } from "react";
+import { CompanyInfo, Division, getCompanyInfo, getDivisions, getPoOrderReportExcel, getPoOrderReportHtml } from "../../../api/transactions";
 import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { DataTable } from "../../../components/ui/DataTable";
 import { Dialog } from "../../../components/ui/Dialog";
+import { DivisionPickerDialog } from "../../../components/ui/DivisionPickerDialog";
 import { AutoDismissAlert } from "../../../components/ui/AutoDismissAlert";
+import { NewReportDialog } from "../../../components/new_report_format";
 
 import { getDynamicLookup } from "../../../api/lookups";
 import { useAuth } from "../../../state/AuthContext";
-import { TabStrip } from "../../vendor/components";
+import { TabStrip } from "../../../components/commonComponents";
 import { PurchaseOrderEditor, PurchaseOrderEditorState } from "./Purchaseordereditor";
-import { LPO_CONFIG } from "./Purchaseordertypes";
+import { LPO_CONFIG, PO_DOC_TYPE } from "./Purchaseordertypes";
+import { openPurchaseReport } from "../Reports/PurchaseReportPreviewState";
+import { PurchaseReportPreview } from "../Reports/Purchasereportpreview";
+import { formatDate } from "../../../utils/date";
+import { FinanceStatusBadge } from "../../../components/finance/FinanceDocumentActionButtons";
+import { PurchaseOrderPrintDialog } from "./purchaseOrderPrintDialoge";
 
 // TODO: replace with the real purchase-order row shape once the backend contract is confirmed.
 export interface PurchaseOrderRow {
@@ -22,7 +29,7 @@ export interface PurchaseOrderRow {
   quotn_no?: string;
   purchase_actype?: any;
   quotn_date?: string;
-   ref_no?: string;
+  ref_no?: string;
   ref_date?: string;
   dept_name?: string;
   uppp?: number;
@@ -88,10 +95,13 @@ async function cancelPurchaseOrderApi(_docNo: string): Promise<void> {
 
 type RequestTab = "PENDING" | "INPROGRESS" | "CLOSED" | "CANCELED" | "REJECTED" | "SENDBACK";
 
-export function PurchaseOrderPage({ onClose }: { onClose?: () => void } = {}) {
+
+
+export function PurchaseOrderPage({ onClose, }: { onClose?: () => void } = {}) {
   const { user } = useAuth();
   const [rows, setRows] = useState<PurchaseOrderRow[]>([]);
   const [divisions, setDivisions] = useState<Division[]>([]);
+  const [divisionsLoading, setDivisionsLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<RequestTab>("PENDING");
@@ -100,36 +110,85 @@ export function PurchaseOrderPage({ onClose }: { onClose?: () => void } = {}) {
   const [totalRows, setTotalRows] = useState(0);
   const [approvalLevel, setApprovalLevel] = useState<number>(0);
   const isPendingTab = tab === "PENDING";
+  const isViewOnlyTab = tab === "CLOSED" || tab === "CANCELED";
   const canViewCanceledTab = approvalLevel <= 1;
   const [notice, setNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [editor, setEditor] = useState<PurchaseOrderEditorState>(null);
+
+  const [printRow, setPrintRow] = useState<PurchaseOrderRow | null>(null);
   const [cancelTarget, setCancelTarget] = useState<PurchaseOrderRow | null>(null);
   const [divisionPicker, setDivisionPicker] = useState(false);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-
-  const [printLoading, setPrintLoading] = useState(false);
-  const [printReportHtml, setPrintReportHtml] = useState<string | null>(null);
-  const printFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const [companyInfo, setCompanyInfo] = useState<CompanyInfo | null>(null);
+  // ── Row-level report preview dialog state (backed by NewReportDialog: raw HTML, no blob URL) ──
+  const [reportPreviewOpen, setReportPreviewOpen] = useState(false);
+  const [reportHtml, setReportHtml] = useState<string | null>(null);
+  const [reportPreviewError, setReportPreviewError] = useState("");
+  const [reportPreviewLoading, setReportPreviewLoading] = useState(false);
+  const [reportPreviewDocNo, setReportPreviewDocNo] = useState("");
+  const [reportPreviewRow, setReportPreviewRow] = useState<PurchaseOrderRow | null>(null);
+  const [reportPreviewExporting, setReportPreviewExporting] = useState(false);
+  const [tabCounts, setTabCounts] = useState<Record<string, number>>({
+    PENDING: 0,
+    INPROGRESS: 0,
+    CLOSED: 0,
+    CANCELED: 0,
+    REJECTED: 0,
+    SENDBACK: 0,
+  });
 
   const loadLookups = async () => {
-    const divisionData = await getDivisions();
-    setDivisions(divisionData);
+    setDivisionsLoading(true);
+
+    try {
+      const [cInfo] = await Promise.all([getCompanyInfo()]);
+
+      setCompanyInfo(cInfo);
+      const divisionData = await getDivisions();
+      setDivisions(divisionData);
+    } finally {
+      setDivisionsLoading(false);
+    }
+  };
+
+  const purchaseOrderTabs = [
+    { value: "PENDING", label: "Pending" },
+    { value: "INPROGRESS", label: "In Progress" },
+    { value: "CLOSED", label: "Closed" },
+    { value: "CANCELED", label: "Canceled" },
+    { value: "REJECTED", label: "Rejected" },
+  ];
+  const getTabCount = (tabValue: string) => {
+    return tabCounts[tabValue] ?? 0;
   };
 
   const loadRows = async (clearNotice = true) => {
     setLoading(true);
+
     if (clearNotice) setNotice(null);
+
     try {
       const response = await fetchPurchaseOrders();
+
       setRows(response);
       setTotalRows(response.length);
+
+      setTabCounts((prev) => ({
+        ...prev,
+        [tab]: response.length,
+      }));
     } catch (error) {
-      setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to load purchase orders" });
+      setNotice({
+        type: "error",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Unable to load purchase orders",
+      });
     } finally {
       setLoading(false);
     }
   };
-
   // TODO: confirm lookup parameter name against your Oracle package (mirrors MS_BUDGET_ACCOUNT_TAB__List).
   const fetchPurchaseOrders = async () => {
     const response = await getDynamicLookup({
@@ -137,38 +196,91 @@ export function PurchaseOrderPage({ onClose }: { onClose?: () => void } = {}) {
       code1: user?.company_code,
       code2: user?.loginid || user?.username || "ADMIN",
       code3: tab,
+      code4: PO_DOC_TYPE.LPO,
     });
 
     return response as unknown as PurchaseOrderRow[];
   };
 
+  const loadTabCounts = async () => {
+    const visibleTabs: RequestTab[] =
+      approvalLevel === 0
+        ? ["PENDING", "CLOSED", "CANCELED"]
+        : [
+          "PENDING",
+          "INPROGRESS",
+          "CLOSED",
+          ...(canViewCanceledTab ? ["CANCELED" as RequestTab] : []),
+          "REJECTED",
+        ];
+
+    const results = await Promise.all(
+      visibleTabs.map(async (tabValue) => {
+        const response = await getDynamicLookup({
+          parameter: "PS_POORDER_ENTRY_TAB_List",
+          code1: user?.company_code,
+          code2: user?.loginid || user?.username || "ADMIN",
+          code3: tabValue,
+          code4: PO_DOC_TYPE.LPO,
+        });
+
+        return {
+          tab: tabValue,
+          count: response.length,
+        };
+      })
+    );
+
+    setTabCounts((prev) => {
+      const next = { ...prev };
+
+      results.forEach(({ tab, count }) => {
+        next[tab] = count;
+      });
+
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (!user?.company_code || approvalLevel === undefined) return;
+
+    void loadTabCounts();
+  }, [
+    user?.company_code,
+    user?.loginid,
+    user?.username,
+    approvalLevel,
+    canViewCanceledTab,
+  ]);
+
+  // ── Row-level print handler ───────────────────────────────────────────────
   const handlePrintPurchaseOrder = async (row: PurchaseOrderRow) => {
-    setPrintLoading(true);
-    setPrintReportHtml(null);
+    if (!row.doc_no) return;
+
+    const params = {
+      company_code: user?.company_code,
+      doc_type: row.doc_type,
+      doc_no: row.doc_no,
+    };
+    const preview = openPurchaseReport(`Purchase Order ${row.doc_no}`.trim());
+
     try {
-      const html = await getPoOrderReportHtml({
-        company_code: user?.company_code,
-        doc_type: row.doc_type,
-        doc_no: row.doc_no,
+      const html = await getPoOrderReportHtml(params);
+      preview.ready({
+        html,
+        filename: `purchase_order_${row.doc_no}_${new Date().toISOString().slice(0, 10)}`,
+        orientation: "portrait",
+        onExcel: async () => {
+          await getPoOrderReportExcel(params);
+        },
       });
-      setPrintReportHtml(html);
     } catch (error) {
-      setNotice({
-        type: "error",
-        message: error instanceof Error ? error.message : "Unable to load report",
-      });
-    } finally {
-      setPrintLoading(false);
+      preview.fail(error instanceof Error ? error : new Error("Unable to load report"));
     }
   };
 
 
-  const handlePrintFrame = () => {
-  const frame = printFrameRef.current;
-  if (!frame) return;
-  frame.contentWindow?.focus();
-  frame.contentWindow?.print();
-};
 
   const handleExportPurchaseOrder = async (row: PurchaseOrderRow) => {
     try {
@@ -183,10 +295,10 @@ export function PurchaseOrderPage({ onClose }: { onClose?: () => void } = {}) {
   };
 
   useEffect(() => {
-  if (approvalLevel === 0 && !["PENDING", "CLOSED", "CANCELED"].includes(tab)) {
-    setTab("PENDING");
-  }
-}, [approvalLevel, tab]);
+    if (approvalLevel === 0 && !["PENDING", "CLOSED", "CANCELED"].includes(tab)) {
+      setTab("PENDING");
+    }
+  }, [approvalLevel, tab]);
 
   useEffect(() => {
     void loadLookups().catch((error) => {
@@ -221,6 +333,14 @@ export function PurchaseOrderPage({ onClose }: { onClose?: () => void } = {}) {
     void loadRows();
   }, [tab, query, pageIndex, pageSize, columnFilters]);
 
+  const openEditor = (row: PurchaseOrderRow) => {
+    const cancelledRow =
+      String(row.canceled || "N").toUpperCase() === "Y" ||
+      tab === "CANCELED" ||
+      String(row.last_action || "").toUpperCase() === "CANCELED";
+    setEditor({ mode: "edit", row: { ...row, canceled: cancelledRow ? "Y" : "N" } as any });
+  };
+
   const columns = useMemo<ColumnDef<PurchaseOrderRow>[]>(() => [
     {
       accessorKey: "doc_no",
@@ -233,45 +353,68 @@ export function PurchaseOrderPage({ onClose }: { onClose?: () => void } = {}) {
     { accessorKey: "ac_name", header: "A/c Name" },
     { accessorKey: "curr_code", header: "Currency" },
     {
-      accessorKey: "canceled",
-      header: "Status",
-      cell: ({ getValue }) => String(getValue() || "N") === "Y" ? <Badge variant="outline" className="border-destructive text-destructive">Cancelled</Badge> : <Badge>Active</Badge>,
+      accessorKey: "cancelled",
+      header: () => <div className="text-center font-bold">Status</div>,
+      cell: ({ getValue }) => (
+        <div className="flex justify-center">
+          <FinanceStatusBadge isCancelled={String(getValue() || "N") === "Y"} />
+        </div>
+      ),
     },
-     {
-  id: "reason",
-  header: "Reason",
-  accessorFn: (row) =>
-    row.last_action === "SENTBACK" ? row.sentback_reason : row.reject_reason,
-},
-        { accessorKey: "last_action", header: "Last Action" },
+    {
+      id: "reason",
+      header: "Reason",
+      accessorFn: (row) =>
+        row.last_action === "SENTBACK" ? row.sentback_reason : row.reject_reason,
+    },
+    { accessorKey: "last_action", header: "Last Action" },
     {
       id: "actions",
       header: "Actions",
       enableSorting: false,
       cell: ({ row }) => (
         <div className="flex items-center gap-1">
-          <Button size="icon" variant="ghost" onClick={() => setEditor({ mode: "edit", row: row.original })} title="Edit">
+          {/* <Button size="icon" variant="ghost" onClick={() => setEditor({ mode: "edit", row: row.original })} title="Edit">
             <Edit2 size={15} />
+          </Button> */}
+
+
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={() => openEditor(row.original)}
+            title={isViewOnlyTab ? "View" : "Edit"}
+          >
+            {isViewOnlyTab ? <Eye size={15} /> : <Edit2 size={15} />}
           </Button>
-          <Button size="icon" variant="ghost" title="Print / PDF" onClick={() => handlePrintPurchaseOrder(row.original)}>
-            <Printer size={15} />
-          </Button>
+          <Button size="icon" variant="ghost" title="Print / PDF" onClick={() => setPrintRow(row.original)}>
+  <Printer size={15} />
+</Button>
           <Button size="icon" variant="ghost" title="Excel" onClick={() => void handleExportPurchaseOrder(row.original)}>
             <Download size={15} />
           </Button>
         </div>
       ),
     },
-  ], []);
+  ], [isViewOnlyTab, tab]);
 
   const openCreateForDivision = (division: Division) => {
     setDivisionPicker(false);
     setEditor({ mode: "create", divCode: division.div_code, divName: division.div_name });
   };
 
+  const handleAddClick = () => {
+    if (divisionsLoading) return;
+    if (divisions.length === 1) {
+      openCreateForDivision(divisions[0]);
+      return;
+    }
+    setDivisionPicker(true);
+  };
+
   return (
     <section className="finance-list-page grid gap-4">
-      <div className="finance-list-heading">
+      {/* <div className="finance-list-heading">
         <div className="finance-list-title">
           <h1 className="m-0 text-2xl font-semibold tracking-tight">Purchase Order</h1>
           <p className="m-0 mt-1 text-sm text-muted-foreground">Purchase order document</p>
@@ -280,46 +423,108 @@ export function PurchaseOrderPage({ onClose }: { onClose?: () => void } = {}) {
           <Button variant="outline" size="icon" title="Refresh" aria-label="Refresh" onClick={() => void loadRows()}>
             <RefreshCw size={15} />
           </Button>
-        { tab === "PENDING" && (
-          <Button title="Add Purchase Order" onClick={() => setDivisionPicker(true)}>
-            <Plus size={15} /> Add
-          </Button>
-        )}
+          {tab === "PENDING" && (
+            <Button title="Add Purchase Order" onClick={() => setDivisionPicker(true)}>
+              <Plus size={15} /> Add
+            </Button>
+          )}
         </div>
+      </div> */}
+      <div className="finance-list-title">
+        <h6 className="m-0 text-xl font-semibold tracking-tight">Purchase Order</h6>
       </div>
 
-      <AutoDismissAlert notice={notice} onClose={() => setNotice(null)} />
-     <TabStrip
-  value={tab}
-  onChange={(value) => setTab(value as RequestTab)}
-  tabs={
-    approvalLevel === 0
-      ? [
-          { label: "Pending", value: "PENDING", icon: "pending" },
-          { label: "Closed", value: "CLOSED", icon: "closed" },
-          { label: "Canceled", value: "CANCELED", icon: "canceled" as const },
-        ]
-      : [
-          { label: "Pending", value: "PENDING", icon: "pending" },
-          { label: "In Progress", value: "INPROGRESS", icon: "inProgress" },
-          { label: "Closed", value: "CLOSED", icon: "closed" },
-          ...(canViewCanceledTab ? [{ label: "Canceled", value: "CANCELED", icon: "canceled" as const }] : []),
-          { label: "Rejected", value: "REJECTED", icon: "rejected" as const },
-        ]
-  }
-/>
+      <AutoDismissAlert
+        notice={notice}
+        onClose={() => setNotice(null)}
+      />
+
+      <div style={{
+        display: "flex", alignItems: "flex-end", gap: "4px",
+        padding: "3px 7px 0 8px", overflowX: "auto",
+        background: "#f1f5f9",
+        border: "1px solid #e2e8f0",
+        borderBottom: "1px solid #cbd5e1",
+        borderRadius: "10px",
+      }}>
+        {purchaseOrderTabs
+          .filter((item) => {
+            if (approvalLevel === 0) {
+              return ["PENDING", "CLOSED", "CANCELED"].includes(item.value);
+            }
+
+            if (item.value === "CANCELED" && !canViewCanceledTab) {
+              return false;
+            }
+
+            return true;
+          })
+          .map((item) => {
+            const active = tab === item.value;
+
+            return (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => {
+                  setTab(item.value as RequestTab);
+                  setPageIndex(0);
+                }}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: "8px",
+                  padding: "10px 16px", fontSize: "12.5px",
+                  fontWeight: active ? 700 : 500,
+                  color: active ? "#082A89" : "#475569",
+                  background: active ? "#e8f0ff" : "transparent",
+                  border: "none",
+                  borderBottom: active ? "2px solid #082A89" : "2px solid transparent",
+                  borderRadius: "10px 10px 0 0",
+                  cursor: "pointer", whiteSpace: "nowrap",
+                  transition: "background 0.15s, color 0.15s",
+                }}
+                onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = "#e8eef7"; }}
+                onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = "transparent"; }}
+              >
+                <span>{item.label}</span>
+
+                <span
+                  style={{
+                    minWidth: "20px", padding: "1px 7px", borderRadius: "999px",
+                    fontSize: "11px", fontWeight: 700, textAlign: "center",
+                    background: active ? "#082A89" : "#cbd5e1",
+                    color: active ? "#fff" : "#334155",
+                  }}
+                >
+                  {getTabCount(item.value)}
+                </span>
+              </button>
+            );
+          })}
+      </div>
 
       <div className="min-h-[650px]">
         <DataTable
           columns={columns}
           data={rows}
-          title={loading ? "Loading" : `${totalRows.toLocaleString()} Purchase Orders`}
-          subtitle="Purchase Order List"
+          toolbar={
+            tab === "PENDING" && (
+              <button
+                title="Add Purchase Order"
+                onClick={handleAddClick}
+                disabled={divisionsLoading}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground hover:opacity-90 transition-all text-xs font-medium shadow-sm cursor-pointer"
+              >
+                <Plus size={14} />
+                Add Order
+              </button>
+            )
+          }
           searchValue={query}
           onSearchChange={(value) => {
             setQuery(value);
             setPageIndex(0);
           }}
+
           searchPlaceholder="Search doc no, division, vendor..."
           loading={loading}
           emptyText="No purchase orders found"
@@ -365,108 +570,24 @@ export function PurchaseOrderPage({ onClose }: { onClose?: () => void } = {}) {
         </div>
       )}
 
-      <Dialog
+      <PurchaseOrderPrintDialog
+  open={!!printRow}
+  onClose={() => setPrintRow(null)}
+  form={printRow || {}}
+  companyCode={user?.company_code || ""}
+  docType={printRow?.doc_type || PO_DOC_TYPE.LPO}
+/>
+
+      <PurchaseReportPreview />
+
+      <DivisionPickerDialog
         open={divisionPicker}
-        title="Select Division"
+        divisions={divisions}
         description="Choose the division before opening the purchase order form."
+        onSelect={(division) => openCreateForDivision(division)}
         onClose={() => setDivisionPicker(false)}
-        footer={<Button variant="outline" onClick={() => setDivisionPicker(false)}>Cancel</Button>}
-      >
-        <div className="grid max-h-[420px] gap-2 overflow-auto">
-          {divisions.map((division) => (
-            <button
-              key={division.div_code}
-              className="flex items-center justify-between rounded-md border bg-card px-3 py-2 text-left text-sm hover:bg-accent"
-              onClick={() => openCreateForDivision(division)}
-              type="button"
-            >
-              <span className="font-medium">{division.div_name}</span>
-              <span className="text-muted-foreground">{division.div_code}</span>
-            </button>
-          ))}
-        </div>
-      </Dialog>
-
-      {printLoading && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.5)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-          }}
-        >
-          <div
-            style={{
-              background: "#fff",
-              borderRadius: 8,
-              padding: 24,
-            }}
-          >
-            <p style={{ fontFamily: "sans-serif", margin: 0 }}>Loading report…</p>
-          </div>
-        </div>
-      )}
-
-      {printReportHtml && (
-  <div
-    style={{
-      position: "fixed",
-      inset: 0,
-      background: "rgba(0,0,0,0.5)",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      zIndex: 1000,
-    }}
-  >
-    <div
-      style={{
-        background: "#fff",
-        borderRadius: 8,
-        width: "90%",
-        maxWidth: 1000,
-        height: "90vh",
-        display: "flex",
-        flexDirection: "column",
-        overflow: "hidden",
-      }}
-    >
-      <iframe
-        ref={printFrameRef}
-        srcDoc={printReportHtml}
-        style={{ flex: 1, width: "100%", border: "none" }}
-        title="Purchase Order Report"
       />
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "flex-end",
-          gap: 8,
-          padding: "10px 16px",
-          borderTop: "1px solid #e5e7eb",
-        }}
-      >
-        <Button size="sm" variant="outline" onClick={handlePrintFrame}>
-          <Printer size={14} className="mr-1" /> Print
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setPrintReportHtml(null)}>
-          Close
-        </Button>
-      </div>
-    </div>
-  </div>
-)}
     </section>
   );
 }
 
-function formatDate(value: unknown) {
-  if (!value) return "";
-  const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
-  return date.toISOString().slice(0, 10);
-}

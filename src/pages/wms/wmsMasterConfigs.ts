@@ -1,4 +1,4 @@
-import { executeDynamicMutation } from "../../api/lookups";
+import { executeDynamicMutation, executeDynamicMutationColumn90 } from "../../api/lookups";
 import { executeWmsInboundSql } from "../../api/wms";
 import msPrincipalServiceInstance from "../../api/principal";
 import type { WmsSimpleMasterConfig } from "./WmsSimpleMasterPage";
@@ -20,6 +20,33 @@ const transportMode = [
   { label: "Air", value: "Air" },
   { label: "Road", value: "Road" },
 ];
+
+const weekDays = [
+  { value: "1", label: "Sunday" },
+  { value: "2", label: "Monday" },
+  { value: "3", label: "Tuesday" },
+  { value: "4", label: "Wednesday" },
+  { value: "5", label: "Thursday" },
+  { value: "6", label: "Friday" },
+  { value: "7", label: "Saturday" },
+];
+
+const payroll_status = [
+  { value: "D", label: "Draft" },
+  { value: "F", label: "Final" },]
+
+// ---------- helpers ----------
+const s = (v: unknown): string | undefined =>
+  v === undefined || v === null || String(v).trim() === "" ? undefined : String(v);
+
+const n = (v: unknown): number | undefined =>
+  v === undefined || v === null || String(v).trim() === "" || Number.isNaN(Number(v)) ? undefined : Number(v);
+
+// 'YYYY-MM-DD' (strips any time part coming from Oracle)
+const d = (v: unknown): string | undefined => {
+  const x = s(v);
+  return x ? x.substring(0, 10) : undefined;
+};
 
 export const wmsSimpleMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
   activity: {
@@ -371,43 +398,269 @@ export const wmsSimpleMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
   },
   department: {
     title: "Department Master",
-    subtitle: "Maintain department code, name, and division link.",
+    subtitle: "Maintain department details, invoice prefixes, job sequences, approvers and document expiry alerts.",
     master: "department",
     gmEndpoint: "department",
     routeKeys: ["department"],
     keyField: "dept_code",
+    fieldsPerRow: 4,
     fields: [
-      { name: "dept_code", label: "Department Code", required: true, disabledOnEdit: true, width: 170 },
-      { name: "dept_name", label: "Department Name", required: true, width: 260 },
-      { name: "div_code", label: "Division Code", dropdownParam: "DROP_DOWN_DIVISION",dropdownDisplayFields:["div_code", "div_name"],
-      dropdownValueKey: "div_code",  width: 150, required: true },
+      // General
+      { name: "dept_code", label: "Department Code", required: true, disabledOnEdit: true, width: 150, maxLength: 10, section: "General" },
+      { name: "dept_name", label: "Department Name", required: true, width: 260, maxLength: 25, section: "General" },
+      { name: "dept_short_name", label: "Short Name", width: 150, maxLength: 10, section: "General" },
+      { name: "div_code", label: "Division Code", required: true, dropdownParam: "DROP_DOWN_DIVISION", dropdownDisplayFields: ["div_code", "div_name"], dropdownValueKey: "div_code", width: 150, section: "General" },
+      { name: "ac_div_code", label: "Accounts Division", dropdownParam: "DROP_DOWN_DIVISION", dropdownDisplayFields: ["div_code", "div_name"], dropdownValueKey: "div_code", width: 150, maxLength: 5, section: "General" },
+      { name: "operation_type", label: "Operation Type", width: 130, maxLength: 1, section: "General" },
+      { name: "status", label: "Status", type: "select", options: activeInactive, width: 120, section: "General" },
+      { name: "enterprice_code", label: "Enterprise Code", width: 140, maxLength: 5, section: "General" },
+
+      // Invoice / Job numbering
+      { name: "inv_flag", label: "Invoice Flag", width: 120, maxLength: 2, section: "Invoice & Job Numbering" },
+      { name: "inv_prefix", label: "Invoice Prefix", width: 130, maxLength: 3, section: "Invoice & Job Numbering" },
+      { name: "wms_inv_prefix", label: "WMS Invoice Prefix", width: 150, maxLength: 3, section: "Invoice & Job Numbering" },
+      { name: "trspt_inv_prefix", label: "Transport Invoice Prefix", width: 170, maxLength: 3, section: "Invoice & Job Numbering" },
+      { name: "jobno_seq", label: "Job No Sequence", type: "number", width: 140, section: "Invoice & Job Numbering" },
+      { name: "invno_seq", label: "Invoice No Sequence", type: "number", width: 150, section: "Invoice & Job Numbering" },
+      { name: "jobno_seq_inb", label: "Job Seq (Inbound)", width: 140, maxLength: 2, section: "Invoice & Job Numbering" },
+      { name: "jobno_seq_oub", label: "Job Seq (Outbound)", width: 150, maxLength: 2, section: "Invoice & Job Numbering" },
+
+      // Contact / Address
+      { name: "dept_addr1", label: "Address 1", maxLength: 50, table: false, section: "Contact & Address" },
+      { name: "dept_addr2", label: "Address 2", maxLength: 50, table: false, section: "Contact & Address" },
+      { name: "dept_addr3", label: "Address 3", maxLength: 50, table: false, section: "Contact & Address" },
+      { name: "phone", label: "Phone", width: 150, maxLength: 25, section: "Contact & Address" },
+      { name: "fax", label: "Fax", width: 150, maxLength: 25, table: false, section: "Contact & Address" },
+      { name: "email", label: "Email", type: "email", width: 220, maxLength: 200, table: false, section: "Contact & Address" },
+
+      // Approvers
+      { name: "dept_head_id", label: "Department Head ID", width: 160, maxLength: 10, table: false, section: "Approvers", dropdownParam: "DROP_DOWN_EMPLOYEE", dropdownDisplayFields: ["emp_id", "emp_name"], dropdownLabelKey: "emp_name", dropdownValueKey: "emp_id" },
+      { name: "dept_head_empid", label: "Dept Head Emp ID", width: 160, maxLength: 5, table: false, section: "Approvers", dropdownParam: "DROP_DOWN_EMPLOYEE", dropdownDisplayFields: ["emp_id", "emp_name"], dropdownLabelKey: "emp_name", dropdownValueKey: "emp_id" },
+      { name: "supervisor_empid", label: "Supervisor Emp ID", width: 160, maxLength: 5, table: false, section: "Approvers", dropdownParam: "DROP_DOWN_EMPLOYEE", dropdownDisplayFields: ["emp_id", "emp_name"], dropdownLabelKey: "emp_name", dropdownValueKey: "emp_id" },
+      { name: "mangr_empid", label: "Manager Emp ID", width: 160, maxLength: 5, table: false, section: "Approvers", dropdownParam: "DROP_DOWN_EMPLOYEE", dropdownDisplayFields: ["emp_id", "emp_name"], dropdownLabelKey: "emp_name", dropdownValueKey: "emp_id" },
+      { name: "leave_final_approver", label: "Leave Final Approver", width: 180, maxLength: 20, table: false, section: "Approvers" },
+
+      // Document expiry alerts
+      { name: "doc_expiry_days", label: "Doc Expiry Alert (Days)", type: "number", width: 170, table: false, section: "Document Expiry Alerts" },
+      { name: "doc_expiry_email", label: "Doc Expiry Email", width: 260, maxLength: 500, table: false, section: "Document Expiry Alerts" },
+      { name: "doc_expiry_cc", label: "Doc Expiry CC", width: 260, maxLength: 500, table: false, section: "Document Expiry Alerts" },
+      { name: "remarks", label: "Remarks", maxLength: 100, table: false, section: "Document Expiry Alerts" },
     ],
+    defaults: { status: "A", enterprice_code: "BSG" },
+
+    customLoad: async (user) => {
+      const typedUser = user as { loginid: string; company_code: string };
+      const data = await executeWmsInboundSql(`
+        SELECT *
+        FROM MS_DEPARTMENT
+        WHERE COMPANY_CODE = '${typedUser.company_code}'
+        ORDER BY DEPT_CODE
+      `);
+      return { tableData: data as Record<string, unknown>[], count: data.length };
+    },
+
+    customSave: async (form, context) => {
+      const { editMode, original, user } = context;
+      const typedUser = user as { loginid: string; company_code: string };
+      const deptCode = (editMode ? (original?.dept_code ?? form.dept_code) : form.dept_code) as string;
+
+      await executeDynamicMutationColumn90({
+        loginid: typedUser.loginid,
+        parameter: "MS_DEPARTMENT_INS_UPD",
+        val1s1: typedUser.company_code,
+        val1s2: deptCode,
+        val1s3: s(form.dept_name),
+        val1s4: s(form.inv_flag),
+        val1s5: s(form.operation_type),
+        val1s6: s(form.div_code),
+        val1s7: s(form.ac_div_code),
+        val1s8: s(form.inv_prefix),
+        val1s9: s(form.wms_inv_prefix),
+        val1s10: s(form.trspt_inv_prefix),
+        val1s11: s(form.jobno_seq_inb),
+        val1s12: s(form.jobno_seq_oub),
+        val1s13: s(form.dept_short_name),
+        val1s14: s(form.dept_addr1),
+        val1s15: s(form.dept_addr2),
+        val1s16: s(form.dept_addr3),
+        val1s17: s(form.phone),
+        val1s18: s(form.fax),
+        val1s19: s(form.email),
+        val1s20: s(form.dept_head_id),
+        val1s21: s(form.remarks),
+        val1s22: s(form.status) ?? "A",
+        val1s23: s(form.enterprice_code) ?? "BSG",
+        val1s24: s(form.dept_head_empid),
+        val1s25: s(form.supervisor_empid),
+        val1s26: s(form.mangr_empid),
+        val1s27: s(form.doc_expiry_email),
+        val1s28: s(form.doc_expiry_cc),
+        val1s29: s(form.leave_final_approver),
+        val1s30: s(form.leave_final_approver_empid),  
+        val1n1: n(form.jobno_seq),
+        val1n2: n(form.invno_seq),
+        val1n3: n(form.doc_expiry_days),
+      } as any);
+    },
+
     deleteConfig: { mode: "rawDelete", payload: (row) => ({ ids: [row.dept_code] }) },
+    ediKey: "DEPARTMENT",
   },
+// ---------- division ----------
   division: {
     title: "Division Master",
-    subtitle: "Maintain division identity, address, contacts, and status.",
+    subtitle: "Maintain division identity, address, payroll, invoice bank and payer details.",
     master: "division",
     gmEndpoint: "division",
     routeKeys: ["division"],
     keyField: "div_code",
-    fieldsPerRow:4,
+    fieldsPerRow: 4,
     fields: [
-      { name: "div_code", label: "Division Code", required: true, disabledOnEdit: true, width: 150 },
-      { name: "div_name", label: "Division Name", required: true, width: 260 },
-      { name: "div_short_name", label: "Short Name", width: 150 },
-      { name: "country_code", label: "Country Code", dropdownParam: "DROP_DOWN_COUNTRY", dropdownDisplayFields: ["country_code", "country_name"], dropdownValueKey: "country_code", width: 140 },
-      { name: "phone", label: "Phone", width: 150 },
-      { name: "fax", label: "Fax", width: 140 },
-      { name: "email", label: "Email", type: "email", width: 220 },
-      { name: "status", label: "Status", type: "select", options: activeInactive, width: 120 },
-      { name: "div_address1", label: "Address 1", required: true, table: false },
-      { name: "div_address2", label: "Address 2", table: false },
-      { name: "div_address3", label: "Address 3", table: false },
-      { name: "remarks", label: "Remarks", table: false },
+      // General
+      { name: "div_code", label: "Division Code", required: true, disabledOnEdit: true, width: 150, maxLength: 5, section: "General" },
+      { name: "div_name", label: "Division Name", required: true, width: 260, maxLength: 50, section: "General" },
+      { name: "div_short_name", label: "Short Name", width: 150, maxLength: 30, section: "General" },
+      { name: "country_code", label: "Country Code", required: true, dropdownParam: "DROP_DOWN_COUNTRY", dropdownDisplayFields: ["country_code", "country_name"], dropdownValueKey: "country_code", width: 140, section: "General" },
+      { name: "curr_code", label: "Currency", dropdownParam: "DROP_DOWN_CURRENCY", dropdownDisplayFields: ["curr_code", "curr_name"], dropdownDisplaySeparator: " - ", dropdownValueKey: "curr_code", width: 130, section: "General" },
+      { name: "status", label: "Status", type: "select", options: activeInactive, width: 120, section: "General" },
+      { name: "enterprice_code", label: "Enterprise Code", width: 140, maxLength: 5, section: "General" },
+      { name: "div_head_id", label: "Division Head ID", width: 150, maxLength: 10, table: false, section: "General" },
+      { name: "hr_representative", label: "HR Representative", width: 150, maxLength: 10, table: false, section: "General" },
+      { name: "default_grade", label: "Default Grade", width: 130, maxLength: 5, table: false, section: "General" },
+      { name: "emp_acgroup", label: "Employee A/C Group", width: 150, maxLength: 10, table: false, section: "General" },
+      { name: "emp_cnt", label: "Employee Count", type: "number", width: 130, table: false, section: "General" },
+      { name: "pda", label: "PDA", type: "select", options: yesNo, width: 100, table: false, section: "General" },
+
+      // Contact / Address
+      { name: "phone", label: "Phone", width: 150, maxLength: 25, section: "Contact & Address" },
+      { name: "fax", label: "Fax", width: 140, maxLength: 25, section: "Contact & Address" },
+      { name: "email", label: "Email", type: "email", width: 220, maxLength: 50, section: "Contact & Address" },
+      { name: "div_address1", label: "Address 1", required: true, maxLength: 50, table: false, section: "Contact & Address" },
+      { name: "div_address2", label: "Address 2", maxLength: 50, table: false, section: "Contact & Address" },
+      { name: "div_address3", label: "Address 3", maxLength: 50, table: false, section: "Contact & Address" },
+      { name: "remarks", label: "Remarks", maxLength: 100, table: false, section: "Contact & Address" },
+
+      // Payroll
+      { name: "payroll_date", label: "Payroll Date", type: "date", table: false, section: "Payroll" },
+      { name: "payroll_status", label: "Payroll Status", width: 130, maxLength: 1, table: false, section: "Payroll", type: "select", options: payroll_status, },
+      { name: "payroll_calc_type", label: "Payroll Calc Type", width: 140, maxLength: 1, table: false, section: "Payroll" },
+      { name: "pay_month", label: "Pay Month", type: "number", table: false, section: "Payroll" },
+      { name: "pay_year", label: "Pay Year", type: "number", table: false, section: "Payroll" },
+      { name: "payroll_day", label: "Payroll Day", type: "number", table: false, section: "Payroll" },
+      { name: "payroll_cutoff_date", label: "Payroll Cut-off Date", type: "date", table: false, section: "Payroll" },
+      { name: "normal_working_hrs", label: "Normal Working Hrs", type: "number", table: false, section: "Payroll" },
+      { name: "day_off1", label: "Day Off 1", type: "select", options: weekDays, width: 110, maxLength: 1, table: false, section: "Payroll" },
+      { name: "day_off1_half_day", label: "Day Off 1 Half Day", width: 150, maxLength: 1, table: false, section: "Payroll" },
+      { name: "day_off2", label: "Day Off 2", type: "select", options: weekDays, width: 110, maxLength: 1, table: false, section: "Payroll" },
+      { name: "day_off2_half_day", label: "Day Off 2 Half Day", width: 150, maxLength: 1, table: false, section: "Payroll" },
+      { name: "fin_year_start", label: "Financial Year Start", type: "date", table: false, section: "Payroll" },
+      { name: "fin_year_end", label: "Financial Year End", type: "date", table: false, section: "Payroll" },
+      { name: "emp_document_path", label: "Employee Document Path", maxLength: 200, table: false, section: "Payroll" },
+
+      // Invoice bank details
+      { name: "bank_name_inv", label: "Bank Name (Invoice)", maxLength: 50, table: false, section: "Invoice Bank Details" },
+      { name: "ac_code_inv", label: "A/C No (Invoice)", maxLength: 50, table: false, section: "Invoice Bank Details" },
+      { name: "reference_no_inv", label: "Reference No (Invoice)", maxLength: 50, table: false, section: "Invoice Bank Details" },
+      { name: "bank_address_inv", label: "Bank Address (Invoice)", maxLength: 50, table: false, section: "Invoice Bank Details" },
+      { name: "swift_code_inv", label: "Swift Code (Invoice)", maxLength: 50, table: false, section: "Invoice Bank Details" },
+      { name: "ac_code_inv_usd", label: "A/C No (USD Invoice)", maxLength: 100, table: false, section: "Invoice Bank Details" },
+      { name: "ref_no_inv_usd", label: "Reference No (USD Invoice)", maxLength: 100, table: false, section: "Invoice Bank Details" },
+      { name: "swift_code_inv_usd", label: "Swift Code (USD Invoice)", maxLength: 100, table: false, section: "Invoice Bank Details" },
+
+      // Tax / Branding / Signatories
+      { name: "trn_no", label: "TRN No", maxLength: 20, table: false, section: "Tax, Logo & Signatories" },
+      // { name: "comp_logo", label: "Company Logo", maxLength: 200, table: false, section: "Tax, Logo & Signatories" },
+      { name: "logo_title", label: "Logo Title", maxLength: 100, table: false, section: "Tax, Logo & Signatories" },
+      { name: "signatory_1", label: "Signatory 1", maxLength: 100, table: false, section: "Tax, Logo & Signatories" },
+      { name: "signatory_2", label: "Signatory 2", maxLength: 100, table: false, section: "Tax, Logo & Signatories" },
+
+      // Payer
+      { name: "employer_eid", label: "Employer EID", maxLength: 50, table: false, section: "Payer Details" },
+      { name: "payer_eid", label: "Payer EID", maxLength: 50, table: false, section: "Payer Details" },
+      { name: "payer_qid", label: "Payer QID", maxLength: 50, table: false, section: "Payer Details" },
+      { name: "payer_bank", label: "Payer Bank", maxLength: 10, table: false, section: "Payer Details" },
+      { name: "payer_iban", label: "Payer IBAN", maxLength: 150, table: false, section: "Payer Details" },
     ],
-    defaults: { status: "A" },
+    defaults: { status: "A", pda: "N" },
+
+    customLoad: async (user) => {
+      const typedUser = user as { loginid: string; company_code: string };
+      const data = await executeWmsInboundSql(`
+        SELECT *
+        FROM MS_HR_DIVISION
+        WHERE COMPANY_CODE = '${typedUser.company_code}'
+        ORDER BY DIV_CODE
+      `);
+      return { tableData: data as Record<string, unknown>[], count: data.length };
+    },
+
+    customSave: async (form, context) => {
+      const { editMode, original, user } = context;
+      const typedUser = user as { loginid: string; company_code: string };
+      const divCode = (editMode ? (original?.div_code ?? form.div_code) : form.div_code) as string;
+
+      await executeDynamicMutationColumn90({
+        loginid: typedUser.loginid,
+        parameter: "MS_HR_DIVISION_INS_UPD",
+        val1s1: typedUser.company_code,
+        val1s2: divCode,
+        val1s3: s(form.div_name),
+        val1s4: s(form.div_short_name),
+        val1s5: s(form.div_address1),
+        val1s6: s(form.div_address2),
+        val1s7: s(form.div_address3),
+        val1s8: s(form.country_code),
+        val1s9: s(form.phone),
+        val1s10: s(form.fax),
+        val1s11: s(form.email),
+        val1s12: s(form.div_head_id),
+        val1s13: s(form.remarks),
+        val1s14: s(form.status) ?? "A",
+        val1s15: s(form.enterprice_code),
+        val1s16: s(form.payroll_status),
+        val1s17: s(form.day_off1),
+        val1s18: s(form.day_off2),
+        val1s19: s(form.hr_representative),
+        val1s20: s(form.payroll_calc_type),
+        val1s21: s(form.day_off1_half_day),
+        val1s22: s(form.day_off2_half_day),
+        val1s23: s(form.bank_name_inv),
+        val1s24: s(form.ac_code_inv),
+        val1s25: s(form.reference_no_inv),
+        val1s26: s(form.bank_address_inv),
+        val1s27: s(form.swift_code_inv),
+        val1s28: s(form.emp_document_path),
+        val1s29: s(form.emp_acgroup),
+        val1s30: s(form.trn_no),
+        val1s31: s(form.comp_logo),
+        val1s32: s(form.logo_title),
+        val1s33: s(form.signatory_1),
+        val1s34: s(form.signatory_2),
+        val1s35: s(form.default_grade),
+        val1s36: s(form.employer_eid),
+        val1s37: s(form.payer_eid),
+        val1s38: s(form.payer_qid),
+        val1s39: s(form.payer_bank),
+        val1s40: s(form.payer_iban),
+        val1s41: s(form.pda),
+        val1s42: s(form.curr_code),
+        val1s43: s(form.ac_code_inv_usd),
+        val1s44: s(form.ref_no_inv_usd),
+        val1s45: s(form.swift_code_inv_usd),
+        val1s46: d(form.payroll_date),
+        val1s47: d(form.fin_year_start),
+        val1s48: d(form.fin_year_end),
+        val1s49: d(form.payroll_cutoff_date),
+        val1n1: n(form.normal_working_hrs),
+        val1n2: n(form.pay_month),
+        val1n3: n(form.pay_year),
+        val1n4: n(form.payroll_day),
+        val1n5: n(form.emp_cnt),
+      } as any);
+    },
+
     deleteConfig: { mode: "rawDelete", payload: (row) => [{ company_code: row.company_code, div_code: row.div_code }] },
+    ediKey: "DIVISION",
   },
   manufacture: {
     title: "Manufacturer Master",
@@ -484,23 +737,70 @@ export const wmsSimpleMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
   },
   partner: {
     title: "Partner Master",
-    subtitle: "Maintain broker and partner contact information.",
+    subtitle: "Maintain broker and partner contact, address, tax TRN, and GL account details.",
     master: "partner",
     gmEndpoint: "partner",
     routeKeys: ["partner", "broker"],
     keyField: "broker_code",
+    fieldsPerRow: 3,
     fields: [
-      { name: "broker_code", label: "Partner Code", required: true, disabledOnEdit: true, width: 150 },
-      { name: "broker_name", label: "Partner Name", required: true, width: 260 },
-      { name: "curr_code", label: "Country", dropdownParam: "DROP_DOWN_COUNTRY", dropdownDisplayFields: ["country_code", "country_name"], dropdownValueKey: "country_code", width: 150, dropdownDisplaySeparator: " - " },
-      { name: "broker_city", label: "City", width: 150 },
-      { name: "broker_contact1", label: "Contact", width: 180 },
-      { name: "broker_telno1", label: "Telephone", width: 150 },
-      { name: "broker_email1", label: "Email", type: "email", width: 220 },
-      { name: "broker_addr1", label: "Address 1", table: false },
-      { name: "broker_addr2", label: "Address 2", table: false },
-      { name: "broker_addr3", label: "Address 3", table: false },
+      // Identity
+      { name: "broker_code", label: "Partner Code", autoGenerated: true, disabledOnEdit: true, width: 140, maxLength: 5, colSpan: 1, tab: "basic", section: "Identity" },
+      { name: "broker_name", label: "Partner Name", required: true, width: 260, maxLength: 110, colSpan: 2, tab: "basic", section: "Identity" },
+      { name: "partner_type", label: "Partner Type", type: "select", options: [
+        { label: "Broker", value: "B" },
+        { label: "Partner", value: "P" },
+        { label: "Agent", value: "A" },
+        { label: "Forwarder", value: "F" },
+        { label: "Customer", value: "C" },
+      ], width: 130, colSpan: 1, tab: "basic", section: "Identity" },
+      { name: "broker_stat", label: "Status", type: "select", options: [
+        { label: "Active", value: "Y" },
+        { label: "Inactive", value: "N" },
+      ], width: 110, colSpan: 1, tab: "basic", section: "Identity" },
+      { name: "price_check", label: "Price Check", type: "select", options: [
+        { label: "Yes", value: "Y" },
+        { label: "No", value: "N" },
+      ], width: 110, colSpan: 1, tab: "basic", section: "Identity" },
+      { name: "country_code", label: "Country", dropdownParam: "DROP_DOWN_COUNTRY", dropdownDisplayFields: ["country_code", "country_name"], dropdownValueKey: "country_code", dropdownDisplaySeparator: " - ", width: 150, maxLength: 5, colSpan: 2, tab: "basic", section: "Identity" },
+      { name: "broker_city", label: "City", dropdownParam: "DROP_DOWN_CITY", dropdownCodeMap: { country_code: "code1" }, dropdownDisplayFields: ["label"], dropdownValueKey: "value", placeholder: "Search or select city...", width: 150, maxLength: 50, colSpan: 2, tab: "basic", section: "Identity" },
+      { name: "territory_code", label: "Territory", dropdownParam: "DROP_DOWN_TERRITORY", dropdownDisplayFields: ["territory_code", "territory_name"], dropdownValueKey: "territory_code", dropdownDisplaySeparator: " - ", width: 150, maxLength: 10, colSpan: 2, tab: "basic", section: "Identity" },
+
+      // Finance & Tax Information (Row 1: Currency[1], GL Account[2], Payment Terms[1], Credit Limit[2] = 6 cols; Row 2: Tax TRN[2], Tax Reg[1], Tax Country[2], In Zone[1] = 6 cols)
+      { name: "curr_code", label: "Currency", dropdownParam: "DROP_DOWN_CURRENCY", dropdownDisplayFields: ["curr_code", "curr_name"], dropdownValueKey: "curr_code", dropdownDisplaySeparator: " - ", width: 130, maxLength: 3, colSpan: 1, tab: "finance", section: "Finance & Tax Details" },
+      { name: "broker_acref", label: "GL Account", dropdownParam: "DROP_DOWN_AC_CODES", dropdownDisplayFields: ["ac_code", "ac_name"], dropdownValueKey: "ac_code", dropdownDisplaySeparator: " - ", width: 260, maxLength: 10, colSpan: 2, tab: "finance", section: "Finance & Tax Details" },
+      { name: "payment_terms", label: "Payment Terms (Days)", type: "number", width: 140, colSpan: 1, tab: "finance", section: "Finance & Tax Details" },
+      { name: "broker_credit", label: "Credit Limit", type: "number", width: 140, colSpan: 2, tab: "finance", section: "Finance & Tax Details" },
+      { name: "trn_no", label: "Tax TRN", width: 150, maxLength: 30, colSpan: 2, tab: "finance", section: "Finance & Tax Details" },
+      { name: "tax_registrd", label: "Tax Registered", type: "select", options: [
+        { label: "Yes", value: "Y" },
+        { label: "No", value: "N" },
+      ], width: 120, colSpan: 1, tab: "finance", section: "Finance & Tax Details" },
+      { name: "tax_country_code", label: "Tax Country", dropdownParam: "DROP_DOWN_COUNTRY", dropdownDisplayFields: ["country_code", "country_name"], dropdownValueKey: "country_code", dropdownDisplaySeparator: " - ", width: 150, maxLength: 5, colSpan: 2, tab: "finance", section: "Finance & Tax Details" },
+      { name: "prin_infze", label: "In Designated Zone", type: "select", options: [
+        { label: "Yes", value: "Y" },
+        { label: "No", value: "N" },
+      ], width: 130, colSpan: 1, tab: "finance", section: "Finance & Tax Details" },
+
+      // Address Details
+      { name: "broker_addr1", label: "Address 1", width: 250, maxLength: 50, tab: "address", section: "Address Details", table: false },
+      { name: "broker_addr2", label: "Address 2", width: 250, maxLength: 50, tab: "address", section: "Address Details", table: false },
+      { name: "broker_addr3", label: "Address 3", width: 250, maxLength: 50, tab: "address", section: "Address Details", table: false },
+      { name: "broker_addr4", label: "Address 4", width: 250, maxLength: 50, tab: "address", section: "Address Details", table: false },
+
+      // Contact Details (Clean Primary Contact)
+      { name: "broker_contact1", label: "Contact Person", width: 180, maxLength: 50, tab: "contact", section: "Contact Details" },
+      { name: "broker_telno1", label: "Telephone", width: 150, maxLength: 50, tab: "contact", section: "Contact Details" },
+      { name: "broker_faxno1", label: "Fax", width: 140, maxLength: 50, tab: "contact", section: "Contact Details", table: false },
+      { name: "broker_email1", label: "Email", type: "email", width: 220, maxLength: 50, tab: "contact", section: "Contact Details" },
+
+      // Customs & License
+      { name: "broker_imp_code", label: "Customs Broker Code", width: 160, maxLength: 25, tab: "customs", section: "Customs & License" },
+      { name: "broker_lic_no", label: "License No", width: 150, maxLength: 25, tab: "customs", section: "Customs & License" },
+      { name: "broker_lic_type", label: "License Type", width: 150, maxLength: 25, tab: "customs", section: "Customs & License" },
+      { name: "importer_code", label: "Importer Code", width: 150, maxLength: 40, tab: "customs", section: "Customs & License" },
     ],
+    // formTabs removed to display all sections on one page
     deleteConfig: { mode: "registered", payload: (row) => [row.broker_code] },
   },
   locationtype: {
@@ -568,111 +868,104 @@ saveEndpoint: (form, { editMode, original }) => {
     routeKeys: ["principal"],
     keyField: "prin_code",
     fieldsPerRow: 5,
-    formTabs: [
-      { key: "basic-info", label: "Basic Info" },
-      { key: "contact-info", label: "Contact Info" },
-      { key: "organization", label: "Organization" },
-      { key: "account-info", label: "Account Info" },
-      { key: "settings", label: "Settings" },
-      { key: "storage-info", label: "Storage Info" },
-    ],
+    // formTabs removed to display all sections on one page
     fields: [
       // Basic Info Tab - Company Details
-      { name: "prin_code", label: "Principal Code", disabledOnEdit: true, width: 160, tab: "basic-info", section: "COMPANY DETAILS", hideOnAdd:true },
-      { name: "prin_name", label: "Principal Name", required: true, width: 280, tab: "basic-info", section: "COMPANY DETAILS", colSpan: 2 },
-      { name: "prin_status", label: "Status", required: true, type: "select", options: [{ label: "Active", value: "A" }, { label: "Inactive", value: "I" }], tab: "basic-info", section: "COMPANY DETAILS" },
-      { name: "prin_city", label: "City", width: 280, tab: "basic-info", section: "COMPANY DETAILS" },
+      { name: "prin_code", label: "Principal Code", autoGenerated: true, disabledOnEdit: true, width: 160, tab: "basic-info", section: "Company Details" },
+      { name: "prin_name", label: "Principal Name", required: true, width: 280, tab: "basic-info", section: "Company Details", colSpan: 2 },
+      { name: "prin_status", label: "Status", required: true, type: "select", options: [{ label: "Active", value: "A" }, { label: "Inactive", value: "I" }], tab: "basic-info", section: "Company Details" },
+      { name: "prin_city", label: "City", dropdownParam: "DROP_DOWN_CITY", dropdownCodeMap: { country_code: "code1" }, dropdownDisplayFields: ["label"], dropdownValueKey: "value", placeholder: "Search or select city...", width: 280, colSpan: 2, tab: "basic-info", section: "Company Details" },
       { name: "country_code", label: "Country", required: true, dropdownParam: "DROP_DOWN_COUNTRY",dropdownDisplayFields: ["country_code", "country_name"], dropdownValueKey: "country_code",
-      dropdownDisplaySeparator: " - ", tab: "basic-info", section: "COMPANY DETAILS" },
-      { name: "prin_addr1", label: "Address 1", type: "textarea", tab: "basic-info", section: "COMPANY DETAILS", colSpan: 2, maxLength: 50 },
-      { name: "prin_addr2", label: "Address 2", type: "textarea", tab: "basic-info", section: "COMPANY DETAILS", colSpan: 2, maxLength: 50 },
-      { name: "prin_addr3", label: "Address 3", type: "textarea", tab: "basic-info", section: "COMPANY DETAILS", maxLength: 50 },
-      { name: "prin_addr4", label: "Address 4", type: "textarea", tab: "basic-info", section: "COMPANY DETAILS", maxLength: 50 },
-      { name: "territory_code", label: "Territory", dropdownParam: "DROP_DOWN_TERRITORY", dropdownCodeMap: { country_code: "code1" },dropdownDisplayFields: ["territory_code", "territory_name"], dropdownValueKey: "territory_code", tab: "basic-info", section: "COMPANY DETAILS" },
-      { name: "sector_code", label: "Sector", tab: "basic-info", section: "COMPANY DETAILS" },
-      { name: "salesman_code", label: "Salesman Code", tab: "basic-info", section: "COMPANY DETAILS", dropdownParam: "DROP_DOWN_SALESMAN", dropdownDisplayFields: ["salesman_code", "salesman_name"], dropdownValueKey: "salesman_code" },
+      dropdownDisplaySeparator: " - ", colSpan: 2, tab: "basic-info", section: "Company Details" },
+      { name: "prin_addr1", label: "Address 1", type: "textarea", tab: "basic-info", section: "Address Details", colSpan: 2, maxLength: 50 },
+      { name: "prin_addr2", label: "Address 2", type: "textarea", tab: "basic-info", section: "Address Details", colSpan: 2, maxLength: 50 },
+      { name: "prin_addr3", label: "Address 3", type: "textarea", tab: "basic-info", section: "Address Details", maxLength: 50 },
+      { name: "prin_addr4", label: "Address 4", type: "textarea", tab: "basic-info", section: "Address Details", maxLength: 50 },
+      { name: "territory_code", label: "Territory", dropdownParam: "DROP_DOWN_TERRITORY", dropdownCodeMap: { country_code: "code1" },dropdownDisplayFields: ["territory_code", "territory_name"], dropdownValueKey: "territory_code", tab: "basic-info", section: "Company Details" },
+      { name: "sector_code", label: "Sector", tab: "basic-info", section: "Company Details" },
+      { name: "salesman_code", label: "Salesman Code", tab: "basic-info", section: "Company Details", dropdownParam: "DROP_DOWN_SALESMAN", dropdownDisplayFields: ["salesman_code", "salesman_name"], dropdownValueKey: "salesman_code" },
       // Basic Info Tab - Contact Information
-      { name: "acc_email", label: "Email Account", type: "email", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_email1", label: "Email 1", type: "email", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_email2", label: "Email 2", type: "email", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_email3", label: "Email 3", type: "email", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_faxno1", label: "Company Fax 1", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_faxno2", label: "Company Fax 2", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_faxno3", label: "Company Fax 3", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_contact1", label: "Contact Person 1", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_contact2", label: "Contact Person 2", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_contact3", label: "Contact Person 3", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_telno1", label: "Telephone 1", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_telno2", label: "Telephone 2", tab: "contact-info", section: "CONTACT INFORMATION" },
-      { name: "prin_telno3", label: "Telephone 3", tab: "contact-info", section: "CONTACT INFORMATION" },
+      { name: "acc_email", label: "Email Account", type: "email", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_email1", label: "Email 1", type: "email", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_email2", label: "Email 2", type: "email", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_email3", label: "Email 3", type: "email", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_faxno1", label: "Company Fax 1", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_faxno2", label: "Company Fax 2", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_faxno3", label: "Company Fax 3", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_contact1", label: "Contact Person 1", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_contact2", label: "Contact Person 2", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_contact3", label: "Contact Person 3", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_telno1", label: "Telephone 1", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_telno2", label: "Telephone 2", tab: "contact-info", section: "Contact Information" },
+      { name: "prin_telno3", label: "Telephone 3", tab: "contact-info", section: "Contact Information" },
       // Basic Info Tab - Organization
-      { name: "div_code", label: "Division", required: true, dropdownParam: "DROP_DOWN_DIVISION", dropdownDisplayFields: ["div_code", "div_name"], dropdownDisplaySeparator: " - ", dropdownValueKey: "div_code", dropdownCodeMap: { company_code: "code1" }, tab: "organization", section: "ORGANIZATION" },
-      { name: "prin_dept_code", label: "Department", required: true, dropdownParam: "DROP_DOWN_DEPT_BASED_ON_DIV", dropdownDisplayFields: ["dept_code", "dept_name"], dropdownDisplaySeparator: " - ", dropdownValueKey: "dept_code", dropdownCodeMap: { div_code: "code1" }, tab: "organization", section: "ORGANIZATION" },
-      { name: "prin_acref", label: "Reference", tab: "organization", section: "ORGANIZATION" },
-      { name: "auto_generate_product_code", label: "Auto Generate Product Code", type: "checkbox", tab: "organization", section: "ORGANIZATION" },
+      { name: "div_code", label: "Division", required: true, dropdownParam: "DROP_DOWN_DIVISION", dropdownDisplayFields: ["div_code", "div_name"], dropdownDisplaySeparator: " - ", dropdownValueKey: "div_code", dropdownCodeMap: { company_code: "code1" }, tab: "organization", section: "Organization and Division" },
+      { name: "prin_dept_code", label: "Department", required: true, dropdownParam: "DROP_DOWN_DEPT_BASED_ON_DIV", dropdownDisplayFields: ["dept_code", "dept_name"], dropdownDisplaySeparator: " - ", dropdownValueKey: "dept_code", dropdownCodeMap: { company_code: "code1", div_code: "code2" }, tab: "organization", section: "Organization and Division" },
+      { name: "prin_acref", label: "Reference", tab: "organization", section: "Organization and Division" },
+      { name: "auto_generate_product_code", label: "Auto Generate Product Code", type: "checkbox", tab: "organization", section: "Organization and Division" },
       // Account Info Tab - Company Registration Information
-      { name: "trn_no", label: "Tax Registered No.", type: "text", tab: "account-info", section: "COMPANY REGISTRATION INFORMATION" },
-      { name: "trn_exp_date", label: "Tax Reg. Expiry Date", type: "date", tab: "account-info", section: "COMPANY REGISTRATION INFORMATION" },
-      { name: "comm_reg_no", label: "Commercial Reg. No.", type: "text", tab: "account-info", section: "COMPANY REGISTRATION INFORMATION" },
-      { name: "comm_reg_exp_date", label: "Commercial Reg. Expiry", type: "date", tab: "account-info", section: "COMPANY REGISTRATION INFORMATION" },
-      { name: "prin_lic_no", label: "License No.", tab: "account-info", section: "COMPANY REGISTRATION INFORMATION" },
-      { name: "prin_lic_type", label: "License Type", tab: "account-info", section: "COMPANY REGISTRATION INFORMATION" },
-      { name: "curr_code", label: "Default Currency", dropdownParam: "DROP_DOWN_CURRENCY", dropdownDisplayFields: ["curr_code", "curr_name"], dropdownDisplaySeparator: " - ", dropdownValueKey: "curr_code", tab: "account-info", section: "COMPANY REGISTRATION INFORMATION" },
-      { name: "prin_infze", label: "In Designated Zone", type: "checkbox", tab: "account-info", section: "COMPANY REGISTRATION INFORMATION" },
+      { name: "trn_no", label: "Tax Registered No.", type: "text", tab: "account-info", section: "Company Registration and Tax" },
+      { name: "trn_exp_date", label: "Tax Reg. Expiry Date", type: "date", tab: "account-info", section: "Company Registration and Tax" },
+      { name: "comm_reg_no", label: "Commercial Reg. No.", type: "text", tab: "account-info", section: "Company Registration and Tax" },
+      { name: "comm_reg_exp_date", label: "Commercial Reg. Expiry", type: "date", tab: "account-info", section: "Company Registration and Tax" },
+      { name: "prin_lic_no", label: "License No.", tab: "account-info", section: "Company Registration and Tax" },
+      { name: "prin_lic_type", label: "License Type", tab: "account-info", section: "Company Registration and Tax" },
+      { name: "curr_code", label: "Default Currency", dropdownParam: "DROP_DOWN_CURRENCY", dropdownDisplayFields: ["curr_code", "curr_name"], dropdownDisplaySeparator: " - ", dropdownValueKey: "curr_code", tab: "account-info", section: "Company Registration and Tax" },
+      { name: "prin_infze", label: "In Designated Zone", type: "checkbox", tab: "account-info", section: "Company Registration and Tax" },
       // Account Info Tab - Account and Credit Information
-      { name: "prin_acref", label: "A/C Reference", tab: "account-info", section: "ACCOUNT AND CREDIT INFORMATION" },
-      { name: "credit_limit", label: "Credit Limit", type: "number", tab: "account-info", section: "ACCOUNT AND CREDIT INFORMATION" },
-      { name: "creditdays", label: "Credit Period (WMS)", type: "number", tab: "account-info", section: "ACCOUNT AND CREDIT INFORMATION" },
-      { name: "creditdays_freight", label: "Credit Freight", type: "number", tab: "account-info", section: "ACCOUNT AND CREDIT INFORMATION" },
+      { name: "prin_acref", label: "GL Account", dropdownParam: "DROP_DOWN_AC_CODES", dropdownDisplayFields: ["ac_code", "ac_name"], dropdownValueKey: "ac_code", dropdownDisplaySeparator: " - ", colSpan: 2, tab: "account-info", section: "Account and Credit Terms" },
+      { name: "credit_limit", label: "Credit Limit", type: "number", tab: "account-info", section: "Account and Credit Terms" },
+      { name: "creditdays", label: "Credit Period (WMS)", type: "number", tab: "account-info", section: "Account and Credit Terms" },
+      { name: "creditdays_freight", label: "Credit Freight", type: "number", tab: "account-info", section: "Account and Credit Terms" },
       // Account Info Tab - Invoice and Transaction History
-      { name: "prin_imp_code", label: "Import Code", tab: "account-info", section: "INVOICE AND TRANSACTION HISTORY" },
-      { name: "parent_prin_code", label: "Parent Principal Code", tab: "account-info", section: "INVOICE AND TRANSACTION HISTORY" },
-      { name: "prin_invdate", label: "Last Invoice Date", type: "date", tab: "account-info", section: "INVOICE AND TRANSACTION HISTORY" },
+      { name: "prin_imp_code", label: "Import Code", tab: "account-info", section: "Invoice and History" },
+      { name: "parent_prin_code", label: "Parent Principal Code", tab: "account-info", section: "Invoice and History" },
+      { name: "prin_invdate", label: "Last Invoice Date", type: "date", tab: "account-info", section: "Invoice and History" },
       // Settings Tab - Pick Rules
-      { name: "pick_wave", label: "Pick Wave", dropdownParam:"DROP_DOWN_PICK_WAVE", dropdownDisplayFields: [ "wave_code","wave_name"],dropdownDisplaySeparator: " - ", dropdownValueKey: "wave_code", tab: "settings", section: "PICK RULES" },
-      { name: "pick_wave_ign_min_exp", label: "Pick Wave (Minimum Exp)", type: "checkbox", tab: "settings", section: "PICK RULES" },
-      { name: "pick_wave_qty_sort", label: "Pick Wave (Least Quantity)", type: "checkbox", tab: "settings", section: "PICK RULES" },
+      { name: "pick_wave", label: "Pick Wave", dropdownParam:"DROP_DOWN_PICK_WAVE", dropdownDisplayFields: [ "wave_code","wave_name"],dropdownDisplaySeparator: " - ", dropdownValueKey: "wave_code", tab: "settings", section: "Pick Rules" },
+      { name: "pick_wave_ign_min_exp", label: "Pick Wave (Minimum Exp)", type: "checkbox", tab: "settings", section: "Pick Rules" },
+      { name: "pick_wave_qty_sort", label: "Pick Wave (Least Quantity)", type: "checkbox", tab: "settings", section: "Pick Rules" },
       // Settings Tab - General Settings
-      { name: "under_value", label: "Allow Undervalue", type: "checkbox", tab: "settings", section: "GENERAL SETTINGS" },
-      { name: "auto_insert_billactivity", label: "Auto Populate Bill", type: "checkbox", tab: "settings", section: "GENERAL SETTINGS" },
-      { name: "prin_charge", label: "Chargeable", type: "checkbox", tab: "settings", section: "GENERAL SETTINGS" },
-      { name: "prin_pricechk", label: "Export Price Check", type: "checkbox", tab: "settings", section: "GENERAL SETTINGS" },
-      { name: "prin_landedpr", label: "Compute Landed Cost", type: "checkbox", tab: "settings", section: "GENERAL SETTINGS" },
-      { name: "auto_job", label: "Auto Job No Generate", type: "checkbox", tab: "settings", section: "GENERAL SETTINGS" },
-      { name: "validate_lotno", label: "Validate Lot No.", type: "checkbox", tab: "settings", section: "GENERAL SETTINGS" },
-      { name: "automate_activity", label: "Automate Activity", type: "checkbox", tab: "settings", section: "GENERAL SETTINGS" },
+      { name: "under_value", label: "Allow Undervalue", type: "checkbox", tab: "settings", section: "General Settings" },
+      { name: "auto_insert_billactivity", label: "Auto Populate Bill", type: "checkbox", tab: "settings", section: "General Settings" },
+      { name: "prin_charge", label: "Chargeable", type: "checkbox", tab: "settings", section: "General Settings" },
+      { name: "prin_pricechk", label: "Export Price Check", type: "checkbox", tab: "settings", section: "General Settings" },
+      { name: "prin_landedpr", label: "Compute Landed Cost", type: "checkbox", tab: "settings", section: "General Settings" },
+      { name: "auto_job", label: "Auto Job No Generate", type: "checkbox", tab: "settings", section: "General Settings" },
+      { name: "validate_lotno", label: "Validate Lot No.", type: "checkbox", tab: "settings", section: "General Settings" },
+      { name: "automate_activity", label: "Automate Activity", type: "checkbox", tab: "settings", section: "General Settings" },
       // Settings Tab - Product and Shipment Settings
-      { name: "storage_productwise", label: "Product Wise Storage", type: "checkbox", tab: "settings", section: "PRODUCT AND SHIPMENT SETTINGS" },
-      { name: "dir_shpmnt", label: "Direct Shipment", type: "checkbox", tab: "settings", section: "PRODUCT AND SHIPMENT SETTINGS" },
-      { name: "perpectual_confirm_allow", label: "Perpetual Confirm Allow", type: "checkbox", tab: "settings", section: "PRODUCT AND SHIPMENT SETTINGS" },
-      { name: "validate_expdate", label: "Outbound Validate Exp Date", type: "date", tab: "settings", section: "PRODUCT AND SHIPMENT SETTINGS" },
-      { name: "minperiod_exppick", label: "Outbound Min Exp Period", type: "number", tab: "settings", section: "PRODUCT AND SHIPMENT SETTINGS" },
-      { name: "rcpt_exp_limit", label: "Inbound Exp Limit (days)", type: "number", tab: "settings", section: "PRODUCT AND SHIPMENT SETTINGS" },
+      { name: "storage_productwise", label: "Product Wise Storage", type: "checkbox", tab: "settings", section: "Product and Shipment Rules" },
+      { name: "dir_shpmnt", label: "Direct Shipment", type: "checkbox", tab: "settings", section: "Product and Shipment Rules" },
+      { name: "perpectual_confirm_allow", label: "Perpetual Confirm Allow", type: "checkbox", tab: "settings", section: "Product and Shipment Rules" },
+      { name: "validate_expdate", label: "Outbound Validate Exp Date", type: "date", tab: "settings", section: "Product and Shipment Rules" },
+      { name: "minperiod_exppick", label: "Outbound Min Exp Period", type: "number", tab: "settings", section: "Product and Shipment Rules" },
+      { name: "rcpt_exp_limit", label: "Inbound Exp Limit (days)", type: "number", tab: "settings", section: "Product and Shipment Rules" },
       // Storage Info Tab - Location
-      { name: "pref_site", label: "Preferred Site", dropdownParam: "DROP_DOWN_SITE", dropdownDisplayFields: ["site_code", "site_name"], dropdownValueKey: "site_code", tab: "storage-info", section: "LOCATION" },
-      { name: "pref_loc_from", label: "Location From", dropdownParam: "DROP_DOWN_LOCATION", dropdownCodeMap: { pref_site: "code1" }, dropdownDisplayFields: ["location_code", "location_name"], dropdownValueKey: "location_code", tab: "storage-info", section: "LOCATION" },
-      { name: "pref_loc_to", label: "Location To", dropdownParam: "DROP_DOWN_LOCATION", dropdownCodeMap: { pref_site: "code1", pref_loc_from: "code2" }, dropdownDisplayFields: ["location_code", "location_name"], dropdownValueKey: "location_code", tab: "storage-info", section: "LOCATION" },
-      { name: "pref_aisle_from", label: "Aisle From", type: "text", tab: "storage-info", section: "LOCATION" },
-      { name: "pref_aisle_to", label: "Aisle To", type: "text", tab: "storage-info", section: "LOCATION" },
-      { name: "pref_col_from", label: "Column From", type: "number", tab: "storage-info", section: "LOCATION" },
-      { name: "pref_col_to", label: "Column To", type: "number", tab: "storage-info", section: "LOCATION" },
+      { name: "pref_site", label: "Preferred Site", dropdownParam: "DROP_DOWN_SITE", dropdownDisplayFields: ["site_code", "site_name"], dropdownValueKey: "site_code", tab: "storage-info", section: "Location Preferences" },
+      { name: "pref_loc_from", label: "Location From", dropdownParam: "DROP_DOWN_LOCATION", dropdownCodeMap: { pref_site: "code1" }, dropdownDisplayFields: ["location_code", "location_name"], dropdownValueKey: "location_code", tab: "storage-info", section: "Location Preferences" },
+      { name: "pref_loc_to", label: "Location To", dropdownParam: "DROP_DOWN_LOCATION", dropdownCodeMap: { pref_site: "code1", pref_loc_from: "code2" }, dropdownDisplayFields: ["location_code", "location_name"], dropdownValueKey: "location_code", tab: "storage-info", section: "Location Preferences" },
+      { name: "pref_aisle_from", label: "Aisle From", type: "text", tab: "storage-info", section: "Location Preferences" },
+      { name: "pref_aisle_to", label: "Aisle To", type: "text", tab: "storage-info", section: "Location Preferences" },
+      { name: "pref_col_from", label: "Column From", type: "number", tab: "storage-info", section: "Location Preferences" },
+      { name: "pref_col_to", label: "Column To", type: "number", tab: "storage-info", section: "Location Preferences" },
       // Storage Info Tab - Site, Service and Storage Details
-      { name: "pref_ht_from", label: "Height From", type: "number", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "pref_ht_to", label: "Height To", type: "number", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
+      { name: "pref_ht_from", label: "Height From", type: "number", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "pref_ht_to", label: "Height To", type: "number", tab: "storage-info", section: "Site, Service and Storage Details" },
       { name: "prin_siteind", label: "Default Site Ind", dropdownParam: "DROP_DOWN_SITE_IND", dropdownDisplayFields: ["site_ind", "ind_desc"],
-        dropdownDisplaySeparator: " - ", dropdownValueKey: "site_ind", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "service_date", label: "Service Date", type: "date", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "storage_type", label: "Storage Type", type: "text", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "default_foc", label: "Default FOC", type: "text", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
+        dropdownDisplaySeparator: " - ", dropdownValueKey: "site_ind", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "service_date", label: "Service Date", type: "date", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "storage_type", label: "Storage Type", type: "text", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "default_foc", label: "Default FOC", type: "text", tab: "storage-info", section: "Site, Service and Storage Details" },
       // Storage Info Tab - Additional Fields
-      { name: "pri_grnno", label: "GRN Number", type: "number", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "prin_license", label: "License", type: "text", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "backorder_pick", label: "Backorder Pick", type: "text", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "box_no", label: "Box Number", type: "text", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "storage_slab_bill", label: "Storage Slab Bill", type: "text", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "free_storage", label: "Free Storage", type: "text", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "displ_siteind_faltarea", label: "Display Site Indicator", type: "text", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
-      { name: "inb_jobwise_bill", label: "Inbound Job Wise Bill", type: "text", tab: "storage-info", section: "SITE, SERVICE AND STORAGE DETAILS" },
+      { name: "pri_grnno", label: "GRN Number", type: "number", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "prin_license", label: "License", type: "text", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "backorder_pick", label: "Backorder Pick", type: "text", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "box_no", label: "Box Number", type: "text", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "storage_slab_bill", label: "Storage Slab Bill", type: "text", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "free_storage", label: "Free Storage", type: "text", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "displ_siteind_faltarea", label: "Display Site Indicator", type: "text", tab: "storage-info", section: "Site, Service and Storage Details" },
+      { name: "inb_jobwise_bill", label: "Inbound Job Wise Bill", type: "text", tab: "storage-info", section: "Site, Service and Storage Details" },
     ],
     saveEndpoint: (form, { editMode, original }) => (editMode ? `principal/${original?.prin_code || form.prin_code}` : "principal"),
     customSave: async (form, context) => {
@@ -707,11 +1000,32 @@ saveEndpoint: (form, { editMode, original }) => {
     routeKeys: ["customer"],
     keyField: "cust_code",
     fields: [
-      { name: "prin_code", label: "Principal Code", required: true, width: 150 },
+    { name: "prin_name", label: "Principal Name", required: true, width: 280, tab: "basic-info", section: "Company Details", colSpan: 2,
+            dropdownParam: "DROP_DOWN_PRINCIPAL", // <-- THIS IS THE PROBLEM
+      dropdownDisplayFields: ["prin_code", "prin_name"], 
+      dropdownValueKey: "prin_code", 
+      dropdownDisplaySeparator: " - " 
+     },
       { name: "cust_code", label: "Customer Code", required: true, disabledOnEdit: true, width: 150 },
       { name: "cust_name", label: "Customer Name", required: true, width: 280 },
-      { name: "curr_code", label: "Currency", width: 130 },
-      { name: "country_code", label: "Country Code", width: 140 },
+{ 
+  name: "curr_code", 
+  label: "Currency", 
+  width: 130,
+  dropdownParam: "DROP_DOWN_CURRENCY",
+  dropdownDisplayFields: ["curr_code", "curr_name"],
+  dropdownDisplaySeparator: " - ",
+  dropdownValueKey: "curr_code"
+},  
+{ 
+  name: "country_code", 
+  label: "Country Code", 
+  width: 140,
+  dropdownParam: "DROP_DOWN_COUNTRY",
+  dropdownDisplayFields: ["country_code", "country_name"],
+  dropdownDisplaySeparator: " - ",
+  dropdownValueKey: "country_code"
+},
       { name: "cust_city", label: "City", width: 150 },
       { name: "cust_contact1", label: "Contact", width: 180 },
       { name: "cust_telno1", label: "Telephone", width: 150 },

@@ -8,6 +8,7 @@ import {
 
   TteJmiConsumType,
 } from "../purchase/Purchaseordertypes";
+import { DiscAmountPercentage, TotalDiscAmount } from "../purchase/Purchaseorderutils";
 import { PurchaseOrderForm, SalesConfig, SalesOrderLineRow, SODocType } from "./SalesOrdertypes";
 
 export const newId = () => `${Date.now()}_${Math.random().toString(36).slice(2)}`;
@@ -26,8 +27,8 @@ export function numberOrZero(value: unknown) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-export function formatAmount(value: number) {
-  const amount = Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+export function formatAmount(value: number, decimals: number) {
+  const amount = Math.abs(value).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   return value < 0 ? `(${amount})` : amount;
 }
 
@@ -56,14 +57,14 @@ export const emptyLineRow = (divCode: string): any => ({
   uppp: 0,
   quantity: 0,
   ex_rate: 1,
-  serial_no:0
+  serial_no: 0
 });
 
 export function emptyForm(editor: PurchaseOrderEditorState): PurchaseOrderForm {
   // Ensure EXPENSE_AC_OPTIONS is defined; fallback to empty string
   const defaultExpenseAc = EXPENSE_AC_OPTIONS?.[0]?.value ?? "";
   return {
-    doc_no: editor?.mode === "edit" ? (editor.row.doc_no ?? 0) : 0,
+    doc_no: editor?.mode === "edit" ? (editor.row.doc_no ?? "") : "",
     doc_date: editor?.mode === "edit" ? editor.row.doc_date || "" : new Date().toISOString().slice(0, 10),
     quotn_no: editor?.mode === "edit" ? editor.row.quotn_no || "" : "",
     quotn_date: editor?.mode === "edit" ? editor.row.quotn_date || "" : "",
@@ -110,23 +111,23 @@ export function emptyForm(editor: PurchaseOrderEditorState): PurchaseOrderForm {
     tax_code: editor?.mode === "edit" ? editor.row.tax_code || "" : "",
     tax_code_name: editor?.mode === "edit" ? editor.row.tax_code_name || "" : "",
     tx_compntcat_code_1: editor?.mode === "edit" ? editor.row.tx_compntcat_code_1 || "" : "",
-    expense_ac_post:
-      editor?.mode === "edit"
-        ? typeof editor.row.expense_ac_post === "string"
-          ? editor.row.expense_ac_post
-          : (editor.row.expense_ac_post as unknown as { value?: string })?.value || defaultExpenseAc
-        : defaultExpenseAc,
+    expense_ac_post: editor?.mode === "edit"
+      ? typeof editor.row.expense_ac_post === "string"
+        ? editor.row.expense_ac_post
+        : (editor.row.expense_ac_post as unknown as { value?: string; })?.value || defaultExpenseAc
+      : defaultExpenseAc,
     print_on_letterhead: editor?.mode === "edit" ? editor.row.print_on_letterhead || "N" : "N",
     project_name: editor?.mode === "edit" ? editor.row.project_name || "" : "",
     pr_no: editor?.mode === "edit" ? editor.row.pr_no || "" : "",
     scope_of_work: editor?.mode === "edit" ? editor.row.scope_of_work || "" : "",
     canceled: editor?.mode === "edit" ? editor.row.canceled || "N" : "N",
-    flow_level_running:
-      editor?.mode === "edit" ? Number(editor.row.flow_level_running ?? editor.row.flow_level ?? 0) : 0,
+    flow_level_running: editor?.mode === "edit" ? Number(editor.row.flow_level_running ?? editor.row.flow_level ?? 0) : 0,
     next_action_by: "",
     sentback_reason: "",
     reject_reason: "",
-  };
+
+
+  } as PurchaseOrderForm;
 }
 
 export async function fetchSalesOrderHeader(
@@ -164,8 +165,17 @@ export async function fetchSalesOrderDetail(
 
   const rows: any[] = Array.isArray(response) ? response : (response?.data ?? []);
 
+
   return rows.map((raw) => {
     const row = lowerRecord(raw as Record<string, unknown>);
+    const grossAmount =
+      numberOrZero(row.unit_price) *
+      (numberOrZero(row.quantity) ||
+        numberOrZero(row.qty_puom) * numberOrZero(row.uppp) + numberOrZero(row.qty_luom));
+    const exactDiscPercent =
+      grossAmount > 0 && numberOrZero(row.disc_price) > 0
+        ? (numberOrZero(row.disc_price) / grossAmount) * 100
+        : numberOrZero(row.disc_percent);
     return {
       id: newId(),
       div_code: text(row.so_div_code ?? row.div_code),
@@ -176,9 +186,9 @@ export async function fetchSalesOrderDetail(
       qty_puom: numberOrZero(row.qty_puom),
       l_uom: text(row.so_l_uom ?? row.l_uom),
       qty_luom: numberOrZero(row.qty_luom),
-      unit_price: numberOrZero( row.unit_price),
+      unit_price: numberOrZero(row.unit_price),
       disc_hdr_percent: numberOrZero(row.disc_hdr_percent),
-      disc_percent: numberOrZero(row.disc_percent),
+      disc_percent: exactDiscPercent,
       disc_price: numberOrZero(row.disc_price),
       tax_pct: numberOrZero(row.tax_pct ?? row.tax_percent),
       tax_amount: numberOrZero(row.tax_amount),
@@ -233,7 +243,7 @@ export async function fetchSalesOrderDetail(
   });
 }
 
-export function buildHeaderPayload(form: PurchaseOrderForm, companyCode?: string, loginid?: string, docType?: SODocType) {
+export function buildHeaderPayload(form: PurchaseOrderForm, companyCode?: string, loginid?: string, docType?: SODocType, rows?: SalesOrderLineRow[]) {
   const refDocNo =
     docType === "SDN"
       ? form.so_doc_no
@@ -274,8 +284,12 @@ export function buildHeaderPayload(form: PurchaseOrderForm, companyCode?: string
 
     remarks: form.remarks,
 
-    disc_hdr_price: form.disc_hdr_price,
-    disc_hdr_percent: form.disc_hdr_percent,
+    disc_hdr_price: (form.discount_scoope || "ITEM") === "ITEM"
+      ? TotalDiscAmount(rows || [])
+      : form.disc_hdr_price,
+    disc_hdr_percent: (form.discount_scoope || "ITEM") === "ITEM" || Number(form.disc_hdr_price) > 0
+      ? DiscAmountPercentage(form, rows || [])
+      : Number(form.disc_hdr_percent || 0),
 
     tx_cat_code: form.tx_cat_code,
     tx_compntcat_code_1: form.tx_compntcat_code_1,
@@ -343,6 +357,9 @@ export function buildHeaderPayload(form: PurchaseOrderForm, companyCode?: string
 
     // SDN reference
     si_ref_doc_no: form.sdn_doc_no,
+    discount_scoope: form.discount_scoope || "ITEM",
+    job_card_no: form.job_card_no
+
   };
 }
 
@@ -389,9 +406,12 @@ export function computePQuantity(row: SalesOrderLineRow): number {
 
 
 // Total discount for the whole line (was missing * quantity before)
+export function amountBeforeDiscPrice(row: SalesOrderLineRow) {
+  return row.unit_price * computeQuantity(row);
+}
+
 export function lineDiscPrice(row: SalesOrderLineRow) {
-  // return row.unit_price * (row.disc_hdr_percent / 100) ;
-  return row.unit_price * (row.disc_percent / 100);
+  return amountBeforeDiscPrice(row) * (row.disc_percent / 100);
 }
 
 export function lineDiscPoPrice(row: SalesOrderLineRow) {
@@ -399,8 +419,11 @@ export function lineDiscPoPrice(row: SalesOrderLineRow) {
 }
 
 export function finalRate(row: SalesOrderLineRow) {
-  return Math.abs(lineDiscPrice(row) - row.unit_price);
+  return Number(
+    (row.unit_price * (1 - row.disc_percent / 100)).toFixed(6)
+  );
 }
+
 
 export function finalPORate(row: SalesOrderLineRow) {
   return Math.abs(lineDiscPoPrice(row) - (row.unit_price ?? 0));
@@ -429,7 +452,7 @@ export function lineNetPOAmount(row: SalesOrderLineRow) {
 }
 
 export function lineTaxAmount(row: SalesOrderLineRow) {
-  return lineNetAmount(row) * (row.tx_compnt_perc_1 / 100);
+  return lineNetAmount(row) * ((row.tx_compnt_perc_1 ?? 0) / 100);
 }
 export function lineTaxpoAmount(row: SalesOrderLineRow) {
   return lineNetPOAmount(row) * ((row.sorder_tx_compnt_perc_1 ?? 0) / 100);
@@ -446,7 +469,7 @@ export function lineLcurrPOAmount(row: SalesOrderLineRow, ex_rate?: number) {
 
 
 export function taxLcurrAmount(row: SalesOrderLineRow, ex_rate?: number) {
-  return lineTaxpoAmount(row) * (ex_rate || 1);
+  return lineTaxAmount(row) * (ex_rate || 1);
 
 }
 
@@ -458,6 +481,8 @@ export function taxLcurrpoAmount(row: SalesOrderLineRow, ex_rate?: number) {
 export function LcurrDisAmount(row: SalesOrderLineRow, ex_rate?: number) {
   return lineLcurrAmount(row, ex_rate) + taxLcurrAmount(row, ex_rate);
 }
+
+
 
 // buildDetailsPayload — uses computed values
 export function buildDetailsPayload(rows: SalesOrderLineRow[], ex_rate?: number) {
@@ -480,14 +505,14 @@ export function buildDetailsPayload(rows: SalesOrderLineRow[], ex_rate?: number)
     disc_hdr_percent: row.disc_hdr_percent,
     disc_hdr_price: lineDiscPrice(row),
 
-    disc_percent: row.disc_percent,
-    disc_price: lineDiscPrice(row),
+    disc_percent: numberOrZero(row.disc_percent),
+    disc_price: numberOrZero(row.disc_price),
 
     net_amount: lineNetAmount(row),
 
     quantity: computeQuantity(row),
 
-    tax_pct: row.tax_pct,
+    tax_pct: numberOrZero(row.tx_compnt_perc_1),
     tax_amount: lineTaxAmount(row),
 
     lcur_amount: lineLcurrAmount(row, ex_rate),
@@ -503,7 +528,7 @@ export function buildDetailsPayload(rows: SalesOrderLineRow[], ex_rate?: number)
     lcur_amount_disc: LcurrDisAmount(row),
 
     tx_compnt_amt_1: lineTaxAmount(row),
-    tx_compnt_perc_1: row.tx_compnt_perc_1,
+    tx_compnt_perc_1: numberOrZero(row.tx_compnt_perc_1),
     tx_compnt_1_expmt: row.tx_compnt_1_expmt,
 
     // SO
@@ -534,7 +559,10 @@ export async function runWorkflow(
 ) {
   return upsertBulkSaleseEntryApi(
     {
-      header: buildHeaderPayload(form, companyCode, loginid, docType),
+      header: {
+        ...buildHeaderPayload(form, companyCode, loginid, docType, rows),
+        cancelled: status === "CANCELED" ? "Y" : form.canceled || "N",
+      },
       details: buildDetailsPayload(rows, form.ex_rate),
       company_code: companyCode || "",
       loginid: loginid || "ADMIN",

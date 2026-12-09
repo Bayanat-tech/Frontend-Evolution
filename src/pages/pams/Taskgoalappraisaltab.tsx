@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useAuth } from "../../state/AuthContext";
 import { pamsSelect } from "../../api/pams";
 
@@ -8,6 +8,7 @@ interface Props {
   docNo: string;
   employeeCode: string;
   onRowsChange?: (rows: Row[]) => void;
+  onGrandTotalChange?: (total: number) => void;   
   isVisible?: boolean;
 }
 
@@ -28,40 +29,24 @@ function num(val: unknown): number {
 }
 
 const S = {
-  wrapper: {
-    width: "100%", height: "420px", overflowY: "auto" as const,
-    border: "1px solid #ddd", fontFamily: "inherit", fontSize: "11px",
-  },
+  wrapper: { width: "100%", height: "420px", overflowY: "auto" as const, border: "1px solid #ddd", fontFamily: "inherit", fontSize: "11px" },
   table: { width: "100%", borderCollapse: "collapse" as const, tableLayout: "fixed" as const },
-  th: {
-    background: "#f8f8f8", borderBottom: "1px solid #ddd", borderRight: "1px solid #eee",
-    padding: "8px 10px", textAlign: "left" as const, fontWeight: 600,
-    fontSize: "11px", color: "#333", position: "sticky" as const,
-    top: 0, zIndex: 1, whiteSpace: "nowrap" as const,
-  },
-  td: {
-    borderBottom: "1px solid #eee", padding: "8px 10px",
-    verticalAlign: "middle" as const, background: "#fff",
-  },
-  tdPinned: {
-    borderTop: "2px solid #ddd", padding: "8px 10px",
-    background: "#f8f8f8", fontWeight: 600, fontSize: "11px",
-  },
-  ratingSelect: {
-    width: "70px", border: "1px solid #ccc", borderRadius: "4px",
-    padding: "3px 6px", fontSize: "11px", textAlign: "center" as const,
-    outline: "none", backgroundColor: "#fff", cursor: "pointer",
-  },
-  totalGreen: { color: "#2e7d32", fontWeight: 600 },
+  th: { background: "#f8f8f8", borderBottom: "1px solid #ddd", borderRight: "1px solid #eee", padding: "8px 10px", textAlign: "left" as const, fontWeight: 600, fontSize: "11px", color: "#333", position: "sticky" as const, top: 0, zIndex: 1, whiteSpace: "nowrap" as const },
+  td: { borderBottom: "1px solid #eee", padding: "8px 10px", verticalAlign: "middle" as const, background: "#fff" },
+  tdPinned: { borderTop: "2px solid #ddd", padding: "8px 10px", background: "#f8f8f8", fontWeight: 600, fontSize: "12px", position: "sticky" as const, bottom: 0, zIndex: 2 },
+  ratingSelect: { width: "70px", border: "1px solid #ccc", borderRadius: "4px", padding: "3px 6px", fontSize: "11px", textAlign: "center" as const, outline: "none", backgroundColor: "#fff", cursor: "pointer" },
+  totalGreen: { color: "#1e9b22", fontWeight: 600 },
+  totalBlue: { color: "#1976d2", fontWeight: 600, fontSize: "12px" },
   emptyMsg: { padding: "40px", textAlign: "center" as const, color: "#9ca3af", fontSize: "13px" },
 };
 
 const TaskGoalAppraisalTab: React.FC<Props> = ({
-  docNo, employeeCode, onRowsChange,
+  docNo, employeeCode, onRowsChange, onGrandTotalChange,
 }) => {
   const { user }    = useAuth();
   const loginid     = user?.loginid || user?.username || "";
   const companyCode = user?.company_code || "";
+
   const [rows,      setRows]      = useState<Row[]>([]);
   const [rowStates, setRowStates] = useState<Record<string, RowState>>({});
   const [loading,   setLoading]   = useState(true);
@@ -101,10 +86,19 @@ const TaskGoalAppraisalTab: React.FC<Props> = ({
   }, [rowStates, rows, onRowsChange]);
 
   const grandTotal = useMemo(() => {
-    let t = 0;
-    rows.forEach((row) => { t += rowStates[text(row.KPI_CODE)]?.TOTAL ?? num(row.TOTAL); });
-    return Number(t.toFixed(2));
-  }, [rows, rowStates]);
+  let t = 0;
+  rows.forEach((row) => { t += rowStates[text(row.KPI_CODE)]?.TOTAL ?? num(row.TOTAL); });
+  return Math.round(t);   
+}, [rows, rowStates]);
+
+const totalWeightage = useMemo(
+  () => rows.reduce((sum, row) => sum + num(row.STANDARD_WEIGHTAGE), 0),
+  [rows]
+);
+
+  useEffect(() => {
+    if (onGrandTotalChange) onGrandTotalChange(grandTotal);
+  }, [grandTotal, onGrandTotalChange]);
 
   const handleRatingChange = (row: Row, value: string) => {
     const key = text(row.KPI_CODE);
@@ -169,12 +163,16 @@ const TaskGoalAppraisalTab: React.FC<Props> = ({
           })}
         </tbody>
         <tfoot>
-          <tr>
-            <td style={S.tdPinned} /><td style={S.tdPinned}>Total</td>
-            <td style={S.tdPinned} /><td style={S.tdPinned} />
-            <td style={{ ...S.tdPinned, textAlign: "center", ...S.totalGreen }}>{grandTotal}</td>
-          </tr>
-        </tfoot>
+  <tr>
+    <td style={S.tdPinned} />
+    <td style={S.tdPinned}>Total</td>
+    <td style={{ ...S.tdPinned, textAlign: "center", color: totalWeightage === 100 ? "#4135dc" : "#c62828" }}>
+      {totalWeightage}
+    </td>
+    <td style={S.tdPinned} />
+   <td style={{ ...S.tdPinned, textAlign: "center", ...S.totalBlue }}>{grandTotal}</td>
+  </tr>
+</tfoot>
       </table>
     </div>
   );

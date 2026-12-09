@@ -6,6 +6,11 @@ export type AccountTreeNode = {
   parent_code?: string | null;
   level: number;
   children: AccountTreeNode[];
+  ac_active?: string;
+  ac_status?: string;
+  approved_by?: string;
+  delete_blocked?: boolean;
+  delete_block_reason?: string | null;
 };
 // Ac-Tree Level5
 export type ApprovalDetail={
@@ -76,6 +81,22 @@ export async function deleteAccountTreeNode(level: number, code: string) {
   return response.data;
 }
 
+export async function downloadAccountTemplate() {
+  const response = await api.get("/api/finance/master/ac_tree/download_template", {
+    responseType: "blob",
+  });
+  return response.data;
+}
+
+export async function importAccounts(payload: { accounts?: any[]; fileData?: string }) {
+  const response = await api.post<ApiResponse<{ total: number; imported: number; failed: number; errors?: any[] }>>(
+    "/api/finance/master/ac_tree/import",
+    payload
+  );
+  if (!response.data.success) throw new Error(response.data.message || "Failed to import accounts");
+  return response.data;
+}
+
 function normalizeAccountTree(raw: unknown): AccountTreeNode[] {
   const source = unwrapTreePayload(raw);
   if (!Array.isArray(source)) return [];
@@ -127,6 +148,11 @@ function normalizeAccountTreeNode(raw: unknown, index: number): AccountTreeNode 
     parent_code: text(record.parent_code ?? record.PARENT_CODE) || null,
     level: Number.isFinite(level) ? level : 1,
     children: normalizeAccountTree(children),
+    ac_active: text(record.ac_active ?? record.AC_ACTIVE),
+    ac_status: text(record.ac_status ?? record.AC_STATUS),
+    approved_by: text(record.approved_by ?? record.APPROVED_BY),
+    delete_blocked: record.delete_blocked === true || record.DELETE_BLOCKED === true,
+    delete_block_reason: text(record.delete_block_reason ?? record.DELETE_BLOCK_REASON) || null,
   };
 }
 
