@@ -96,6 +96,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
     allowed_workspace_tabs?: string[];
     read_only_workspace_tabs?: string[];
     default_workspace_tab?: string;
+    can_manage_settings?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -414,7 +415,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
                 </button>
               )}
 
-              {(userNav?.user_team === "ADMIN" || !userNav) && (
+              {userNav?.can_manage_settings && (
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(true)}
