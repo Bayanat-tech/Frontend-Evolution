@@ -75,6 +75,12 @@ export async function deleteWaybillMaster(kind: WaybillMasterKind, id: number) {
   assertSuccess(data, "Unable to delete waybill master entry");
 }
 
+export async function importWaybillMaster(kind: WaybillMasterKind, rows: Record<string, string>[]) {
+  const { data } = await api.post<ApiResponse<{ count: number }>>(`/api/vms/waybill-masters/${kind}/import`, { rows });
+  assertSuccess(data, "Unable to import waybill master data");
+  return data;
+}
+
 export type WaybillRequest = {
   id?: number;
   waybill_load_number: string;

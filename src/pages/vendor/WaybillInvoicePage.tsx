@@ -1,4 +1,4 @@
-import { Edit2, FileText, LoaderCircle, Save, Trash2, UploadCloud, X } from "lucide-react";
+import { ArrowLeft, Edit2, FileText, LoaderCircle, Save, Trash2, UploadCloud, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { GlobalWorkerOptions } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -325,6 +325,68 @@ export function WaybillInvoicePage() {
     <WaybillRevenuePage />
   </section>;
 
+  if (editing) {
+    return (
+      <section className="grid gap-4">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+          <div className="h-1 w-full bg-[#00378C]" />
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                disabled={saving}
+                aria-label="Back to list"
+                title="Back to list"
+                onClick={() => setEditing(null)}
+              >
+                <ArrowLeft size={15} />
+              </Button>
+              <div>
+                <h1 className="m-0 text-lg font-semibold tracking-tight text-foreground">Edit waybill — {editing.waybill_load_number}</h1>
+                <p className="m-0 text-xs text-muted-foreground">Update waybill details and save changes.</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" disabled={saving} onClick={() => setEditing(null)}><X size={15} /> Cancel</Button>
+              <Button type="submit" form="waybill-edit-form" disabled={saving}><Save size={15} /> {saving ? "Saving..." : "Save"}</Button>
+            </div>
+          </div>
+        </div>
+        <AutoDismissAlert notice={notice} onClose={() => setNotice(null)} />
+        <Card>
+          <CardContent className="pt-5">
+            <form id="waybill-edit-form" onSubmit={(event) => void saveEdit(event)} className="grid gap-4">
+              <div className="grid gap-3 md:grid-cols-2">
+                {fieldLabels.map(([key, label]) => (
+                  <label key={key} className="grid gap-1 text-sm">
+                    <span className="font-medium text-muted-foreground">{label} *</span>
+                    {key === "vendor_name" ? (
+                      <VendorDropdown
+                        value={String(editing[key] || "")}
+                        vendors={vendors}
+                        disabled={saving}
+                        onChange={(next) => setEditing((current) => current ? { ...current, [key]: next } : current)}
+                      />
+                    ) : (
+                      <Input
+                        required
+                        disabled={saving}
+                        value={String(editing[key] || "")}
+                        onChange={(event) => setEditing((current) => current ? { ...current, [key]: event.target.value } : current)}
+                      />
+                    )}
+                  </label>
+                ))}
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      </section>
+    );
+  }
+
   return (
     <section className="grid gap-4">
       <VendorPageHeader
@@ -416,45 +478,6 @@ export function WaybillInvoicePage() {
           exportFilename="waybill-invoices.csv"
         />
       </div>
-      <Dialog
-        open={Boolean(editing)}
-        title="Edit waybill"
-        description={editing ? `Waybill # ${editing.waybill_load_number}` : undefined}
-        compact
-        wide
-        onClose={() => { if (!saving) setEditing(null); }}
-      >
-        {editing && (
-          <form onSubmit={(event) => void saveEdit(event)} className="grid gap-4">
-            <div className="grid gap-3 md:grid-cols-2">
-              {fieldLabels.map(([key, label]) => (
-                <label key={key} className="grid gap-1 text-sm">
-                  <span className="font-medium text-muted-foreground">{label} *</span>
-                  {key === "vendor_name" ? (
-                    <VendorDropdown
-                      value={String(editing[key] || "")}
-                      vendors={vendors}
-                      disabled={saving}
-                      onChange={(next) => setEditing((current) => current ? { ...current, [key]: next } : current)}
-                    />
-                  ) : (
-                    <Input
-                      required
-                      disabled={saving}
-                      value={String(editing[key] || "")}
-                      onChange={(event) => setEditing((current) => current ? { ...current, [key]: event.target.value } : current)}
-                    />
-                  )}
-                </label>
-              ))}
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" disabled={saving} onClick={() => setEditing(null)}><X size={15} /> Cancel</Button>
-              <Button type="submit" disabled={saving}><Save size={15} /> {saving ? "Saving..." : "Save"}</Button>
-            </div>
-          </form>
-        )}
-      </Dialog>
       <Dialog
         open={Boolean(deleteTarget)}
         title="Delete waybill"
