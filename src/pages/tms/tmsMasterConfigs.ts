@@ -1,6 +1,19 @@
 import React from "react";
 import { tmsApi } from "../../api/tms";
 import type { WmsSimpleMasterConfig } from "../wms/WmsSimpleMasterPage";
+import { getDynamicLookup } from "../../api/lookups";
+
+
+const loadTms = async (user: unknown, parameter: string) => {
+  const u = user as { loginid: string; company_code: string };
+  const rows = await getDynamicLookup({
+    parameter,
+    loginid: u.loginid,
+    code1: u.company_code,
+  });
+  return { tableData: rows as Record<string, unknown>[], count: rows.length };
+};
+
 
 export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
   driver: {
@@ -137,27 +150,31 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       passport_expdt: row.passport_expdt || row.PASSPORT_EXPDT ? String(row.passport_expdt || row.PASSPORT_EXPDT).slice(0, 10) : "",
       join_date: row.join_date || row.JOIN_DATE ? String(row.join_date || row.JOIN_DATE).slice(0, 10) : "",
     }),
-    customLoad: async () => {
-      const res = await tmsApi.getDrivers();
-      const list = (res?.data || []).map((d: any) => ({
-        ...d,
-        emp_id: d.EMP_ID || d.emp_id,
-        emp_name: d.EMP_NAME || d.emp_name,
-        driving_lic_no: d.DRIVING_LIC_NO || d.driving_lic_no,
-        issue_place: d.ISSUE_PLACE || d.issue_place,
-        issue_date: d.ISSUE_DATE || d.issue_date ? String(d.ISSUE_DATE || d.issue_date).slice(0, 10) : "",
-        valid_upto: d.VALID_UPTO || d.valid_upto ? String(d.VALID_UPTO || d.valid_upto).slice(0, 10) : "",
-        passport_no: d.PASSPORT_NO || d.passport_no,
-        passport_expdt: d.PASSPORT_EXPDT || d.passport_expdt ? String(d.PASSPORT_EXPDT || d.passport_expdt).slice(0, 10) : "",
-        join_date: d.JOIN_DATE || d.join_date ? String(d.JOIN_DATE || d.join_date).slice(0, 10) : "",
-        mobile_no: d.MOBILE_NO || d.mobile_no,
-        phone_no: d.PHONE_NO || d.phone_no,
-        e_mail: d.E_MAIL || d.e_mail,
-        permanent_address: d.PERMANENT_ADDRESS || d.permanent_address,
-        empstatus_code: d.EMPSTATUS_CODE || d.empstatus_code || "ACTIVE",
-      }));
-      return { tableData: list, count: list.length };
-    },
+    // customLoad: async () => {
+    //   const res = await tmsApi.getDrivers();
+    //   const list = (res?.data || []).map((d: any) => ({
+    //     ...d,
+    //     emp_id: d.EMP_ID || d.emp_id,
+    //     emp_name: d.EMP_NAME || d.emp_name,
+    //     driving_lic_no: d.DRIVING_LIC_NO || d.driving_lic_no,
+    //     issue_place: d.ISSUE_PLACE || d.issue_place,
+    //     issue_date: d.ISSUE_DATE || d.issue_date ? String(d.ISSUE_DATE || d.issue_date).slice(0, 10) : "",
+    //     valid_upto: d.VALID_UPTO || d.valid_upto ? String(d.VALID_UPTO || d.valid_upto).slice(0, 10) : "",
+    //     passport_no: d.PASSPORT_NO || d.passport_no,
+    //     passport_expdt: d.PASSPORT_EXPDT || d.passport_expdt ? String(d.PASSPORT_EXPDT || d.passport_expdt).slice(0, 10) : "",
+    //     join_date: d.JOIN_DATE || d.join_date ? String(d.JOIN_DATE || d.join_date).slice(0, 10) : "",
+    //     mobile_no: d.MOBILE_NO || d.mobile_no,
+    //     phone_no: d.PHONE_NO || d.phone_no,
+    //     e_mail: d.E_MAIL || d.e_mail,
+    //     permanent_address: d.PERMANENT_ADDRESS || d.permanent_address,
+    //     empstatus_code: d.EMPSTATUS_CODE || d.empstatus_code || "ACTIVE",
+    //   }));
+    //   return { tableData: list, count: list.length };
+    // },
+
+
+    customLoad: (user) => loadTms(user, "TMS_DRIVER_MST"),
+
     customSave: async (form) => {
       const payload = {
         emp_id: form.emp_id,
@@ -269,24 +286,26 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         table: false,
       },
     ],
-    customLoad: async () => {
-      const res = await tmsApi.getVehicles();
-      const list = (res?.data || []).map((v: any) => ({
-        ...v,
-        vehicle_no: v.VEHICLE_NO || v.vehicle_no,
-        vehicle_regno: v.VEHICLE_REGNO || v.vehicle_regno,
-        vehicle_type: v.VEHICLE_TYPE || v.vehicle_type,
-        vehicle_weight: v.VEHICLE_WEIGHT ?? v.vehicle_weight,
-        vehicle_volume: v.VEHICLE_VOLUME ?? v.vehicle_volume,
-        transporter_code: v.TRANSPORTER_CODE || v.transporter_code,
-        vehicle_desc: v.VEHICLE_DESC || v.vehicle_desc,
-        asset_code: v.ASSET_CODE || v.asset_code,
-        is_asset: v.IS_ASSET || v.is_asset || (v.ASSET_CODE ? "Y" : "N"),
-        chassis_no: v.CHASSIS_NO || v.chassis_no,
-        engine_no: v.ENGINE_NO || v.engine_no,
-      }));
-      return { tableData: list, count: list.length };
-    },
+    // customLoad: async () => {
+    //   const res = await tmsApi.getVehicles();
+    //   const list = (res?.data || []).map((v: any) => ({
+    //     ...v,
+    //     vehicle_no: v.VEHICLE_NO || v.vehicle_no,
+    //     vehicle_regno: v.VEHICLE_REGNO || v.vehicle_regno,
+    //     vehicle_type: v.VEHICLE_TYPE || v.vehicle_type,
+    //     vehicle_weight: v.VEHICLE_WEIGHT ?? v.vehicle_weight,
+    //     vehicle_volume: v.VEHICLE_VOLUME ?? v.vehicle_volume,
+    //     transporter_code: v.TRANSPORTER_CODE || v.transporter_code,
+    //     vehicle_desc: v.VEHICLE_DESC || v.vehicle_desc,
+    //     asset_code: v.ASSET_CODE || v.asset_code,
+    //     is_asset: v.IS_ASSET || v.is_asset || (v.ASSET_CODE ? "Y" : "N"),
+    //     chassis_no: v.CHASSIS_NO || v.chassis_no,
+    //     engine_no: v.ENGINE_NO || v.engine_no,
+    //   }));
+    //   return { tableData: list, count: list.length };
+
+    // },
+    customLoad: (user) => loadTms(user, "TMS_VEHICLE_MST"),
     customRowActions: (row: any, reload: () => Promise<void>) => {
       const isRegistered = Boolean(row.is_asset === "Y" || row.IS_ASSET === "Y" || row.asset_code || row.ASSET_CODE);
       const vehNo = String(row.vehicle_no || row.VEHICLE_NO || "");
@@ -395,18 +414,22 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     defaults: {
       vehicle: "Y",
     },
-    customLoad: async () => {
-      const res = await tmsApi.getVehicleTypes();
-      const list = (res?.data || []).map((item: any) => ({
-        ...item,
-        vtype_code: item.VTYPE_CODE || item.vtype_code,
-        vtype_name: item.VTYPE_NAME || item.vtype_name,
-        vehicle_weight: item.VEHICLE_WEIGHT ?? item.vehicle_weight,
-        vehicle_volume: item.VEHICLE_VOLUME ?? item.vehicle_volume,
-        vehicle: item.VEHICLE === "N" ? "N" : "Y",
-      }));
-      return { tableData: list, count: list.length };
-    },
+    // customLoad: async () => {
+    //   const res = await tmsApi.getVehicleTypes();
+    //   const list = (res?.data || []).map((item: any) => ({
+    //     ...item,
+    //     vtype_code: item.VTYPE_CODE || item.vtype_code,
+    //     vtype_name: item.VTYPE_NAME || item.vtype_name,
+    //     vehicle_weight: item.VEHICLE_WEIGHT ?? item.vehicle_weight,
+    //     vehicle_volume: item.VEHICLE_VOLUME ?? item.vehicle_volume,
+    //     vehicle: item.VEHICLE === "N" ? "N" : "Y",
+    //   }));
+    //   return { tableData: list, count: list.length };
+
+    // },
+  customLoad: (user) => loadTms(user, "TMS_VEHICLETYPE_MST"),
+
+
     customSave: async (form) => {
       const payload = {
         vtype_code: form.vtype_code,
@@ -466,11 +489,14 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         section: "Location & Destination Details",
       },
     ],
-    customLoad: async () => {
-      const res = await tmsApi.getLocations();
-      const list = res?.data || [];
-      return { tableData: list, count: list.length };
-    },
+    // customLoad: async () => {
+    //   const res = await tmsApi.getLocations();
+    //   const list = res?.data || [];
+    //   return { tableData: list, count: list.length };
+    // },
+    customLoad: (user) => loadTms(user, "TMS_Source_Destination_location_mst"),
+
+
     customSave: async (form) => {
       const payload = {
         point_code: form.point_code,
@@ -550,18 +576,20 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       curr_code: "OMR",
       fuel_rate: 0,
     },
-    customLoad: async () => {
-      const res = await tmsApi.getFuelTypes();
-      const list = (res?.data || []).map((item: any) => ({
-        ...item,
-        fueltype_code: item.FUELTYPE_CODE || item.fueltype_code,
-        fueltype_name: item.FUELTYPE_NAME || item.fueltype_name,
-        uom_code: item.UOM_CODE || item.uom_code || "LTR",
-        fuel_rate: item.FUEL_RATE ?? item.fuel_rate ?? 0,
-        curr_code: item.CURR_CODE || item.curr_code || "OMR",
-      }));
-      return { tableData: list, count: list.length };
-    },
+    // customLoad: async () => {
+    //   const res = await tmsApi.getFuelTypes();
+    //   const list = (res?.data || []).map((item: any) => ({
+    //     ...item,
+    //     fueltype_code: item.FUELTYPE_CODE || item.fueltype_code,
+    //     fueltype_name: item.FUELTYPE_NAME || item.fueltype_name,
+    //     uom_code: item.UOM_CODE || item.uom_code || "LTR",
+    //     fuel_rate: item.FUEL_RATE ?? item.fuel_rate ?? 0,
+    //     curr_code: item.CURR_CODE || item.curr_code || "OMR",
+    //   }));
+    //   return { tableData: list, count: list.length };
+    // },
+
+    customLoad: (user) => loadTms(user, "TMS_FUEL_TYPE_MST"),
     customSave: async (form) => {
       const payload = {
         fueltype_code: form.fueltype_code,
@@ -640,19 +668,20 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         section: "Route Definition & Stages",
       },
     ],
-    customLoad: async () => {
-      const res = await tmsApi.getRoutes();
-      const list = (res?.data || []).map((item: any) => ({
-        ...item,
-        route_no: item.ROUTE_NO ?? item.route_no,
-        seq_no: item.SEQ_NO ?? item.seq_no,
-        route_name: item.ROUTE_NAME || item.route_name,
-        from_point: item.FROM_POINT || item.from_point,
-        to_point: item.TO_POINT || item.to_point,
-        kilometer: item.KILOMETER ?? item.kilometer ?? 0,
-      }));
-      return { tableData: list, count: list.length };
-    },
+    // customLoad: async () => {
+    //   const res = await tmsApi.getRoutes();
+    //   const list = (res?.data || []).map((item: any) => ({
+    //     ...item,
+    //     route_no: item.ROUTE_NO ?? item.route_no,
+    //     seq_no: item.SEQ_NO ?? item.seq_no,
+    //     route_name: item.ROUTE_NAME || item.route_name,
+    //     from_point: item.FROM_POINT || item.from_point,
+    //     to_point: item.TO_POINT || item.to_point,
+    //     kilometer: item.KILOMETER ?? item.kilometer ?? 0,
+    //   }));
+    //   return { tableData: list, count: list.length };
+    // },
+    customLoad: (user) => loadTms(user, "TMS_ROUTES_MST"),
     customSave: async (form) => {
       const payload = {
         route_no: Number(form.route_no || 1),
@@ -700,15 +729,16 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         section: "Policy Details",
       },
     ],
-    customLoad: async () => {
-      const res = await tmsApi.getPolicyTypes();
-      const list = (res?.data || []).map((item: any) => ({
-        ...item,
-        policy_type: item.POLICY_TYPE || item.policy_type,
-        policy_type_name: item.POLICY_TYPE_NAME || item.policy_type_name,
-      }));
-      return { tableData: list, count: list.length };
-    },
+    // customLoad: async () => {
+    //   const res = await tmsApi.getPolicyTypes();
+    //   const list = (res?.data || []).map((item: any) => ({
+    //     ...item,
+    //     policy_type: item.POLICY_TYPE || item.policy_type,
+    //     policy_type_name: item.POLICY_TYPE_NAME || item.policy_type_name,
+    //   }));
+    //   return { tableData: list, count: list.length };
+    // },
+    customLoad: (user) => loadTms(user, "TMS_POLICY_TYPES_MST"),
     customSave: async (form) => {
       const payload = {
         policy_type: form.policy_type,
@@ -751,15 +781,16 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         section: "Violation Definition",
       },
     ],
-    customLoad: async () => {
-      const res = await tmsApi.getFineTypes();
-      const list = (res?.data || []).map((item: any) => ({
-        ...item,
-        fine_code: item.FINE_CODE || item.fine_code,
-        fine_name: item.FINE_NAME || item.fine_name,
-      }));
-      return { tableData: list, count: list.length };
-    },
+    // customLoad: async () => {
+    //   const res = await tmsApi.getFineTypes();
+    //   const list = (res?.data || []).map((item: any) => ({
+    //     ...item,
+    //     fine_code: item.FINE_CODE || item.fine_code,
+    //     fine_name: item.FINE_NAME || item.fine_name,
+    //   }));
+    //   return { tableData: list, count: list.length };
+    // },
+    customLoad: (user) => loadTms(user, "TMS_FINE_TYPES_MST"),
     customSave: async (form) => {
       const payload = {
         fine_code: form.fine_code,
@@ -830,19 +861,21 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         section: "Billing & Accounts",
       },
     ],
-    customLoad: async () => {
-      const res = await tmsApi.getActivities();
-      const list = (res?.data || []).map((item: any) => ({
-        ...item,
-        activity_code: item.ACTIVITY_CODE || item.activity_code,
-        activity: item.ACTIVITY || item.activity,
-        activity_group_code: item.ACTIVITY_GROUP_CODE || item.activity_group_code,
-        cost: item.COST ?? item.cost ?? 0,
-        bill: item.BILL ?? item.bill ?? 0,
-        exp_sub_type: item.EXP_SUB_TYPE || item.exp_sub_type,
-      }));
-      return { tableData: list, count: list.length };
-    },
+    // customLoad: async () => {
+    //   const res = await tmsApi.getActivities();
+    //   const list = (res?.data || []).map((item: any) => ({
+    //     ...item,
+    //     activity_code: item.ACTIVITY_CODE || item.activity_code,
+    //     activity: item.ACTIVITY || item.activity,
+    //     activity_group_code: item.ACTIVITY_GROUP_CODE || item.activity_group_code,
+    //     cost: item.COST ?? item.cost ?? 0,
+    //     bill: item.BILL ?? item.bill ?? 0,
+    //     exp_sub_type: item.EXP_SUB_TYPE || item.exp_sub_type,
+    //   }));
+    //   return { tableData: list, count: list.length };
+    // },
+    customLoad: (user) => loadTms(user, "TMS_TRANS_ACTIVITIES_MST"),
+
   },
 
   asset: {
@@ -900,18 +933,19 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         section: "Accounting",
       },
     ],
-    customLoad: async () => {
-      const res = await tmsApi.getAssets();
-      const list = (res?.data || []).map((item: any) => ({
-        ...item,
-        asset_id: item.ASSET_ID || item.asset_id,
-        asset_name: item.ASSET_NAME || item.asset_name,
-        reg_no: item.REG_NO || item.reg_no,
-        chassis_no: item.CHASSIS_NO || item.chassis_no,
-        engine_no: item.ENGINE_NO || item.engine_no,
-        price: item.PRICE ?? item.price ?? 0,
-      }));
-      return { tableData: list, count: list.length };
-    },
+    // customLoad: async () => {
+    //   const res = await tmsApi.getAssets();
+    //   const list = (res?.data || []).map((item: any) => ({
+    //     ...item,
+    //     asset_id: item.ASSET_ID || item.asset_id,
+    //     asset_name: item.ASSET_NAME || item.asset_name,
+    //     reg_no: item.REG_NO || item.reg_no,
+    //     chassis_no: item.CHASSIS_NO || item.chassis_no,
+    //     engine_no: item.ENGINE_NO || item.engine_no,
+    //     price: item.PRICE ?? item.price ?? 0,
+    //   }));
+    //   return { tableData: list, count: list.length };
+    // },
+    customLoad: (user) => loadTms(user, "TMS_ASSETS_Register_MST")
   },
 };
