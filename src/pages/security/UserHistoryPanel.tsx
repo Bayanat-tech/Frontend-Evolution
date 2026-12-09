@@ -145,7 +145,7 @@ export function UserHistoryPanel({ tenant }: { tenant: string }) {
 
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
         <Button
-          variant={subTab === 'signups' ? 'primary' : 'outline'}
+          variant={subTab === 'signups' ? 'default' : 'outline'}
           size="sm"
           onClick={() => {
             setSubTab('signups');
@@ -155,7 +155,7 @@ export function UserHistoryPanel({ tenant }: { tenant: string }) {
           Public signups ({data.signups.count})
         </Button>
         <Button
-          variant={subTab === 'users' ? 'primary' : 'outline'}
+          variant={subTab === 'users' ? 'default' : 'outline'}
           size="sm"
           onClick={() => {
             setSubTab('users');
