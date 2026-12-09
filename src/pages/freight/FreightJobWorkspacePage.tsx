@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { ArrowLeft, ArrowRight, TrendingUp, Ban, Bell,  CheckCircle2, ClipboardList, FileText, Info, PackageCheck, Plane, Plus, ReceiptText, RefreshCw, Search, Ship, Truck, WalletCards } from "lucide-react";
+import { ArrowLeft, ArrowRight, TrendingUp, Ban, Bell, CheckCircle2, ShieldCheck, ClipboardList, FileText, Info, PackageCheck, Plane, Plus, ReceiptText, RefreshCw, Search, Ship, Truck, WalletCards, AlertTriangle, FileCheck, Landmark, Sliders, Sparkles } from "lucide-react";
 import { api } from "../../api/client";
 import type { LookupRow } from "../../api/lookups";
 import { Button } from "../../components/ui/Button";
@@ -15,9 +15,13 @@ import { FreightJobPage } from "./FreightJobPage";
 import { FreightPacklistPage } from "./FreightPacklistPage";
 import { FreightJobActivitiesPage } from "./FreightJobActivitiesPage";
 import { FreightJobFollowupTab } from "./FreightJobFollowupTabs";
+import { FreightJobTrackingTab } from "./FreightJobTrackingTab";
+import { FreightNotificationDrawer } from "./FreightNotificationDrawer";
 import { FreightJobFinancialAuditDialog } from "../../components/freight/FreightJobFinancialAuditDialog";
+import { FreightTrackerSettingsDialog } from "./FreightTrackerSettingsDialog";
+import { FreightSmartJobCreationDialog } from "../../components/freight/FreightSmartJobCreationDialog";
 
-type JobTab = "job" | "packlist" | "alerts" | "instructions" | "documents" | "deposits" | "activities";
+type JobTab = "job" | "packlist" | "documents" | "activities" | "tracking" | "alerts" | "instructions" | "deposits";
 type WorkspaceMode = "list" | "steps";
 
 const modeLabel = {
@@ -50,14 +54,12 @@ const modeIcon = {
   land: Truck,
 };
 
-const tabs: { key: JobTab; label: string; icon: typeof ClipboardList; ready: boolean }[] = [
+const tabs: { key: JobTab; label: string; icon: any; ready: boolean }[] = [
   { key: "job", label: "Job / File", icon: ClipboardList, ready: true },
   { key: "packlist", label: "Pack List", icon: PackageCheck, ready: true },
-  { key: "alerts", label: "Alerts", icon: Bell, ready: true },
-  { key: "instructions", label: "Instructions", icon: Info, ready: true },
   { key: "documents", label: "Documents", icon: FileText, ready: true },
-  // { key: "deposits", label: "Deposits", icon: WalletCards, ready: true },
   { key: "activities", label: "Service & Activities", icon: ReceiptText, ready: true },
+  { key: "tracking", label: "Live Milestones & Tracking", icon: ShieldCheck, ready: true },
 ];
 
 const listingTabs = [
@@ -85,6 +87,49 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
   const [message, setMessage] = useState("");
   const [auditJob, setAuditJob] = useState<LookupRow | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [smartDocOpen, setSmartDocOpen] = useState(false);
+  const [userNav, setUserNav] = useState<{
+    user_team?: string;
+    user_role?: string;
+    user_assigned_stage?: number | null;
+    allowed_workspace_tabs?: string[];
+    read_only_workspace_tabs?: string[];
+    default_workspace_tab?: string;
+    can_manage_settings?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const fetchUserNav = async () => {
+      try {
+        const res = await api.post<{ success: boolean; data: any }>("/api/freight/tracker/user-nav", {
+          company_code: companyCode,
+          loginid: userRecord.loginid || userRecord.user_id || "admin",
+          flow_code: "NORMAL_IMPORT",
+        });
+        if (active && res.data?.success && res.data?.data) {
+          setUserNav(res.data.data);
+        }
+      } catch (err) {
+        console.warn("Could not load user tracker nav:", err);
+      }
+    };
+    void fetchUserNav();
+    return () => {
+      active = false;
+    };
+  }, [companyCode, userRecord.loginid, userRecord.user_id]);
+
+  const visibleTabs = useMemo(() => {
+    if (!userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.length === 0) {
+      return tabs;
+    }
+    return tabs.filter((t) => userNav.allowed_workspace_tabs!.includes(t.key));
+  }, [userNav]);
+
+  const canCreateJob = !userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.includes("job");
+  const canSeeFinance = !userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.includes("activities");
 
   const openFinancialAudit = (row: LookupRow) => {
     setAuditJob(row);
@@ -124,6 +169,13 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
   }, [initialTab, targetDirection, targetMode]);
 
   useEffect(() => {
+    if (!userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.length === 0) return;
+    if (!userNav.allowed_workspace_tabs.includes(activeTab)) {
+      setActiveTab((userNav.default_workspace_tab as JobTab) || (userNav.allowed_workspace_tabs[0] as JobTab));
+    }
+  }, [activeTab, userNav]);
+
+  useEffect(() => {
     if (!openRecordNo) return;
     if (text(freightSearchRecord || {}, "record_type").toUpperCase() !== "JOB") return;
     const prinCode = text(freightSearchRecord || {}, "prin_code");
@@ -132,8 +184,8 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
       company_code: companyCode,
       prin_code: prinCode,
       job_no: openRecordNo,
-    }), "job");
-  }, [companyCode, freightSearchRecord, openRecordNo]);
+    }), (userNav?.default_workspace_tab as JobTab) || "job");
+  }, [companyCode, freightSearchRecord, openRecordNo, userNav?.default_workspace_tab]);
 
   const columns = useMemo<ColumnDef<LookupRow>[]>(() => [
     {
@@ -141,7 +193,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
       header: "Job No",
       size: 130,
       cell: ({ row }) => (
-        <button type="button" className="freight-table-link font-semibold text-primary hover:underline" onClick={() => openSteps(row.original, "job")}>
+        <button type="button" className="freight-table-link font-semibold text-primary hover:underline" onClick={() => openSteps(row.original, (userNav?.default_workspace_tab as JobTab) || "job")}>
           {text(row.original, "job_no")}
         </button>
       ),
@@ -153,8 +205,95 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
     { accessorKey: "hawb", header: targetMode === "air" ? "HAWB" : "House Ref", size: 130 },
     { accessorKey: "port_code_name", header: "Origin", size: 90, cell: ({ row }) => text(row.original, "port_code_name") || text(row.original, "port_code") },
     { accessorKey: "destination_name", header: "Destination", size: 115, cell: ({ row }) => text(row.original, "destination_port_name") || text(row.original, "destination_port") },
-    { accessorKey: "invoice_date", header: "Invoice", size: 110, cell: ({ row }) => text(row.original, "invoice_date") ? <StatusChip tone="green" label="Invoiced" /> : <StatusChip tone="slate" label="Pending" /> },
-    { accessorKey: "canceled", header: "Status", size: 95, cell: ({ row }) => text(row.original, "canceled") === "Y" ? <StatusChip tone="red" label="Cancelled" /> : <StatusChip tone="green" label="Open" /> },
+    { accessorKey: "invoice_date", header: "Invoice", size: 100, cell: ({ row }) => text(row.original, "invoice_date") ? <StatusChip tone="green" label="Invoiced" /> : <StatusChip tone="slate" label="Pending" /> },
+    {
+      id: "milestone_stage",
+      header: "Live Milestone",
+      size: 140,
+      cell: ({ row }) => {
+        const stage = text(row.original, "current_stage");
+        const level = text(row.original, "current_level");
+        const status = text(row.original, "tracker_status");
+        if (!stage) {
+          return (
+            <button
+              type="button"
+              onClick={() => openSteps(row.original, "tracking")}
+              className="text-[11px] font-semibold text-blue-600 hover:underline cursor-pointer"
+            >
+              + Start Tracking
+            </button>
+          );
+        }
+        return (
+          <button
+            type="button"
+            onClick={() => openSteps(row.original, "tracking")}
+            className="flex items-center gap-1.5 cursor-pointer text-left"
+          >
+            <span
+              className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold ${
+                status === "COMPLETED"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : status === "ON_HOLD"
+                  ? "bg-amber-100 text-amber-900 border border-amber-300"
+                  : "bg-blue-100 text-[#00378C]"
+              }`}
+            >
+              L{level || "1"}: {stage.replace(/_/g, " ")}
+            </span>
+          </button>
+        );
+      },
+    },
+    {
+      id: "operational_risk",
+      header: "Operational Alerts",
+      size: 150,
+      cell: ({ row }) => {
+        const onHoldCount = Number(text(row.original, "on_hold_count") || "0");
+        const holdEntity = text(row.original, "active_hold_entity");
+        const doDaysStr = text(row.original, "do_days_left");
+        const missingDocs = Number(text(row.original, "missing_mandatory_docs") || "0");
+
+        const hasDo = Boolean(doDaysStr);
+        const doDays = hasDo ? Number(doDaysStr) : null;
+
+        return (
+          <div className="flex flex-wrap items-center gap-1">
+            {onHoldCount > 0 && (
+              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+                ⚠️ HELD: {holdEntity || "Review"}
+              </span>
+            )}
+            {doDays !== null && (
+              <span
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                  doDays < 0
+                    ? "bg-rose-100 text-rose-800 border border-rose-300 animate-pulse"
+                    : doDays <= 3
+                    ? "bg-amber-100 text-amber-800 border border-amber-300 animate-pulse"
+                    : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                }`}
+              >
+                DO: {doDays < 0 ? `${Math.abs(doDays)}d Expired` : `${doDays}d Left`}
+              </span>
+            )}
+            {missingDocs > 0 && (
+              <span className="px-1.5 py-0.5 rounded-md text-[9.5px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                {missingDocs} Req Docs
+              </span>
+            )}
+            {onHoldCount === 0 && (doDays === null || doDays > 3) && missingDocs === 0 && (
+              <span className="text-[11px] text-emerald-600 font-medium flex items-center gap-0.5">
+                <CheckCircle2 size={12} /> Clear
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    { accessorKey: "canceled", header: "Status", size: 85, cell: ({ row }) => text(row.original, "canceled") === "Y" ? <StatusChip tone="red" label="Cancelled" /> : <StatusChip tone="green" label="Open" /> },
     {
       id: "actions",
       header: "Actions",
@@ -169,30 +308,32 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
 
         return (
           <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              disabled={!isConfirmed}
-              onClick={() => openFinancialAudit(row.original)}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold transition-all shadow-2xs border ${
-                isConfirmed
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
-                  : "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-60"
-              }`}
-              title={
-                isConfirmed
-                  ? "Open Financial Audit 360°"
-                  : "Job must be Confirmed to view Financial 360°"
-              }
-            >
-              <TrendingUp size={11} className={isConfirmed ? "text-emerald-700" : "text-slate-400"} />
-              <span>Financial 360°</span>
-            </button>
+            {canSeeFinance && (
+              <button
+                type="button"
+                disabled={!isConfirmed}
+                onClick={() => openFinancialAudit(row.original)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold transition-all shadow-2xs border ${
+                  isConfirmed
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                    : "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-60"
+                }`}
+                title={
+                  isConfirmed
+                    ? "Open Financial Audit 360°"
+                    : "Job must be Confirmed to view Financial 360°"
+                }
+              >
+                <TrendingUp size={11} className={isConfirmed ? "text-emerald-700" : "text-slate-400"} />
+                <span>Financial 360°</span>
+              </button>
+            )}
             <Button
               type="button"
               size="sm"
               variant="ghost"
               className="freight-table-text-action h-6 px-1.5 text-xs text-slate-600 hover:text-slate-900"
-              onClick={() => openSteps(row.original, "job")}
+              onClick={() => openSteps(row.original, (userNav?.default_workspace_tab as JobTab) || "job")}
             >
               Steps <ArrowRight size={13} />
             </Button>
@@ -200,7 +341,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
         );
       },
     },
-  ], [targetMode]);
+  ], [targetMode, canSeeFinance, userNav]);
 
   const health = useMemo(() => buildHealth(rows), [rows]);
   const filteredRows = useMemo(() => rows.filter((row) => filterJobByStatus(row, activeStatus)), [activeStatus, rows]);
@@ -210,11 +351,24 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
     setWorkspaceActions(null);
   }, [activeTab]);
 
-  function openSteps(row: LookupRow | null, tab: JobTab) {
+  function openSteps(row: LookupRow | null, tab?: JobTab) {
     setSelectedJob(row ? normalizeLookupRow(row) : null);
-    setActiveTab(tab);
+    const fallbackTab = (userNav?.default_workspace_tab as JobTab) || (userNav?.allowed_workspace_tabs?.[0] as JobTab) || "job";
+    const requestedTab = tab || fallbackTab;
+    const isAllowed = !userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.includes(requestedTab);
+    const targetTab = isAllowed ? requestedTab : fallbackTab;
+    setActiveTab(targetTab);
     setMode("steps");
   }
+
+  useEffect(() => {
+    if (userNav?.allowed_workspace_tabs && userNav.allowed_workspace_tabs.length > 0) {
+      if (!userNav.allowed_workspace_tabs.includes(activeTab)) {
+        const fallback = (userNav.default_workspace_tab as JobTab) || (userNav.allowed_workspace_tabs[0] as JobTab) || "tracking";
+        setActiveTab(fallback);
+      }
+    }
+  }, [userNav, activeTab]);
 
   if (mode === "list") {
     return (
@@ -247,14 +401,43 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
           columns={columns}
           data={filteredRows}
           actionButton={
-            <div className="flex items-center gap-2"><button
-              type="button"
-              onClick={() => openSteps(null, "job")}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground hover:opacity-90 transition-all text-xs font-medium shadow-sm cursor-pointer"
-            >
-              <Plus size={14} />
-              Add Job
-            </button><FinanceListActionsMenu onExport={() => exportToCsv(filteredRows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key.toLowerCase(), value]))), columns, `freight-${targetMode}-${targetDirection}-jobs.csv`)} onRefresh={() => void loadRows()} /></div>
+            <div className="flex items-center gap-2">
+              <FreightNotificationDrawer />
+              {canCreateJob && (
+                <button
+                  type="button"
+                  onClick={() => setSmartDocOpen(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 hover:from-blue-100 hover:to-indigo-100 dark:from-blue-950/40 dark:to-indigo-950/40 dark:text-blue-300 dark:border-blue-800 transition-all text-xs font-semibold shadow-xs cursor-pointer"
+                  title="Upload shipping document PDF to extract B/L, containers, and create verified job"
+                >
+                  <Sparkles size={14} className="text-blue-600 dark:text-blue-400" />
+                  <span>Smart PDF Ingestion</span>
+                </button>
+              )}
+
+              {userNav?.can_manage_settings && (
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary transition-all text-xs font-medium cursor-pointer text-foreground shadow-xs"
+                  title="Configure Company Workflow & Notification Settings"
+                >
+                  <Sliders size={14} className="text-blue-600 dark:text-blue-400" />
+                  <span>Workflow & Alerts</span>
+                </button>
+              )}
+              {canCreateJob && (
+                <button
+                  type="button"
+                  onClick={() => openSteps(null, "job")}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground hover:opacity-90 transition-all text-xs font-medium shadow-sm cursor-pointer"
+                >
+                  <Plus size={14} />
+                  Add Job
+                </button>
+              )}
+              <FinanceListActionsMenu onExport={() => exportToCsv(filteredRows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key.toLowerCase(), value]))), columns, `freight-${targetMode}-${targetDirection}-jobs.csv`)} onRefresh={() => void loadRows()} />
+            </div>
           }
           loading={loading}
           searchValue={query}
@@ -267,7 +450,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
           pageSize={25}
           enableExport={false}
           exportFilename={`freight-${targetMode}-${targetDirection}-jobs.csv`}
-          onRowClick={(row) => openSteps(row, "job")}
+          onRowClick={(row) => openSteps(row, (userNav?.default_workspace_tab as JobTab) || "job")}
           rowClassName={(row) =>
             text(row, "canceled") === "Y"
               ? "bg-red-50/70"
@@ -275,6 +458,25 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
                 ? "bg-emerald-50/70"
                 : "bg-blue-50/50"
           }
+        />
+
+        <FreightTrackerSettingsDialog
+          open={settingsOpen}
+          onClose={() => {
+            setSettingsOpen(false);
+            void loadRows();
+          }}
+        />
+
+        <FreightSmartJobCreationDialog
+          open={smartDocOpen}
+          onClose={() => {
+            setSmartDocOpen(false);
+            void loadRows();
+          }}
+          onJobCreated={() => {
+            void loadRows();
+          }}
         />
 
         {auditJob && (
@@ -343,7 +545,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
           </div>
           <div className="freight-workspace-command-slot">{workspaceActions}</div>
           <div className="freight-workspace-tabs">
-            {tabs.map((tab, idx) => {
+            {visibleTabs.map((tab, idx) => {
               const Icon = tab.icon;
               const active = activeTab === tab.key;
               return (
@@ -351,14 +553,13 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
                   key={tab.key}
                   type="button"
                   className={`freight-workspace-tab ${active ? "active" : ""}`}
-                  disabled={tab.key !== "job" && !text(selectedJob || {}, "job_no")}
-                  title={tab.key !== "job" && !text(selectedJob || {}, "job_no") ? "Save the job first to continue" : tab.label}
+                  disabled={tab.key !== "job" && tab.key !== "tracking" && !text(selectedJob || {}, "job_no")}
+                  title={tab.key !== "job" && tab.key !== "tracking" && !text(selectedJob || {}, "job_no") ? "Save the job first to continue" : tab.label}
                   aria-pressed={active}
                   onClick={() => setActiveTab(tab.key)}
                 >
                   <Icon size={14} className={active ? "text-primary" : "text-muted-foreground"} />
                   <span>{tab.label}</span>
-
                 </button>
               );
             })}
@@ -382,7 +583,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
           initialJob={selectedJob}
           startMode="editor"
           screen="packlist"
-          readOnly={selectedJobReadOnly}
+          readOnly={selectedJobReadOnly || Boolean(userNav?.read_only_workspace_tabs?.includes("packlist"))}
           onEmbeddedActionsChange={setWorkspaceActions}
           onEmbeddedList={returnToList}
         />
@@ -392,6 +593,15 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
       {activeTab === "documents" && <FreightJobFollowupTab target={target} kind="documents" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
       {activeTab === "deposits" && <FreightJobFollowupTab target={target} kind="deposits" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
       {activeTab === "activities" && <FreightJobActivitiesPage target={target} initialJob={selectedJob} startMode={selectedJob ? "editor" : "list"} screen="activities" readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
+      {activeTab === "tracking" && (
+        <FreightJobTrackingTab
+          target={target}
+          initialJob={selectedJob}
+          readOnly={selectedJobReadOnly}
+          onEmbeddedActionsChange={setWorkspaceActions}
+          onEmbeddedList={returnToList}
+        />
+      )}
 
     </section>
   );
