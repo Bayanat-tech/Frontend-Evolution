@@ -450,7 +450,9 @@ export const FreightTrackerSettingsDialog: React.FC<{
                     Stage-by-Stage Roles & Department Assignment
                   </h4>
                   <span className="text-[11px] text-slate-500">
-                    Stages 1 to {lastLevel} are active. Stages {lastLevel + 1} to 7 are bypassed for this flow profile.
+                    {lastLevel >= 7
+                      ? "All 7 operational stages are active."
+                      : `Stages 1 to ${lastLevel} are active. Stages ${lastLevel + 1} to 7 are bypassed for this flow profile.`}
                   </span>
                 </div>
 

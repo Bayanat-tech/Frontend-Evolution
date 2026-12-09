@@ -34,6 +34,8 @@ import { useAuth } from "../../state/AuthContext";
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export interface TrackerDashboardData {
+  lastLevel?: number;
+  levelCounts?: Record<number, number>;
   summary: {
     activeShipments: number;
     completedShipments: number;
@@ -96,13 +98,14 @@ export interface TrackerDashboardData {
   }>;
 }
 
-const STAGES_CONFIG = [
-  { key: "CUSTOMER", label: "Customer Upload", icon: FileText, color: "border-sky-500 bg-sky-50/50 dark:bg-sky-950/20 text-sky-700 dark:text-sky-300" },
-  { key: "FFD_REVIEW", label: "FFD Review", icon: FileCheck, color: "border-blue-500 bg-blue-50/50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-300" },
-  { key: "IN_PROGRESS", label: "Clearance In Progress", icon: Sparkles, color: "border-amber-500 bg-amber-50/50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300" },
-  { key: "TRANSPORT", label: "Transport Dispatch", icon: Truck, color: "border-purple-500 bg-purple-50/50 dark:bg-purple-950/20 text-purple-700 dark:text-purple-300" },
-  { key: "DC_TRANSPORT", label: "DC Offloading", icon: Warehouse, color: "border-teal-500 bg-teal-50/50 dark:bg-teal-950/20 text-teal-700 dark:text-teal-300" },
-  { key: "COMPLETED", label: "Completed", icon: CheckCircle2, color: "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300" },
+const TRACKER_LEVEL_STAGES = [
+  { level: 1, taskType: "FFD_REVIEW", label: "FFD Review", subtitle: "B/L & ETA", icon: FileCheck, color: "border-blue-500 bg-blue-50/50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-300" },
+  { level: 2, taskType: "PRO_PERMITS", label: "PRO Permits", subtitle: "Ministry & Health", icon: ShieldCheck, color: "border-sky-500 bg-sky-50/50 dark:bg-sky-950/20 text-sky-700 dark:text-sky-300" },
+  { level: 3, taskType: "CUSTOMS_BAYAN", label: "Customs Bayan", subtitle: "Declaration & Duty", icon: Landmark, color: "border-amber-500 bg-amber-50/50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300" },
+  { level: 4, taskType: "SHIPPING_LINE_DO", label: "Delivery Order", subtitle: "DO & Validity", icon: Ship, color: "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-300" },
+  { level: 5, taskType: "CCRO", label: "CCRO / Police", subtitle: "Port Gate Pass", icon: Lock, color: "border-violet-500 bg-violet-50/50 dark:bg-violet-950/20 text-violet-700 dark:text-violet-300" },
+  { level: 6, taskType: "TRANSPORT", label: "Transport", subtitle: "Fleet & Trucks", icon: Truck, color: "border-purple-500 bg-purple-50/50 dark:bg-purple-950/20 text-purple-700 dark:text-purple-300" },
+  { level: 7, taskType: "DC_OFFLOAD", label: "DC Offloading", subtitle: "Warehouse Gate", icon: Warehouse, color: "border-teal-500 bg-teal-50/50 dark:bg-teal-950/20 text-teal-700 dark:text-teal-300" },
 ];
 
 export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (jobNo: string) => void }) {
@@ -180,6 +183,10 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
     offloadedContainers: 0,
     doExpiringCount: 0,
   };
+
+  const activeLastLevel = data?.lastLevel || 7;
+  const activeLevelStages = TRACKER_LEVEL_STAGES.filter((s) => s.level <= activeLastLevel);
+  const levelCounts = data?.levelCounts || {};
 
   const stageCounts = data?.stageCounts || {
     CUSTOMER: 0,
@@ -345,72 +352,82 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
             <Layers className="h-4 w-4 text-blue-600" />
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Live Stage Funnel</h2>
           </div>
-          <span className="text-xs text-slate-500">End-to-End Milestone Flow</span>
+          <span className="text-xs text-slate-500">{activeLastLevel}-Stage Configured Milestone Flow</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {STAGES_CONFIG.map((stage, idx) => {
-            const count = stageCounts[stage.key as keyof typeof stageCounts] || 0;
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+          {activeLevelStages.map((stage) => {
+            const count = Number(levelCounts[stage.level] ?? 0);
             const Icon = stage.icon;
             return (
               <div
-                key={stage.key}
-                className={`relative flex flex-col justify-between rounded-xl border p-3.5 transition hover:shadow-md ${stage.color}`}
+                key={stage.taskType}
+                className={`relative flex flex-col justify-between rounded-xl border p-3 transition hover:shadow-md ${stage.color}`}
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    Step {idx + 1}
+                    L{stage.level}
                   </span>
                   <Icon className="h-4 w-4 opacity-75" />
                 </div>
                 <div className="my-2">
-                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">{stage.label}</div>
+                  <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">{stage.label}</div>
                   <div className="text-2xl font-black text-slate-900 dark:text-slate-100">{count}</div>
                 </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                  {stage.key === "IN_PROGRESS" ? "Parallel clearance" : "Active jobs"}
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {stage.subtitle}
                 </div>
               </div>
             );
           })}
+          <div className="relative flex flex-col justify-between rounded-xl border border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 p-3 transition hover:shadow-md">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                Done
+              </span>
+              <CheckCircle2 className="h-4 w-4 opacity-75" />
+            </div>
+            <div className="my-2">
+              <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">Completed</div>
+              <div className="text-2xl font-black text-slate-900 dark:text-slate-100">{stageCounts.COMPLETED || summary.completedShipments || 0}</div>
+            </div>
+            <div className="text-[10px] text-emerald-600 dark:text-emerald-400">
+              Closed jobs
+            </div>
+          </div>
         </div>
 
-        {/* Clearance In-Progress Breakdown (Permit, Bayan, DO, CCRO) */}
+        {/* Operational Task Breakdown Across Configured Levels */}
         <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800/80">
           <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-            Clearance In-Progress Breakdown (Parallel Level Sub-tasks):
+            Active Milestone Task Breakdown (Live Queue by Stage):
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              { type: "FFD_REVIEW", label: "FFD Review", icon: FileText },
-              { type: "PERMIT", label: "PRO Ministry Permits", icon: ShieldCheck },
-              { type: "BAYAN", label: "Customs Bayan", icon: Landmark },
-              { type: "DO", label: "Shipping Line DO", icon: Ship },
-            ].map((sub) => {
-              const taskInfo = taskPipeline[sub.type] || { active: 0, on_hold: 0, completed: 0 };
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+            {activeLevelStages.map((sub) => {
+              const taskInfo = taskPipeline[sub.taskType] || { active: 0, on_hold: 0, completed: 0 };
               const SubIcon = sub.icon;
               return (
                 <div
-                  key={sub.type}
+                  key={sub.taskType}
                   className="rounded-lg border border-slate-100 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-800/50"
                 >
-                  <div className="flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
-                    <span className="flex items-center gap-1">
-                      <SubIcon className="h-3.5 w-3.5 text-slate-500" />
-                      {sub.label}
+                  <div className="flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 gap-1">
+                    <span className="flex items-center gap-1 truncate">
+                      <SubIcon className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                      <span className="truncate">{sub.label}</span>
                     </span>
-                    <span className="font-bold text-slate-900 dark:text-slate-100">
-                      {taskInfo.active + taskInfo.on_hold} open
+                    <span className="font-bold text-slate-900 dark:text-slate-100 shrink-0">
+                      {taskInfo.active + taskInfo.on_hold}
                     </span>
                   </div>
-                  <div className="mt-2 flex items-center gap-2 text-[10px]">
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px]">
                     <span className="rounded bg-blue-100 px-1.5 py-0.5 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 font-semibold">
                       {taskInfo.active} active
                     </span>
                     {taskInfo.on_hold > 0 && (
                       <span className="rounded bg-red-100 px-1.5 py-0.5 text-red-700 dark:bg-red-900/40 dark:text-red-300 font-semibold">
-                        {taskInfo.on_hold} on hold
+                        {taskInfo.on_hold} hold
                       </span>
                     )}
                     <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 font-semibold">

@@ -301,9 +301,12 @@ export function FreightJobTrackingTab({
     user_team?: string;
     user_role?: string;
     user_assigned_stage?: number | null;
+    customer_code?: string | null;
+    customer_name?: string | null;
     allowed_workspace_tabs?: string[];
     read_only_workspace_tabs?: string[];
     default_workspace_tab?: string;
+    can_manage_settings?: boolean;
     activeTabs: NavTabConfig[];
     hiddenTabs: NavTabConfig[];
   } | null>(null);
@@ -1003,15 +1006,17 @@ export function FreightJobTrackingTab({
                   <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  title="Mail & Alert Admin Settings (Team CCs & Daily Digest)"
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 hover:text-white hover:bg-white/15 transition cursor-pointer"
-                >
-                  <Settings size={14} />
-                  <span className="hidden sm:inline">Mail Admin</span>
-                </button>
+                {navConfig?.can_manage_settings && (
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    title="Mail & Alert Admin Settings (Team CCs & Daily Digest)"
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 hover:text-white hover:bg-white/15 transition cursor-pointer"
+                  >
+                    <Settings size={14} />
+                    <span className="hidden sm:inline">Mail Admin</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1164,8 +1169,60 @@ export function FreightJobTrackingTab({
         </div>
       </div>
 
+      {/* ── Customer Document Portal Banner (Shown when logged in as CUSTOMER) ── */}
+      {navConfig?.user_team === "CUSTOMER" && (
+        <div className="bg-gradient-to-r from-sky-50 via-blue-50 to-indigo-50 border border-sky-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#00378C] text-white flex items-center justify-center shrink-0">
+              <FileText size={18} />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-bold text-slate-900 m-0">Customer Document Submission & Live Tracking</h3>
+                {(navConfig.customer_name || navConfig.customer_code) && (
+                  <span className="px-2 py-0.5 rounded-full bg-white text-slate-800 text-[10.5px] font-bold border border-sky-200">
+                    {navConfig.customer_name || navConfig.customer_code}
+                    {navConfig.customer_code ? ` (${navConfig.customer_code})` : ""}
+                  </span>
+                )}
+                <span className="px-2 py-0.5 rounded-full bg-sky-100 text-[#00378C] text-[10.5px] font-bold border border-sky-200">
+                  {standardDocs.filter((d) => d.collected).length} / {standardDocs.length} Docs Uploaded
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 mt-0.5 m-0">
+                Upload your Commercial Invoice, Packing List, B/L, and Certificates (or split a combined PDF) and monitor clearance stages below.
+              </p>
+            </div>
+          </div>
+
+          {!readOnly && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSplitPdfOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 text-xs font-semibold cursor-pointer transition shadow-2xs"
+              >
+                <Scissors size={14} />
+                <span>Split Bundled PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAttachmentContextDocNr("");
+                  setAttachmentOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#00378C] hover:bg-[#002d72] text-white text-xs font-semibold cursor-pointer transition shadow-xs"
+              >
+                <Paperclip size={14} />
+                <span>Upload PDF / Document</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ── 4. Main 2-Column Workbench: Active Stage Form + Document Checklist Tray ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Column: Active Stage Workbench */}
         <div className="lg:col-span-8 xl:col-span-9 space-y-4">
           {currentTab && (
@@ -1488,9 +1545,12 @@ export function FreightJobTrackingTab({
                         <tr>
                           <th className="p-2.5">Container No</th>
                           <th className="p-2.5">Type</th>
+                          <th className="p-2.5">Seal No</th>
+                          <th className="p-2.5">Status</th>
                           <th className="p-2.5">Truck Plate</th>
                           <th className="p-2.5">Driver</th>
-                          <th className="p-2.5">Status</th>
+                          <th className="p-2.5">Phone</th>
+                          <th className="p-2.5">Offloaded</th>
                           <th className="p-2.5 text-right">Action</th>
                         </tr>
                       </thead>
@@ -1532,19 +1592,23 @@ export function FreightJobTrackingTab({
                           <td className="p-3 font-mono text-slate-600 text-xs">{c.DRIVER_PHONE || "—"}</td>
                           <td className="p-3 text-slate-500 text-xs">{formatTrackingDateTime(c.OFFLOADED_AT)}</td>
                           <td className="p-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedContainerNo(containerNo);
-                                setAssignTruckPlate(truckPlate === "—" ? "" : truckPlate);
-                                setAssignDriverName(c.DRIVER_NAME || "");
-                                setAssignDriverPhone(c.DRIVER_PHONE || "");
-                                setAssignModalOpen(true);
-                              }}
-                              className="px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] text-[11px] font-semibold cursor-pointer transition border border-blue-200 shadow-2xs"
-                            >
-                              Update Truck
-                            </button>
+                            {!currentTab.isReadOnly && currentTask?.STATUS !== "COMPLETED" ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedContainerNo(containerNo);
+                                  setAssignTruckPlate(truckPlate === "—" ? "" : truckPlate);
+                                  setAssignDriverName(c.DRIVER_NAME || "");
+                                  setAssignDriverPhone(c.DRIVER_PHONE || "");
+                                  setAssignModalOpen(true);
+                                }}
+                                className="px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] text-[11px] font-semibold cursor-pointer transition border border-blue-200 shadow-2xs"
+                              >
+                                Update Truck
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">Locked</span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1571,7 +1635,7 @@ export function FreightJobTrackingTab({
                   </div>
 
                   {/* Offload Buttons per container */}
-                  <div className="space-y-2">
+                  <div className="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
                     <label className="text-xs font-semibold text-slate-700">
                       Offload Stamp Action (Syncs PowerBuilder TF_CONTAINER_DET)
                     </label>
@@ -1683,6 +1747,260 @@ export function FreightJobTrackingTab({
               </p>
             </div>
           )}
+
+          {/* ── 5. Bottom Tabs: Containers Live Monitor, Audit Event Trail & Documents ── */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+            {/* Sub-Tabs Header */}
+            <div className="flex flex-wrap border-b border-slate-200 bg-slate-50/70 px-4 pt-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setBottomTab("containers")}
+                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+                  bottomTab === "containers"
+                    ? "border-[#00378C] text-[#00378C] bg-white rounded-t-xl"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <Truck size={14} />
+                <span>Containers Fleet Matrix ({containers.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBottomTab("audit")}
+                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+                  bottomTab === "audit"
+                    ? "border-[#00378C] text-[#00378C] bg-white rounded-t-xl"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <Clock size={14} />
+                <span>Audit Trail & Event Timeline ({events.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBottomTab("docs")}
+                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
+                  bottomTab === "docs"
+                    ? "border-[#00378C] text-[#00378C] bg-white rounded-t-xl"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <FileText size={14} />
+                <span>Attached Shipment Docs ({jobDocs.length})</span>
+              </button>
+            </div>
+
+            {/* Tab 1: Containers Fleet Matrix */}
+            {bottomTab === "containers" && (
+              <div className="p-4">
+                {containers.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic p-6 text-center">
+                    No containers recorded for this job yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                        <tr>
+                          <th className="p-2.5">Container No</th>
+                          <th className="p-2.5">Size/Type</th>
+                          <th className="p-2.5">Seal No</th>
+                          <th className="p-2.5">Status</th>
+                          <th className="p-2.5">Truck Plate</th>
+                          <th className="p-2.5">Driver Name</th>
+                          <th className="p-2.5">Driver Phone</th>
+                          <th className="p-2.5">Offloaded At</th>
+                          <th className="p-2.5 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {containers.map((c, idx) => (
+                          <tr key={c.CONTAINER_NO || c.CONTAINER_NUMBER || String(idx)} className="hover:bg-slate-50/50">
+                            <td className="p-2.5 font-bold font-mono text-slate-900">{c.CONTAINER_NO || c.CONTAINER_NUMBER || "—"}</td>
+                            <td className="p-2.5">{c.CONTN_TYPE || "40HC"}</td>
+                            <td className="p-2.5 font-mono">{c.SEAL_NO || "—"}</td>
+                            <td className="p-2.5">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
+                                  c.STATUS === "OFFLOADED" || c.STATUS === "RETURNED"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : c.STATUS === "ASSIGNED" || c.STATUS === "IN_TRANSIT"
+                                    ? "bg-blue-100 text-blue-800"
+                                    : "bg-slate-100 text-slate-600"
+                                }`}
+                              >
+                                {c.STATUS}
+                              </span>
+                            </td>
+                            <td className="p-2.5 font-mono font-semibold">{c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER || "—"}</td>
+                            <td className="p-2.5">{c.DRIVER_NAME || "—"}</td>
+                            <td className="p-2.5 font-mono">{c.DRIVER_PHONE || "—"}</td>
+                            <td className="p-2.5">{formatTrackingDateTime(c.OFFLOADED_AT)}</td>
+                            <td className="p-2.5 text-right">
+                              {!readOnly && navConfig?.user_team !== "CUSTOMER" && navConfig?.user_team !== "FINANCE" && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedContainerNo(c.CONTAINER_NO || c.CONTAINER_NUMBER || "");
+                                    setAssignTruckPlate(c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER || "");
+                                    setAssignDriverName(c.DRIVER_NAME || "");
+                                    setAssignDriverPhone(c.DRIVER_PHONE || "");
+                                    setAssignModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer transition"
+                                >
+                                  Update Truck
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tab 2: Audit Event Trail */}
+            {bottomTab === "audit" && (
+              <div className="p-5 space-y-3">
+                {events.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic p-6 text-center">
+                    No events recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {events.map((e, idx) => (
+                      <div key={idx} className="flex items-start gap-3 text-xs">
+                        <div className="w-7 h-7 rounded-full bg-blue-50 text-[#00378C] flex items-center justify-center shrink-0 mt-0.5 font-bold">
+                          <Clock size={14} />
+                        </div>
+                        <div className="flex-1 bg-slate-50 rounded-xl p-3 border border-slate-100">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-900">{e.EVENT_TYPE}</span>
+                            <span className="text-[11px] text-slate-400 font-mono">
+                              {formatTrackingDateTime(e.CREATED_DT)}
+                            </span>
+                          </div>
+                          <p className="text-slate-600 mt-1 m-0">{e.REMARK || "State transition logged"}</p>
+                          <p className="text-[11px] text-slate-400 mt-1 m-0">
+                            Actor: <strong>{e.ACTOR_ID}</strong>
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tab 3: Attached Shipment Docs */}
+            {bottomTab === "docs" && (
+              <div className="p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-xs font-semibold text-slate-700 m-0">
+                    Official Documents & Uploaded Certificates
+                  </p>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttachmentContextDocNr("");
+                        setAttachmentOpen(true);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[#00378C] text-white text-xs font-semibold hover:bg-[#002d72] cursor-pointer transition shadow-2xs"
+                    >
+                      + Upload / Attach File
+                    </button>
+                  )}
+                </div>
+
+                {jobDocs.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic p-6 text-center">
+                    No documents found for this job. Use the upload button above to attach files.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                        <tr>
+                          <th className="p-2.5">Code</th>
+                          <th className="p-2.5">Document Title</th>
+                          <th className="p-2.5">Reference No</th>
+                          <th className="p-2.5">Mandatory</th>
+                          <th className="p-2.5">Collected</th>
+                          <th className="p-2.5">Received Date</th>
+                          <th className="p-2.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-slate-700">
+                        {jobDocs.map((doc, idx) => {
+                          const docCode = String(doc.DOC_NR || doc.DOC_CODE || doc.doc_code || doc.doc_nr || "—");
+                          const docTitle = String(doc.DOCUMENT_TYPE || doc.DOC_DESC || doc.DOC_NAME || doc.doc_name || "Shipment Document");
+                          const docPath = String(doc.DOC_PATH || doc.doc_path || doc.AWS_FILE_LOCN || doc.aws_file_locn || "");
+                          const isCollected = String(doc.COLLECTED || doc.collected || "") === "Y" || Boolean(docPath);
+                          const rawRecv = doc.DOC_RECEIVED_DT || doc.RECEIVE_DATE || doc.receive_date;
+                          const recvDate = rawRecv ? formatTrackingDate(String(rawRecv)) : "—";
+                          return (
+                            <tr key={idx} className="hover:bg-slate-50/70 transition">
+                              <td className="p-3 font-bold font-mono text-[#00378C] text-xs">{docCode}</td>
+                              <td className="p-3 font-semibold text-slate-800 text-xs">{docTitle}</td>
+                              <td className="p-3 font-mono text-slate-600 text-xs truncate max-w-xs">{String(doc.REMARKS || doc.remarks || doc.DOC_REF || "—")}</td>
+                              <td className="p-3">
+                                {String(doc.MANDATORY || doc.mandatory || "") === "Y" ? (
+                                  <span className="text-rose-600 font-bold bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded text-[10px]">Yes</span>
+                                ) : (
+                                  <span className="text-slate-400 text-xs">Optional</span>
+                                )}
+                              </td>
+                              <td className="p-3">
+                                {isCollected ? (
+                                  <span className="text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-[10.5px]">✓ Collected</span>
+                                ) : (
+                                  <span className="text-amber-700 font-medium bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-[10.5px]">Pending</span>
+                                )}
+                              </td>
+                              <td className="p-3 text-slate-600 text-xs">{recvDate}</td>
+                              <td className="p-3 text-right">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  {docPath ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => openDocViewer(docTitle, docPath)}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold cursor-pointer transition border border-emerald-200 flex items-center gap-1 shadow-2xs"
+                                    >
+                                      <Eye size={12} />
+                                      <span>Preview</span>
+                                    </button>
+                                  ) : null}
+                                  {!readOnly && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setAttachmentContextDocNr(docCode === "—" ? "" : docCode);
+                                        setAttachmentOpen(true);
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] text-[11px] font-semibold cursor-pointer transition border border-blue-200 flex items-center gap-1"
+                                    >
+                                      <Paperclip size={12} />
+                                      <span>{docPath ? "Re-upload" : "Attach"}</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Right Column: Embedded Document Checklist Tray */}
@@ -1705,16 +2023,18 @@ export function FreightJobTrackingTab({
                     <span>Split PDF</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttachmentContextDocNr("");
-                    setAttachmentOpen(true);
-                  }}
-                  className="text-[11px] font-semibold text-[#00378C] hover:underline cursor-pointer"
-                >
-                  + Upload
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachmentContextDocNr("");
+                      setAttachmentOpen(true);
+                    }}
+                    className="text-[11px] font-semibold text-[#00378C] hover:underline cursor-pointer"
+                  >
+                    + Upload
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1722,7 +2042,7 @@ export function FreightJobTrackingTab({
               Standard import/export documents and clearance certificates required for this job:
             </p>
 
-            <div className="space-y-2">
+            <div className="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
               {standardDocs.map((doc) => (
                 <div
                   key={doc.code}
@@ -1770,7 +2090,7 @@ export function FreightJobTrackingTab({
                         <Eye size={12} />
                         <span>View</span>
                       </button>
-                    ) : (
+                    ) : !readOnly ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -1783,6 +2103,8 @@ export function FreightJobTrackingTab({
                         <Paperclip size={12} />
                         <span>Upload</span>
                       </button>
+                    ) : (
+                      <span className="text-[11px] text-slate-400">Pending</span>
                     )}
                   </div>
                 </div>
@@ -1805,254 +2127,6 @@ export function FreightJobTrackingTab({
             </div>
           </div>
         </div>
-      </div>
-
-      {/* ── 5. Bottom Tabs: Containers Live Monitor, Audit Event Trail & Documents ── */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
-        {/* Sub-Tabs Header */}
-        <div className="flex border-b border-slate-200 bg-slate-50/70 px-4 pt-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setBottomTab("containers")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-              bottomTab === "containers"
-                ? "border-[#00378C] text-[#00378C] bg-white rounded-t-xl"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            <Truck size={14} />
-            <span>Containers Fleet Matrix ({containers.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setBottomTab("audit")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-              bottomTab === "audit"
-                ? "border-[#00378C] text-[#00378C] bg-white rounded-t-xl"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            <Clock size={14} />
-            <span>Audit Trail & Event Timeline ({events.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setBottomTab("docs")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-              bottomTab === "docs"
-                ? "border-[#00378C] text-[#00378C] bg-white rounded-t-xl"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
-          >
-            <FileText size={14} />
-            <span>Attached Shipment Docs ({jobDocs.length})</span>
-          </button>
-        </div>
-
-        {/* Tab 1: Containers Fleet Matrix */}
-        {bottomTab === "containers" && (
-          <div className="p-4">
-            {containers.length === 0 ? (
-              <p className="text-xs text-slate-400 italic p-6 text-center">
-                No containers recorded for this job yet.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                    <tr>
-                      <th className="p-2.5">Container No</th>
-                      <th className="p-2.5">Size/Type</th>
-                      <th className="p-2.5">Seal No</th>
-                      <th className="p-2.5">Status</th>
-                      <th className="p-2.5">Truck Plate</th>
-                      <th className="p-2.5">Driver Name</th>
-                      <th className="p-2.5">Driver Phone</th>
-                      <th className="p-2.5">Offloaded At</th>
-                      <th className="p-2.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700">
-                    {containers.map((c, idx) => (
-                      <tr key={c.CONTAINER_NO || c.CONTAINER_NUMBER || String(idx)} className="hover:bg-slate-50/50">
-                        <td className="p-2.5 font-bold font-mono text-slate-900">{c.CONTAINER_NO || c.CONTAINER_NUMBER || "—"}</td>
-                        <td className="p-2.5">{c.CONTN_TYPE || "40HC"}</td>
-                        <td className="p-2.5 font-mono">{c.SEAL_NO || "—"}</td>
-                        <td className="p-2.5">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold ${
-                              c.STATUS === "OFFLOADED" || c.STATUS === "RETURNED"
-                                ? "bg-emerald-100 text-emerald-800"
-                                : c.STATUS === "ASSIGNED" || c.STATUS === "IN_TRANSIT"
-                                ? "bg-blue-100 text-blue-800"
-                                : "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {c.STATUS}
-                          </span>
-                        </td>
-                        <td className="p-2.5 font-mono font-semibold">{c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER || "—"}</td>
-                        <td className="p-2.5">{c.DRIVER_NAME || "—"}</td>
-                        <td className="p-2.5 font-mono">{c.DRIVER_PHONE || "—"}</td>
-                        <td className="p-2.5">{formatTrackingDateTime(c.OFFLOADED_AT)}</td>
-                        <td className="p-2.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedContainerNo(c.CONTAINER_NO || c.CONTAINER_NUMBER || "");
-                              setAssignTruckPlate(c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER || "");
-                              setAssignDriverName(c.DRIVER_NAME || "");
-                              setAssignDriverPhone(c.DRIVER_PHONE || "");
-                              setAssignModalOpen(true);
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer transition"
-                          >
-                            Update Truck
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Tab 2: Audit Event Trail */}
-        {bottomTab === "audit" && (
-          <div className="p-5 space-y-3">
-            {events.length === 0 ? (
-              <p className="text-xs text-slate-400 italic p-6 text-center">
-                No events recorded yet.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {events.map((e, idx) => (
-                  <div key={idx} className="flex items-start gap-3 text-xs">
-                    <div className="w-7 h-7 rounded-full bg-blue-50 text-[#00378C] flex items-center justify-center shrink-0 mt-0.5 font-bold">
-                      <Clock size={14} />
-                    </div>
-                    <div className="flex-1 bg-slate-50 rounded-xl p-3 border border-slate-100">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-900">{e.EVENT_TYPE}</span>
-                        <span className="text-[11px] text-slate-400 font-mono">
-                          {formatTrackingDateTime(e.CREATED_DT)}
-                        </span>
-                      </div>
-                      <p className="text-slate-600 mt-1 m-0">{e.REMARK || "State transition logged"}</p>
-                      <p className="text-[11px] text-slate-400 mt-1 m-0">
-                        Actor: <strong>{e.ACTOR_ID}</strong>
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Tab 3: Attached Shipment Docs */}
-        {bottomTab === "docs" && (
-          <div className="p-4">
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-semibold text-slate-700 m-0">
-                Official Documents & Uploaded Certificates
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setAttachmentContextDocNr("");
-                  setAttachmentOpen(true);
-                }}
-                className="px-3 py-1.5 rounded-xl bg-[#00378C] text-white text-xs font-semibold hover:bg-[#002d72] cursor-pointer transition shadow-2xs"
-              >
-                + Upload / Attach File
-              </button>
-            </div>
-
-            {jobDocs.length === 0 ? (
-              <p className="text-xs text-slate-400 italic p-6 text-center">
-                No documents found for this job. Use the upload button above to attach files.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left border-collapse">
-                  <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                    <tr>
-                      <th className="p-2.5">Code</th>
-                      <th className="p-2.5">Document Title</th>
-                      <th className="p-2.5">Reference No</th>
-                      <th className="p-2.5">Mandatory</th>
-                      <th className="p-2.5">Collected</th>
-                      <th className="p-2.5">Received Date</th>
-                      <th className="p-2.5 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700">
-                    {jobDocs.map((doc, idx) => {
-                      const docCode = String(doc.DOC_NR || doc.DOC_CODE || doc.doc_code || doc.doc_nr || "—");
-                      const docTitle = String(doc.DOCUMENT_TYPE || doc.DOC_DESC || doc.DOC_NAME || doc.doc_name || "Shipment Document");
-                      const docPath = String(doc.DOC_PATH || doc.doc_path || doc.AWS_FILE_LOCN || doc.aws_file_locn || "");
-                      const isCollected = String(doc.COLLECTED || doc.collected || "") === "Y" || Boolean(docPath);
-                      const rawRecv = doc.DOC_RECEIVED_DT || doc.RECEIVE_DATE || doc.receive_date;
-                      const recvDate = rawRecv ? formatTrackingDate(String(rawRecv)) : "—";
-                      return (
-                        <tr key={idx} className="hover:bg-slate-50/70 transition">
-                          <td className="p-3 font-bold font-mono text-[#00378C] text-xs">{docCode}</td>
-                          <td className="p-3 font-semibold text-slate-800 text-xs">{docTitle}</td>
-                          <td className="p-3 font-mono text-slate-600 text-xs truncate max-w-xs">{String(doc.REMARKS || doc.remarks || doc.DOC_REF || "—")}</td>
-                          <td className="p-3">
-                            {String(doc.MANDATORY || doc.mandatory || "") === "Y" ? (
-                              <span className="text-rose-600 font-bold bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded text-[10px]">Yes</span>
-                            ) : (
-                              <span className="text-slate-400 text-xs">Optional</span>
-                            )}
-                          </td>
-                          <td className="p-3">
-                            {isCollected ? (
-                              <span className="text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-[10.5px]">✓ Collected</span>
-                            ) : (
-                              <span className="text-amber-700 font-medium bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-[10.5px]">Pending</span>
-                            )}
-                          </td>
-                          <td className="p-3 text-slate-600 text-xs">{recvDate}</td>
-                          <td className="p-3 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {docPath ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openDocViewer(docTitle, docPath)}
-                                  className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold cursor-pointer transition border border-emerald-200 flex items-center gap-1 shadow-2xs"
-                                >
-                                  <Eye size={12} />
-                                  <span>Preview</span>
-                                </button>
-                              ) : null}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setAttachmentContextDocNr(docCode === "—" ? "" : docCode);
-                                  setAttachmentOpen(true);
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] text-[11px] font-semibold cursor-pointer transition border border-blue-200 flex items-center gap-1"
-                              >
-                                <Paperclip size={12} />
-                                <span>{docPath ? "Re-upload" : "Attach"}</span>
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
       {/* ── Hold Modal Dialog ── */}
@@ -2431,10 +2505,12 @@ export function FreightJobTrackingTab({
         </div>
       )}
 
-      <FreightTrackerSettingsDialog
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-      />
+      {navConfig?.can_manage_settings && (
+        <FreightTrackerSettingsDialog
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
     </div>
   );
 }
