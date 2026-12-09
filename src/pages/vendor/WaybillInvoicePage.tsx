@@ -1,5 +1,5 @@
-import { FileText, LoaderCircle, UploadCloud } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Edit2, FileText, LoaderCircle, Save, Trash2, UploadCloud, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { GlobalWorkerOptions } from "pdfjs-dist/legacy/build/pdf.mjs";
 import pdfWorkerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -10,9 +10,18 @@ import { AutoDismissAlert } from "../../components/ui/AutoDismissAlert";
 import { Button } from "../../components/ui/Button";
 import { Card, CardContent, CardHeader } from "../../components/ui/Card";
 import { DataTable } from "../../components/ui/DataTable";
+import { Dialog } from "../../components/ui/Dialog";
 import { Input } from "../../components/ui/Input";
 import { useAuth } from "../../state/AuthContext";
-import { getWaybillRequests, saveWaybillRequest, type WaybillRequest } from "../../api/vendor";
+import {
+  deleteWaybillRequest,
+  getWaybillRequests,
+  getWaybillVendors,
+  saveWaybillRequest,
+  updateWaybillRequest,
+  type WaybillRequest,
+  type WaybillVendor,
+} from "../../api/vendor";
 import { VendorPageHeader } from "./components";
 import type { Notice } from "./vendorTypes";
 import { WaybillRevenuePage } from "./WaybillRevenuePage";
@@ -155,11 +164,46 @@ async function readWaybill(file: File, onProgress: (message: string) => void) {
   return pageTexts;
 }
 
+function VendorDropdown({
+  value,
+  vendors,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  vendors: WaybillVendor[];
+  disabled?: boolean;
+  onChange: (next: string) => void;
+}) {
+  const current = value.trim();
+  const hasCurrent = current && vendors.some((v) => v.username.toUpperCase() === current.toUpperCase());
+  return (
+    <select
+      className="h-9 rounded-md border bg-background px-3 text-sm"
+      value={value}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">Select vendor</option>
+      {!hasCurrent && current && <option value={current}>{current}</option>}
+      {vendors.map((vendor) => (
+        <option key={`${vendor.loginid}-${vendor.username}`} value={vendor.username}>
+          {vendor.username}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function WaybillInvoicePage() {
   const { user } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
   const [drafts, setDrafts] = useState<WaybillRequest[]>([]);
   const [rows, setRows] = useState<WaybillRequest[]>([]);
+  const [vendors, setVendors] = useState<WaybillVendor[]>([]);
+  const [editing, setEditing] = useState<WaybillRequest | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<WaybillRequest | null>(null);
+  const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [progress, setProgress] = useState("");
@@ -176,7 +220,10 @@ export function WaybillInvoicePage() {
     }
   };
 
-  useEffect(() => { void loadRows(); }, []);
+  useEffect(() => {
+    void loadRows();
+    getWaybillVendors().then(setVendors).catch(() => setVendors([]));
+  }, []);
 
   const handleFile = async (file?: File) => {
     if (!file) return;
@@ -235,6 +282,44 @@ export function WaybillInvoicePage() {
     }
   };
 
+  const saveEdit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editing?.id || saving) return;
+    const missing = fieldLabels.filter(([key]) => !String(editing[key] || "").trim());
+    if (missing.length) {
+      setNotice({ type: "error", message: `Missing required fields: ${missing.map(([, label]) => label).join(", ")}.` });
+      return;
+    }
+    setSaving(true);
+    setNotice(null);
+    try {
+      await updateWaybillRequest(editing.id, editing);
+      setEditing(null);
+      setNotice({ type: "success", message: "Waybill updated." });
+      await loadRows();
+    } catch (error) {
+      setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to update waybill." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget?.id || saving) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      await deleteWaybillRequest(deleteTarget.id);
+      setDeleteTarget(null);
+      setNotice({ type: "success", message: "Waybill deleted." });
+      await loadRows();
+    } catch (error) {
+      setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to delete waybill." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (showRevenue) return <section className="grid gap-4">
     <div><Button variant="outline" onClick={() => setShowRevenue(false)}>Back to waybill reader</Button></div>
     <WaybillRevenuePage />
@@ -262,10 +347,19 @@ export function WaybillInvoicePage() {
                   {fieldLabels.map(([key, label]) => (
                     <label key={key} className="grid gap-1 text-sm">
                       <span className="font-medium text-muted-foreground">{label} *</span>
-                      <Input
-                        value={String(draft[key] || "")}
-                        onChange={(event) => setDrafts((current) => current.map((item, index) => index === pageIndex ? { ...item, [key]: event.target.value } : item))}
-                      />
+                      {key === "vendor_name" ? (
+                        <VendorDropdown
+                          value={String(draft[key] || "")}
+                          vendors={vendors}
+                          disabled={loading}
+                          onChange={(next) => setDrafts((current) => current.map((item, index) => index === pageIndex ? { ...item, [key]: next } : item))}
+                        />
+                      ) : (
+                        <Input
+                          value={String(draft[key] || "")}
+                          onChange={(event) => setDrafts((current) => current.map((item, index) => index === pageIndex ? { ...item, [key]: event.target.value } : item))}
+                        />
+                      )}
                     </label>
                   ))}
                 </div>
@@ -280,17 +374,103 @@ export function WaybillInvoicePage() {
       )}
       <div className="grid gap-4">
         <DataTable
-          columns={fieldLabels.map(([key, label]) => ({ accessorKey: key, header: label }))}
+          columns={[
+            ...fieldLabels.map(([key, label]) => ({ accessorKey: key, header: label })),
+            {
+              id: "actions",
+              header: "Actions",
+              size: 96,
+              cell: ({ row }: { row: { original: WaybillRequest } }) => (
+                <div className="flex items-center justify-center gap-1">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    title="Edit waybill"
+                    aria-label="Edit waybill"
+                    disabled={loading || saving}
+                    onClick={() => { setNotice(null); setEditing({ ...row.original }); }}
+                  >
+                    <Edit2 size={14} />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    title="Delete waybill"
+                    aria-label="Delete waybill"
+                    disabled={loading || saving}
+                    onClick={() => { setNotice(null); setDeleteTarget(row.original); }}
+                  >
+                    <Trash2 size={14} />
+                  </Button>
+                </div>
+              ),
+            },
+          ]}
           data={rows}
           loading={loading}
           density="grid"
           height={420}
-          minWidth={980}
+          minWidth={1080}
           emptyText="No waybills saved yet"
           enableExport
           exportFilename="waybill-invoices.csv"
         />
       </div>
+      <Dialog
+        open={Boolean(editing)}
+        title="Edit waybill"
+        description={editing ? `Waybill # ${editing.waybill_load_number}` : undefined}
+        compact
+        wide
+        onClose={() => { if (!saving) setEditing(null); }}
+      >
+        {editing && (
+          <form onSubmit={(event) => void saveEdit(event)} className="grid gap-4">
+            <div className="grid gap-3 md:grid-cols-2">
+              {fieldLabels.map(([key, label]) => (
+                <label key={key} className="grid gap-1 text-sm">
+                  <span className="font-medium text-muted-foreground">{label} *</span>
+                  {key === "vendor_name" ? (
+                    <VendorDropdown
+                      value={String(editing[key] || "")}
+                      vendors={vendors}
+                      disabled={saving}
+                      onChange={(next) => setEditing((current) => current ? { ...current, [key]: next } : current)}
+                    />
+                  ) : (
+                    <Input
+                      required
+                      disabled={saving}
+                      value={String(editing[key] || "")}
+                      onChange={(event) => setEditing((current) => current ? { ...current, [key]: event.target.value } : current)}
+                    />
+                  )}
+                </label>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" disabled={saving} onClick={() => setEditing(null)}><X size={15} /> Cancel</Button>
+              <Button type="submit" disabled={saving}><Save size={15} /> {saving ? "Saving..." : "Save"}</Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+      <Dialog
+        open={Boolean(deleteTarget)}
+        title="Delete waybill"
+        description={deleteTarget ? `Delete waybill ${deleteTarget.waybill_load_number} (${deleteTarget.destination_name})?` : undefined}
+        compact
+        tone="danger"
+        onClose={() => { if (!saving) setDeleteTarget(null); }}
+        footer={
+          <>
+            <Button variant="outline" disabled={saving} onClick={() => setDeleteTarget(null)}>Cancel</Button>
+            <Button variant="destructive" disabled={saving} onClick={() => void confirmDelete()}>{saving ? "Deleting..." : "Delete"}</Button>
+          </>
+        }
+      >
+        <p className="m-0 text-sm text-muted-foreground">This action cannot be undone. Any calculated revenue row for this waybill will also be removed.</p>
+      </Dialog>
     </section>
   );
 }

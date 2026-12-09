@@ -42,6 +42,7 @@ function MasterEditor({ kind }: { kind: WaybillMasterKind }) {
   const [deleteTarget, setDeleteTarget] = useState<WaybillMasterRow | null>(null);
   const [query, setQuery] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [addingCity, setAddingCity] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const fetchData = () => Promise.all([
@@ -68,7 +69,7 @@ function MasterEditor({ kind }: { kind: WaybillMasterKind }) {
     return () => { active = false; };
   }, [kind]);
 
-  const reset = () => { setForm({}); setEditingId(undefined); };
+  const reset = () => { setForm({}); setEditingId(undefined); setAddingCity(false); };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
@@ -78,7 +79,10 @@ function MasterEditor({ kind }: { kind: WaybillMasterKind }) {
       reset();
       setFormOpen(false);
       setNotice({ type: "success", message: "Master entry saved." });
-      try { setRows(await getWaybillMaster(kind)); }
+      try {
+        const [data, options] = await fetchData();
+        setRows(data); setLookups(options);
+      }
       catch { setNotice({ type: "error", message: "Entry saved, but the list could not refresh. Reopen this master screen to reload it." }); }
     } catch (error) {
       setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to save master entry." });
@@ -116,6 +120,7 @@ function MasterEditor({ kind }: { kind: WaybillMasterKind }) {
         { id: "actions", header: "Actions", size: 90, cell: ({ row }) => <div className="flex items-center justify-center gap-1">
           <Button size="icon" variant="ghost" title={`Edit ${definition.title}`} aria-label={`Edit ${definition.title}`} disabled={saving || loading} onClick={() => {
             setEditingId(row.original.id);
+            setAddingCity(false);
             setForm(Object.fromEntries(definition.fields.map((field) => [field.key, String(row.original[field.key] ?? "")])));
             setNotice(null); setFormOpen(true);
           }}><Edit2 size={14} /></Button>
@@ -133,13 +138,29 @@ function MasterEditor({ kind }: { kind: WaybillMasterKind }) {
         <div className="grid gap-3 md:grid-cols-2">
           {definition.fields.map((field) => <label key={field.key} className="grid gap-1 text-sm">
             <span>{field.label} *</span>
-            {field.lookup ? <select
+            {field.lookup === "city" && (addingCity || lookups.length === 0) ? <div className="flex gap-2">
+              <Input
+                value={form[field.key] ?? ""} required disabled={saving || loading}
+                placeholder="Enter new city name" maxLength={200}
+                onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.value }))}
+              />
+              {lookups.length > 0 && <Button type="button" variant="outline" disabled={saving || loading} onClick={() => { setAddingCity(false); setForm((current) => ({ ...current, [field.key]: "" })); }}>Select</Button>}
+            </div> : field.lookup ? <select
               className="h-9 rounded-md border bg-background px-3 text-sm"
               value={form[field.key] || ""} required disabled={saving || loading}
-              onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.value }))}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (field.lookup === "city" && next === "__NEW__") {
+                  setAddingCity(true);
+                  setForm((current) => ({ ...current, [field.key]: "" }));
+                  return;
+                }
+                setForm((current) => ({ ...current, [field.key]: next }));
+              }}
             >
               <option value="">Select {field.lookup === "city" ? "city" : "well"}</option>
               {lookups.map((row) => <option key={row.id} value={String(row[field.lookup!])}>{String(row[field.lookup!])}</option>)}
+              {field.lookup === "city" && <option value="__NEW__">+ Add new city...</option>}
             </select> : <Input
               value={form[field.key] ?? ""} required disabled={saving || loading}
               type={field.numeric ? "number" : "text"} min={field.numeric ? 0 : undefined}
@@ -149,11 +170,11 @@ function MasterEditor({ kind }: { kind: WaybillMasterKind }) {
             />}
           </label>)}
         </div>
-        {kind === "wells" && <p className="text-xs text-muted-foreground">Use the destination name shown on the waybill as the Well ID. Diversion Kms = Actual Kms − city Base Kms − 15; this value is calculated automatically.</p>}
-        {kind !== "rates" && !loading && lookups.length === 0 && <p className="text-sm">Create {kind === "wells" ? "city rates" : "well destinations"} first.</p>}
+        {kind === "wells" && <p className="text-xs text-muted-foreground">Use the destination name shown on the waybill as the Well ID. New cities are automatically added to the Revenue Table lookup (set their rates there). Diversion Kms = Actual Kms − city Base Kms − 15.</p>}
+        {kind === "distances" && !loading && lookups.length === 0 && <p className="text-sm">Create well destinations first.</p>}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => setFormOpen(false)} disabled={saving}><X size={15} /> Cancel</Button>
-          <Button type="submit" disabled={saving || loading || (kind !== "rates" && lookups.length === 0)}><Save size={15} />{saving ? "Saving..." : "Save"}</Button>
+          <Button type="submit" disabled={saving || loading || (kind === "distances" && lookups.length === 0)}><Save size={15} />{saving ? "Saving..." : "Save"}</Button>
         </div>
       </form>
     </Dialog>

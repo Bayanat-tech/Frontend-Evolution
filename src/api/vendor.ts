@@ -146,6 +146,28 @@ export async function saveWaybillRequest(payload: WaybillRequest) {
   return data.data;
 }
 
+export async function updateWaybillRequest(id: number, payload: WaybillRequest) {
+  const { data } = await api.put<ApiResponse<WaybillRequest>>(`/api/vms/waybill-requests/${id}`, payload);
+  assertSuccess(data, "Unable to update waybill request");
+  return data.data;
+}
+
+export async function deleteWaybillRequest(id: number) {
+  const { data } = await api.delete<ApiResponse<unknown>>(`/api/vms/waybill-requests/${id}`);
+  assertSuccess(data, "Unable to delete waybill request");
+}
+
+export type WaybillVendor = { loginid: string; username: string };
+
+export async function getWaybillVendors(): Promise<WaybillVendor[]> {
+  const { data } = await api.get<ApiResponse<Record<string, unknown>[]>>("/api/vms/waybill-vendors");
+  assertSuccess(data, "Unable to load waybill vendors");
+  return (data.data || []).map((row) => ({
+    loginid: String(row.LOGINID ?? row.loginid ?? ""),
+    username: String(row.USERNAME ?? row.username ?? ""),
+  })).filter((item) => item.username);
+}
+
 export async function getVendorAccounts(search = "", companyCode?: string) {
   const { data } = await api.get<ApiResponse<VendorRow[]> | VendorRow[]>("/api/vendor/gm/accounts", {
     params: {

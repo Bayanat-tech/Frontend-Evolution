@@ -10,6 +10,7 @@ export type VendorView =
   | "status"
   | "statement"
   | "waybillInvoices"
+  | "monthlyRevenue"
   | "wellIdsMaster"
   | "revenueTableMaster"
   | "nonStandardKmsMaster";

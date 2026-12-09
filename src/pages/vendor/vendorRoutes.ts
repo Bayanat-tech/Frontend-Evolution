@@ -14,6 +14,7 @@ export function getVendorViewFromPath(routePath = ""): VendorView {
   const text = routePath.toLowerCase();
   const compact = text.replace(/[^a-z0-9]/g, "");
 
+  if (compact.includes("monthlyrevenue") || compact.includes("waybillrevenue")) return "monthlyRevenue";
   if (compact.includes("waybillrequest") || compact.includes("waybillinvoice")) return "waybillInvoices";
   if (compact.includes("vendorregistration") || compact.includes("registration")) return "registration";
   if (compact.includes("vendorprofile") || compact.includes("profile")) return "profile";
@@ -48,5 +49,7 @@ export function isVendorRouteText(routeText = "") {
     compact.includes("vendorstatus")
     || compact.includes("waybillrequest")
     || compact.includes("waybillinvoice")
+    || compact.includes("monthlyrevenue")
+    || compact.includes("waybillrevenue")
   );
 }
