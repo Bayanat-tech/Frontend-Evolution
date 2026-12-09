@@ -559,8 +559,11 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
       if (files.length + draft.files.length > 5) throw Error('Attach up to 5 files.');
       const added = await Promise.all(
         files.map(async f => {
-          if (!['image/png', 'image/jpeg', 'image/webp', 'application/pdf', 'text/plain'].includes(f.type) || f.size > 5 * 1024 * 1024 || !f.size) {
-            throw Error('Allowed formats: PNG, JPEG, WebP, PDF or text up to 5 MB.');
+          if (/\.(exe|bat|cmd|com|msi|vbs|vbe|js|jse|wsf|wsh|ps1|sh|scr|hta|html|htm|svg)$/i.test(f.name || '')) {
+            throw Error('Executable or HTML/SVG script files are not allowed.');
+          }
+          if (f.size > 5 * 1024 * 1024 || !f.size) {
+            throw Error('Each attachment must be between 1 byte and 5 MB.');
           }
           const data = await new Promise<string>((resolve, reject) => {
             const r = new FileReader();
@@ -568,7 +571,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
             r.onload = () => resolve(String(r.result));
             r.readAsDataURL(f);
           });
-          return { file_name: f.name || 'Screenshot.png', file_type: f.type, file_size: f.size, data_url: data };
+          return { file_name: f.name || 'Attachment', file_type: f.type || 'application/octet-stream', file_size: f.size, data_url: data };
         })
       );
       patch({ files: [...draft.files, ...added] });
@@ -2485,7 +2488,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                   <div className="sup-attachment-zone">
                     <div className="sup-att-header">
                       <span>Attachments & Screenshots</span>
-                      <small>Paste directly (Ctrl+V) or upload images/PDFs (max 5MB each)</small>
+                      <small>Paste screenshots (Ctrl+V) or upload Excel, PDF, Word, CSV, ZIP, images (max 5MB each)</small>
                     </div>
 
                     {draft.files.length > 0 && (
@@ -2508,7 +2511,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                         ref={fileInput}
                         type="file"
                         multiple
-                        accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"
+                        accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.pdf,.txt,.log,.csv,.xls,.xlsx,.xlsm,.xlsb,.ods,.doc,.docx,.odt,.rtf,.ppt,.pptx,.zip,.rar,.7z,.json,.xml,.md"
                         hidden
                         onChange={(e: ChangeEvent<HTMLInputElement>) => {
                           void attach(Array.from(e.target.files || []));
@@ -3071,7 +3074,7 @@ export function SupportCenter({ compact = false, onClose }: { compact?: boolean;
                     ref={fileInput}
                     type="file"
                     multiple
-                    accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"
+                    accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.pdf,.txt,.log,.csv,.xls,.xlsx,.xlsm,.xlsb,.ods,.doc,.docx,.odt,.rtf,.ppt,.pptx,.zip,.rar,.7z,.json,.xml,.md"
                     hidden
                     onChange={(e: ChangeEvent<HTMLInputElement>) => {
                       void attach(Array.from(e.target.files || []));
