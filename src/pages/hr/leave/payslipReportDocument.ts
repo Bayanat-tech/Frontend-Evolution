@@ -22,7 +22,7 @@ export function parsePayslipHtml(html: string) {
   if (!root) throw new Error("No data found");
   const paragraphs = Array.from(root.querySelectorAll("p"));
 
-  const title = clean(root.querySelector("p")?.textContent); // "P a y s l i p ( Division : 10 )"
+  const title = clean(root.querySelector("p")?.textContent);
   const divisionCode = title.match(/Division\s*:\s*([^\s)]+)/i)?.[1] ?? "";
 
   const [left = [], right = []] = Array.from(root.querySelectorAll(".payslip-info-grid > div"))
@@ -153,7 +153,6 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
       }
     : { text: "No attendance data available", fontSize: 7.5, color: "#9ca3af" };
 
-  // Expiry Details sirf tab dikhao jab backend ne box bheja ho aur kam se kam ek date ho
   const hasExpiry = p.expiry.some((e) => e.value);
 
   const expiry: Content | null = hasExpiry
