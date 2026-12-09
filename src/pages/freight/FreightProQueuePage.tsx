@@ -69,7 +69,7 @@ export const FreightProQueuePage: React.FC = () => {
     try {
       setLoading(true);
       const res = await api.post("/api/freight/tracker/pro-queue/list", {
-        company_code: (user as any)?.company_code || "BSG",
+        company_code: (user as any)?.company_code || (user as any)?.COMPANY_CODE || "BSG",
         task_type: typeFilter,
         status: statusFilter,
       });
@@ -101,7 +101,7 @@ export const FreightProQueuePage: React.FC = () => {
     try {
       setActionLoading(true);
       await api.post("/api/freight/tracker/pro-queue/save", {
-        company_code: (user as any)?.company_code || "BSG",
+        company_code: (user as any)?.company_code || (user as any)?.COMPANY_CODE || "BSG",
         job_no: selectedTask.JOB_NO,
         prin_code: selectedTask.PRIN_CODE,
         permit_ref: permitRef,

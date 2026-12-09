@@ -71,7 +71,7 @@ export const FreightDcStationPage: React.FC = () => {
     try {
       setLoading(true);
       const res = await api.post("/api/freight/tracker/dc-station/list", {
-        company_code: (user as any)?.company_code || "BSG",
+        company_code: (user as any)?.company_code || (user as any)?.COMPANY_CODE || "BSG",
       });
       if (res.data?.success) {
         setContainers(res.data.data || []);
@@ -122,7 +122,7 @@ export const FreightDcStationPage: React.FC = () => {
     try {
       setActionLoading(true);
       await api.post("/api/freight/tracker/container-offload", {
-        company_code: (user as any)?.company_code || "BSG",
+        company_code: (user as any)?.company_code || (user as any)?.COMPANY_CODE || "BSG",
         job_no: offloadTarget.JOB_NO,
         prin_code: offloadTarget.PRIN_CODE,
         container_number: offloadTarget.CONTAINER_NUMBER,
