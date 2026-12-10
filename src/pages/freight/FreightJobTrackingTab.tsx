@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -290,7 +290,7 @@ export function FreightJobTrackingTab({
   const [initializing, setInitializing] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [activeLevel, setActiveLevel] = useState<number>(1);
-  const [bottomTab, setBottomTab] = useState<"containers" | "audit" | "docs">("containers");
+  const [bottomTab, setBottomTab] = useState<"containers" | "audit">("containers");
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // Navigation & Config
@@ -367,6 +367,44 @@ export function FreightJobTrackingTab({
   const [customsStatus, setCustomsStatus] = useState("PENDING");
   const [doValidityDate, setDoValidityDate] = useState("");
   const [dcRemark, setDcRemark] = useState("");
+  const draftLoadedRef = useRef<string>("");
+  const draftKey = jobNo ? `trk_draft_${companyCode}_${jobNo}` : "";
+
+  // Persist unsaved stage field edits across workspace tab switches / refreshes
+  useEffect(() => {
+    if (!draftKey || draftLoadedRef.current !== draftKey) return;
+    try {
+      sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          isDry,
+          isImportant,
+          plannedPullOut,
+          permitRef,
+          permitNotRequired,
+          bayanNo,
+          bayanDate,
+          customsStatus,
+          doValidityDate,
+          dcRemark,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    draftKey,
+    isDry,
+    isImportant,
+    plannedPullOut,
+    permitRef,
+    permitNotRequired,
+    bayanNo,
+    bayanDate,
+    customsStatus,
+    doValidityDate,
+    dcRemark,
+  ]);
 
   // Stage-Gated Document Verification Modal
   const [docWarningModalOpen, setDocWarningModalOpen] = useState(false);
@@ -462,18 +500,28 @@ export function FreightJobTrackingTab({
         setEvents(eList || []);
         if (st) setStats(st);
 
-        // Pre-fill editable fields
+        // Pre-fill editable fields (preserving any unsaved draft in sessionStorage for this job)
         if (hdr) {
-          setIsDry(hdr.IS_DRY === "Y");
-          setIsImportant(hdr.IS_IMPORTANT === "Y");
-          setPlannedPullOut(normalizeDateValue(hdr.PLANNED_PULL_OUT));
-          setPermitRef(hdr.PERMIT_REF || "");
-          setPermitNotRequired(hdr.PERMIT_NOT_REQUIRED === "Y");
-          setBayanNo(hdr.BAYAN_NO || "");
-          setBayanDate(normalizeDateValue(hdr.BAYAN_DATE));
-          setCustomsStatus(hdr.CUSTOMS_RELEASE_STATUS || "PENDING");
-          setDoValidityDate(normalizeDateValue(hdr.DO_VALIDITY_DATE));
-          setDcRemark(hdr.DC_REMARK || "");
+          let savedDraft: Record<string, any> | null = null;
+          if (draftKey) {
+            try {
+              const raw = sessionStorage.getItem(draftKey);
+              if (raw) savedDraft = JSON.parse(raw);
+            } catch {
+              savedDraft = null;
+            }
+          }
+          setIsDry(savedDraft?.isDry ?? (hdr.IS_DRY === "Y"));
+          setIsImportant(savedDraft?.isImportant ?? (hdr.IS_IMPORTANT === "Y"));
+          setPlannedPullOut(savedDraft?.plannedPullOut || normalizeDateValue(hdr.PLANNED_PULL_OUT));
+          setPermitRef(savedDraft?.permitRef || hdr.PERMIT_REF || "");
+          setPermitNotRequired(savedDraft?.permitNotRequired ?? (hdr.PERMIT_NOT_REQUIRED === "Y"));
+          setBayanNo(savedDraft?.bayanNo || hdr.BAYAN_NO || "");
+          setBayanDate(savedDraft?.bayanDate || normalizeDateValue(hdr.BAYAN_DATE));
+          setCustomsStatus(savedDraft?.customsStatus || hdr.CUSTOMS_RELEASE_STATUS || "PENDING");
+          setDoValidityDate(savedDraft?.doValidityDate || normalizeDateValue(hdr.DO_VALIDITY_DATE));
+          setDcRemark(savedDraft?.dcRemark || hdr.DC_REMARK || "");
+          draftLoadedRef.current = draftKey;
 
           // Default active level to current pending level if available (only if user doesn't have an explicit assigned stage)
           if (hdr.CURRENT_LEVEL && !userAssigned) {
@@ -482,25 +530,77 @@ export function FreightJobTrackingTab({
         }
       }
 
-      // 3. Fetch Job Documents Checklist
-      try {
-        const docsRes = await api.post<{ success?: boolean; data?: LookupRow[] }>("/api/freight/job-documents/list", {
-          company_code: companyCode,
-          prin_code: prinCode,
-          job_no: jobNo,
-        });
-        if (docsRes.data?.data) {
-          setJobDocs(docsRes.data.data);
-        }
-      } catch {
-        // Non-blocking document lookup
-      }
+      // 3. Fetch Job Documents Checklist + Uploaded Attachments
+      await refreshDocsOnly();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Failed to load tracking data");
     } finally {
       setLoading(false);
     }
   }, [companyCode, prinCode, jobNo, loginId, toast]);
+
+  const refreshDocsOnly = useCallback(async () => {
+    if (!jobNo) return;
+    try {
+      const [docsRes, attRes] = await Promise.allSettled([
+        api.post<{ success?: boolean; data?: LookupRow[] }>("/api/freight/job-documents/list", {
+          company_code: companyCode,
+          prin_code: prinCode,
+          job_no: jobNo,
+        }),
+        api.post<{ success?: boolean; data?: LookupRow[] }>("/api/freight/attachments/list", {
+          company_code: companyCode,
+          prin_code: prinCode,
+          job_no: jobNo,
+        }),
+      ]);
+
+      const baseDocs: LookupRow[] =
+        docsRes.status === "fulfilled" && Array.isArray(docsRes.value.data?.data)
+          ? docsRes.value.data.data
+          : [];
+      const attachments: LookupRow[] =
+        attRes.status === "fulfilled" && Array.isArray(attRes.value.data?.data)
+          ? attRes.value.data.data
+          : [];
+
+      if (attachments.length === 0) {
+        setJobDocs(baseDocs);
+        return;
+      }
+
+      // Merge uploaded attachments into jobDocs by DOC_NR so Documents Checklist reflects them immediately
+      const merged = [...baseDocs];
+      for (const att of attachments) {
+        const attNr = String(att.DOC_NR || att.doc_nr || "").trim().toUpperCase();
+        const attPath = String(att.AWS_FILE_LOCN || att.aws_file_locn || att.DOC_PATH || att.doc_path || "");
+        const attName = String(att.USER_FILE_NAME || att.user_file_name || att.ORG_FILE_NAME || att.org_file_name || attNr || "Uploaded Document");
+        const existingIdx = attNr
+          ? merged.findIndex((d) => String(d.DOC_NR || d.DOC_CODE || d.doc_code || d.doc_nr || "").trim().toUpperCase() === attNr)
+          : -1;
+        if (existingIdx >= 0) {
+          merged[existingIdx] = {
+            ...merged[existingIdx],
+            COLLECTED: "Y",
+            DOC_PATH: merged[existingIdx].DOC_PATH || attPath,
+            AWS_FILE_LOCN: merged[existingIdx].AWS_FILE_LOCN || attPath,
+          };
+        } else {
+          merged.push({
+            DOC_NR: attNr || `ATT-${att.SR_NO || att.sr_no || merged.length + 1}`,
+            DOCUMENT_TYPE: attName,
+            COLLECTED: "Y",
+            DOC_PATH: attPath,
+            AWS_FILE_LOCN: attPath,
+            REMARKS: attName,
+          });
+        }
+      }
+      setJobDocs(merged);
+    } catch {
+      // Non-blocking document lookup
+    }
+  }, [companyCode, prinCode, jobNo]);
 
   useEffect(() => {
     void loadTracker();
@@ -665,8 +765,11 @@ export function FreightJobTrackingTab({
 
       if (res.data?.success) {
         toast.success(res.data.message || `Stage ${currentTab.title} completed!`);
+        if (draftKey) {
+          try { sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
+        }
         if (res.data.is_completed) {
-          toast.success("🎉 All stages completed! Entire Freight Job closed successfully!");
+          toast.success("🎉 All operational stages completed! Handed over to Finance.");
         }
         await loadTracker();
         // Advance to next level if available
@@ -825,8 +928,8 @@ export function FreightJobTrackingTab({
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   }, [doValidityDate, header?.DO_VALIDITY_DATE]);
 
-  // Standard Documents list for checklist
-  const standardDocs = useMemo(() => {
+  // Standard Documents list for checklist + any additional uploaded files
+  const { standardDocs, otherAttachedDocs } = useMemo(() => {
     const defaultList = [
       { code: "CI", name: "Commercial Invoice", mandatory: true },
       { code: "PL", name: "Packing List", mandatory: true },
@@ -839,20 +942,27 @@ export function FreightJobTrackingTab({
       { code: "DCR", name: "DC Receiving Inspection", mandatory: true },
     ];
 
-    return defaultList.map((doc) => {
-      const match = jobDocs.find((jd) => {
-        const nr = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || "").toUpperCase();
-        const type = String(jd.DOCUMENT_TYPE || jd.DOC_DESC || jd.DOC_NAME || jd.doc_name || "").toUpperCase();
-        if (doc.code === "BL" && (nr === "BL" || nr === "DOC01" || type.includes("SOURCE") || type.includes("TRANSFER") || type.includes("BILL") || type.includes("LADING"))) {
-          return true;
-        }
+    const matchedIndices = new Set<number>();
+
+    const std = defaultList.map((doc) => {
+      const matchIdx = jobDocs.findIndex((jd) => {
+        const nr = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || "").toUpperCase().trim();
+        const type = String(jd.DOCUMENT_TYPE || jd.DOC_DESC || jd.DOC_NAME || jd.doc_name || "").toUpperCase().trim();
+        if (doc.code === "CI" && (nr === "CI" || type.includes("COMMERCIAL") || type.includes("INVOICE"))) return true;
+        if (doc.code === "PL" && (nr === "PL" || type.includes("PACKING"))) return true;
+        if (doc.code === "BL" && (nr === "BL" || nr === "DOC01" || type.includes("SOURCE") || type.includes("TRANSFER") || type.includes("BILL") || type.includes("LADING") || type.includes("AWB") || type.includes("WAYBILL"))) return true;
+        if (doc.code === "COO" && (nr === "COO" || type.includes("ORIGIN"))) return true;
+        if (doc.code === "PRM" && (nr === "PRM" || nr === "HC" || type.includes("PERMIT") || type.includes("MINISTRY") || type.includes("MOAF") || type.includes("HEALTH"))) return true;
         if (doc.code === "BYN" && (nr === "BYN" || type.includes("BAYAN") || type.includes("CUSTOMS"))) return true;
         if (doc.code === "DO" && (nr === "DO" || type.includes("DELIVERY ORDER"))) return true;
-        if (doc.code === "PRM" && (nr === "PRM" || type.includes("PERMIT") || type.includes("MINISTRY"))) return true;
-        if (doc.code === "CCRO" && (nr === "CCRO" || type.includes("CCRO") || type.includes("POLICE"))) return true;
+        if (doc.code === "CCRO" && (nr === "CCRO" || type.includes("CCRO") || type.includes("POLICE") || type.includes("GATE PASS"))) return true;
+        if (doc.code === "DCR" && (nr === "DCR" || nr === "DN" || type.includes("DC RECEIV") || type.includes("INSPECTION") || type.includes("DELIVERY NOTE"))) return true;
         if (nr === doc.code || type.includes(doc.code)) return true;
         return false;
       });
+
+      const match = matchIdx >= 0 ? jobDocs[matchIdx] : undefined;
+      if (matchIdx >= 0) matchedIndices.add(matchIdx);
 
       const docPath = match ? String(match.DOC_PATH || match.doc_path || match.AWS_FILE_LOCN || match.aws_file_locn || "") : "";
       const isCollected = match ? (String(match.COLLECTED || match.collected || "") === "Y" || Boolean(docPath)) : false;
@@ -864,6 +974,20 @@ export function FreightJobTrackingTab({
         path: docPath,
       };
     });
+
+    const extras = jobDocs
+      .map((jd, idx) => ({ jd, idx }))
+      .filter(({ idx }) => !matchedIndices.has(idx))
+      .map(({ jd, idx }) => {
+        const code = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || `DOC-${idx + 1}`);
+        const name = String(jd.DOCUMENT_TYPE || jd.DOC_DESC || jd.DOC_NAME || jd.doc_name || code);
+        const path = String(jd.DOC_PATH || jd.doc_path || jd.AWS_FILE_LOCN || jd.aws_file_locn || "");
+        const collected = String(jd.COLLECTED || jd.collected || "") === "Y" || Boolean(path);
+        const ref = String(jd.REMARKS || jd.remarks || jd.DOC_REF || jd.doc_ref || "");
+        return { code, name, path, collected, ref };
+      });
+
+    return { standardDocs: std, otherAttachedDocs: extras };
   }, [jobDocs, isDry]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -1064,19 +1188,6 @@ export function FreightJobTrackingTab({
                     <span className="hidden sm:inline">Mail Admin</span>
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttachmentContextDocNr("");
-                    setAttachmentOpen(true);
-                  }}
-                  title="Attach or inspect shipment files"
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white/20 hover:bg-white/30 text-white transition cursor-pointer"
-                >
-                  <Paperclip size={14} />
-                  <span>Docs ({jobDocs.length})</span>
-                </button>
               </div>
             </div>
           </div>
@@ -1824,19 +1935,6 @@ export function FreightJobTrackingTab({
                 <Clock size={14} />
                 <span>Audit Trail & Event Timeline ({events.length})</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => setBottomTab("docs")}
-                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-                  bottomTab === "docs"
-                    ? "border-[#00378C] text-[#00378C] bg-white rounded-t-xl"
-                    : "border-transparent text-slate-500 hover:text-slate-700"
-                }`}
-              >
-                <FileText size={14} />
-                <span>Attached Shipment Docs ({jobDocs.length})</span>
-              </button>
             </div>
 
             {/* Tab 1: Containers Fleet Matrix */}
@@ -1943,110 +2041,6 @@ export function FreightJobTrackingTab({
                 )}
               </div>
             )}
-
-            {/* Tab 3: Attached Shipment Docs */}
-            {bottomTab === "docs" && (
-              <div className="p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <p className="text-xs font-semibold text-slate-700 m-0">
-                    Official Documents & Uploaded Certificates
-                  </p>
-                  {!readOnly && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAttachmentContextDocNr("");
-                        setAttachmentOpen(true);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#00378C] text-white text-xs font-semibold hover:bg-[#002d72] cursor-pointer transition shadow-2xs"
-                    >
-                      + Upload / Attach File
-                    </button>
-                  )}
-                </div>
-
-                {jobDocs.length === 0 ? (
-                  <p className="text-xs text-slate-400 italic p-6 text-center">
-                    No documents found for this job. Use the upload button above to attach files.
-                  </p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left border-collapse">
-                      <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                        <tr>
-                          <th className="p-2.5">Code</th>
-                          <th className="p-2.5">Document Title</th>
-                          <th className="p-2.5">Reference No</th>
-                          <th className="p-2.5">Mandatory</th>
-                          <th className="p-2.5">Collected</th>
-                          <th className="p-2.5">Received Date</th>
-                          <th className="p-2.5 text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {jobDocs.map((doc, idx) => {
-                          const docCode = String(doc.DOC_NR || doc.DOC_CODE || doc.doc_code || doc.doc_nr || "—");
-                          const docTitle = String(doc.DOCUMENT_TYPE || doc.DOC_DESC || doc.DOC_NAME || doc.doc_name || "Shipment Document");
-                          const docPath = String(doc.DOC_PATH || doc.doc_path || doc.AWS_FILE_LOCN || doc.aws_file_locn || "");
-                          const isCollected = String(doc.COLLECTED || doc.collected || "") === "Y" || Boolean(docPath);
-                          const rawRecv = doc.DOC_RECEIVED_DT || doc.RECEIVE_DATE || doc.receive_date;
-                          const recvDate = rawRecv ? formatTrackingDate(String(rawRecv)) : "—";
-                          return (
-                            <tr key={idx} className="hover:bg-slate-50/70 transition">
-                              <td className="p-3 font-bold font-mono text-[#00378C] text-xs">{docCode}</td>
-                              <td className="p-3 font-semibold text-slate-800 text-xs">{docTitle}</td>
-                              <td className="p-3 font-mono text-slate-600 text-xs truncate max-w-xs">{String(doc.REMARKS || doc.remarks || doc.DOC_REF || "—")}</td>
-                              <td className="p-3">
-                                {String(doc.MANDATORY || doc.mandatory || "") === "Y" ? (
-                                  <span className="text-rose-600 font-bold bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded text-[10px]">Yes</span>
-                                ) : (
-                                  <span className="text-slate-400 text-xs">Optional</span>
-                                )}
-                              </td>
-                              <td className="p-3">
-                                {isCollected ? (
-                                  <span className="text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-[10.5px]">✓ Collected</span>
-                                ) : (
-                                  <span className="text-amber-700 font-medium bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-[10.5px]">Pending</span>
-                                )}
-                              </td>
-                              <td className="p-3 text-slate-600 text-xs">{recvDate}</td>
-                              <td className="p-3 text-right">
-                                <div className="flex items-center justify-end gap-1.5">
-                                  {docPath ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => openDocViewer(docTitle, docPath)}
-                                      className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold cursor-pointer transition border border-emerald-200 flex items-center gap-1 shadow-2xs"
-                                    >
-                                      <Eye size={12} />
-                                      <span>Preview</span>
-                                    </button>
-                                  ) : null}
-                                  {!readOnly && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setAttachmentContextDocNr(docCode === "—" ? "" : docCode);
-                                        setAttachmentOpen(true);
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] text-[11px] font-semibold cursor-pointer transition border border-blue-200 flex items-center gap-1"
-                                    >
-                                      <Paperclip size={12} />
-                                      <span>{docPath ? "Re-upload" : "Attach"}</span>
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
@@ -2128,15 +2122,49 @@ export function FreightJobTrackingTab({
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     {doc.collected && doc.path ? (
-                      <button
-                        type="button"
-                        onClick={() => openDocViewer(doc.name, doc.path)}
-                        title="View / Preview PDF document"
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold cursor-pointer transition shadow-2xs"
-                      >
-                        <Eye size={12} />
-                        <span>View</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openDocViewer(doc.name, doc.path)}
+                          title="View / Preview PDF document"
+                          className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold cursor-pointer transition shadow-2xs"
+                        >
+                          <Eye size={12} />
+                          <span>View</span>
+                        </button>
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAttachmentContextDocNr(doc.code);
+                              setAttachmentOpen(true);
+                            }}
+                            title="Replace / Re-upload document"
+                            className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer transition"
+                          >
+                            <Paperclip size={11} />
+                          </button>
+                        )}
+                      </>
+                    ) : doc.collected ? (
+                      <>
+                        <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          ✓ Collected
+                        </span>
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAttachmentContextDocNr(doc.code);
+                              setAttachmentOpen(true);
+                            }}
+                            title="Attach PDF file"
+                            className="p-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] cursor-pointer transition border border-blue-200"
+                          >
+                            <Paperclip size={11} />
+                          </button>
+                        )}
+                      </>
                     ) : !readOnly ? (
                       <button
                         type="button"
@@ -2155,7 +2183,62 @@ export function FreightJobTrackingTab({
                     )}
                   </div>
                 </div>
-              ))}</div>
+              ))}
+
+              {otherAttachedDocs.length > 0 && (
+                <div className="pt-2 mt-2 border-t border-slate-100 space-y-1.5">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 px-0.5">
+                    Additional Attached Docs ({otherAttachedDocs.length})
+                  </div>
+                  {otherAttachedDocs.map((extra, idx) => (
+                    <div
+                      key={`${extra.code}-${idx}`}
+                      className={`flex items-center justify-between p-2 rounded-xl border text-xs ${
+                        extra.collected
+                          ? "bg-emerald-50/40 border-emerald-200/80"
+                          : "bg-slate-50/60 border-slate-200/80"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1 pr-2">
+                        <div className="truncate font-semibold text-slate-800 text-[11.5px]">{extra.name}</div>
+                        <div className="text-[10px] font-mono text-slate-500 truncate">
+                          {extra.code}{extra.ref ? ` • ${extra.ref}` : ""}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {extra.path ? (
+                          <button
+                            type="button"
+                            onClick={() => openDocViewer(extra.name, extra.path)}
+                            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold cursor-pointer transition"
+                          >
+                            <Eye size={11} />
+                            <span>View</span>
+                          </button>
+                        ) : extra.collected ? (
+                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                            ✓ Collected
+                          </span>
+                        ) : null}
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAttachmentContextDocNr(extra.code);
+                              setAttachmentOpen(true);
+                            }}
+                            title="Attach / Re-upload"
+                            className="p-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] cursor-pointer transition border border-blue-200"
+                          >
+                            <Paperclip size={11} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
               <span className="text-slate-500 text-[11px]">
@@ -2411,7 +2494,7 @@ export function FreightJobTrackingTab({
         userId={loginId}
         jobDocs={jobDocs}
         onSplitSuccess={() => {
-          void loadTracker();
+          void refreshDocsOnly();
         }}
       />
 
@@ -2420,7 +2503,7 @@ export function FreightJobTrackingTab({
         open={attachmentOpen}
         onClose={() => {
           setAttachmentOpen(false);
-          void loadTracker();
+          void refreshDocsOnly();
         }}
         title={`Tracking Documents - Job ${jobNo}`}
         companyCode={companyCode}
@@ -2474,7 +2557,7 @@ export function FreightJobTrackingTab({
               >
                 + Attach Document Now
               </button>
-              {navConfig?.user_team === "ADMIN" && (
+              {(navConfig?.user_team === "ADMIN" || currentTab?.task_type === "FFD_REVIEW") && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2483,7 +2566,7 @@ export function FreightJobTrackingTab({
                   }}
                   className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer transition"
                 >
-                  Admin Bypass & Complete
+                  Confirm & Proceed
                 </button>
               )}
             </div>
