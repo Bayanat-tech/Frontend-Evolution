@@ -1,6 +1,6 @@
 import { FreightDatePicker, FreightDateTimePicker } from "../../components/freight/FreightDatePicker";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Bell, CheckSquare, FileText, Info, List, Paperclip, Plus, RefreshCw, Save, Search, Trash2, WalletCards } from "lucide-react";
+import { ArrowLeft, Bell, CheckSquare, FileText, Info, List, Paperclip, Plus, RefreshCw, Save, Scissors, Search, Trash2, WalletCards } from "lucide-react";
 import { api } from "../../api/client";
 import type { LookupRow } from "../../api/lookups";
 import { Button } from "../../components/ui/Button";
@@ -10,6 +10,7 @@ import { useToast } from "../../components/ui/AlertToast";
 import { useAuth } from "../../state/AuthContext";
 import type { FreightWorkspaceTarget } from "./FreightWorkspacePage";
 import { FreightAttachmentDialog } from "./FreightAttachmentDialog";
+import { FreightPdfSplitDialog } from "../../components/freight/FreightPdfSplitDialog";
 
 type FollowupKind = "documents" | "instructions" | "alerts" | "deposits";
 type Notice = { type: "success" | "error"; text: string } | null;
@@ -48,6 +49,7 @@ export function FreightJobFollowupTab({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [docAttachmentRow, setDocAttachmentRow] = useState<LookupRow | null>(null);
+  const [splitPdfOpen, setSplitPdfOpen] = useState(false);
   const { user } = useAuth();
   const userRecord = (user || {}) as Record<string, unknown>;
   const companyCode = String(userRecord.company_code || userRecord.COMPANY_CODE || "BSG");
@@ -209,6 +211,11 @@ export function FreightJobFollowupTab({
         <Button type="button" size="sm" variant="outline" onClick={() => void loadRows()} disabled={!job || loading}>
           <RefreshCw size={14} /> Refresh
         </Button>
+        {kind === "documents" && (
+          <Button type="button" size="sm" variant="outline" onClick={() => setSplitPdfOpen(true)} disabled={!job || readOnly}>
+            <Scissors size={14} /> Split PDF
+          </Button>
+        )}
         {kind !== "deposits" && (
           <Button type="button" size="sm" variant="outline" onClick={() => void initRows()} disabled={!job || saving || readOnly}>
             <Search size={14} /> Init from Master
@@ -307,6 +314,26 @@ export function FreightJobFollowupTab({
         loginId={userId}
         readOnly={!job || !docAttachmentRow || readOnly}
       />
+
+      {kind === "documents" && (
+        <FreightPdfSplitDialog
+          open={splitPdfOpen}
+          onClose={() => setSplitPdfOpen(false)}
+          companyCode={companyCode}
+          prinCode={text(job || undefined, "prin_code")}
+          jobNo={text(job || undefined, "job_no")}
+          userId={userId}
+          jobDocs={rows.map((r) => ({
+            DOC_NR: text(r, "doc_nr"),
+            DOCUMENT_TYPE: text(r, "document_type"),
+            COLLECTED: text(r, "collected"),
+            DOC_PATH: text(r, "doc_path") || null,
+          }))}
+          onSplitSuccess={() => {
+            void loadRows();
+          }}
+        />
+      )}
     </section>
   );
 }

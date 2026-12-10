@@ -474,7 +474,7 @@ const AddCRRequestPage = ({
 
       val1s43: loginid,
       val1s44: loginid,
-      val1s45: "",
+      val1s45:loginid,
       val1s46: "",
       val1s47: "",
 
@@ -1241,6 +1241,7 @@ const AddCRRequestPage = ({
         open={logOpen}
         title="Credit Request Flow Log"
         description={requestNumber ? String(requestNumber) : ""}
+       contentClassName="[&>div:first-child]:!bg-blue-100"
         onClose={() => setLogOpen(false)}
         footer={
           <Button type="button" onClick={() => setLogOpen(false)}>
@@ -1357,6 +1358,7 @@ const AddCRRequestPage = ({
         open={approvalFlowOpen}
         title="Approval Flow"
         description={requestNumber ? String(requestNumber) : ""}
+         contentClassName="[&>div:first-child]:!bg-blue-100"
         onClose={() => setApprovalFlowOpen(false)}
         footer={
           <Button type="button" onClick={() => setApprovalFlowOpen(false)} className="px-8">
