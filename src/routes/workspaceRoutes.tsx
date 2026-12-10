@@ -269,6 +269,7 @@ import { LeaveEntitlementEditor } from "../pages/hr/leave_entitlement/LeaveEntit
 import PurchaseReturnListing from "../pages/purchase_sales/Reports/PurchaseReturnListing";
 import SalesReturnListing from "../pages/purchase_sales/Reports/SalesReturnListing";
 import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
+import TransporterContractPage from "../pages/tms/TransporterContractPage";
 
 /* ============================================================================
  * TYPES
@@ -449,6 +450,86 @@ const tmsRoutes: WorkspaceRoute[] = [
     />
   ),
 },
+
+
+{
+  name: "TMS Payment Type Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "payment_type", "payment-type", "paymenttype", "payment_mode"),
+  element: () => (
+    <WmsSimpleMasterPage key="tms-payment-type" config={tmsMasterConfigs.paymentType} />
+  ),
+},
+{
+  name: "TMS Fuel Card Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "fuel_card", "fuel-card", "fuelcard", "fuel_cards"),
+  element: () => (
+    <WmsSimpleMasterPage key="tms-fuel-card" config={tmsMasterConfigs.fuelCard} />
+  ),
+},
+{
+  name: "TMS Filling Station Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "filling_station", "filling-station", "fillingstation", "filling_stations"),
+  element: () => (
+    <WmsSimpleMasterPage key="tms-filling-station" config={tmsMasterConfigs.fillingStation} />
+  ),
+},
+{
+  name: "TMS Axle Type Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "axle_type", "axle-type", "axletype", "axle_types", "axie_type"),
+  element: () => (
+    <WmsSimpleMasterPage key="tms-axle-type" config={tmsMasterConfigs.axleType} />
+  ),
+},
+
+  {
+  name: "TMS Transporter Contract",
+  match: ({ pathname }) => {
+    const p = pathname.toLowerCase().replace(/\/+$/, "");
+    return (
+      p.endsWith("/operations/transporter_contract") ||
+      p.endsWith("/operations/transporter-contract")
+    );
+  },
+  element: () => <TransporterContractPage />,
+},
+
+{
+  name: "TMS Employee Grade Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "employee_grade", "employee-grade", "employeegrade", "emp_grade", "employee_grades"),
+  element: () => (
+    <WmsSimpleMasterPage key="tms-employee-grade" config={tmsMasterConfigs.employeeGrade} />
+  ),
+},
+
+{
+  name: "TMS Employee Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "employee", "employees"),
+  element: () => (
+    <WmsSimpleMasterPage key="tms-employee" config={tmsMasterConfigs.employee} />
+  ),
+},
+{
+  name: "TMS Point Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "point", "points"),
+  element: () => (
+    <WmsSimpleMasterPage key="tms-point" config={tmsMasterConfigs.point} />
+  ),
+},
+{
+  name: "TMS Point Distance Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "point_distance", "point-distance", "pointdistance", "point_km"),
+  element: () => (
+    <WmsSimpleMasterPage key="tms-point-distance" config={tmsMasterConfigs.pointDistance} />
+  ),
+},
 {
   name: "TMS Activity Master",
   match: ({ pathname }) => {
@@ -524,7 +605,21 @@ const tmsRoutes: WorkspaceRoute[] = [
   ),
 },
 
-  {
+{
+  name: "TMS Transporter Master",
+  match: ({ pathname }) =>
+    isTmsMasterRoute(pathname, "transporter", "transporters"),
+  element: () => (
+    <WmsSimpleMasterPage
+      key="tms-transporter"
+      config={freightMasterConfigs.transporter}
+    />
+  ),
+},
+
+
+
+ {
     name: "TMS Driver Master",
     match: ({ pathname }) => pathname.toLowerCase().includes("/tms/masters/drivers"),
     element: () => <DriverMasterPage />,

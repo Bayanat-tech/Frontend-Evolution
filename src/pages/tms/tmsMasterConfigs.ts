@@ -948,4 +948,385 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     // },
     customLoad: (user) => loadTms(user, "TMS_ASSETS_Register_MST")
   },
+
+ paymentType: {
+    title: "Payment Type Master",
+    subtitle: "Maintain payment modes used in transport billing and receipts.",
+    master: "tms-payment-type",
+    gmEndpoint: "tms/payment-types",
+    keyField: "payment_mode",
+    routeKeys: ["payment_type", "payment-type", "paymenttype", "tms/masters/payment_type"],
+    fieldsPerRow: 3,
+    fields: [
+      {
+        name: "payment_mode",
+        label: "Payment Mode",
+        required: true,
+        disabledOnEdit: true,
+        width: 220,
+        maxLength: 20,
+        section: "Payment Type Details",
+      },
+      {
+        name: "user_id",
+        label: "Last Updated By",
+        width: 160,
+        disabledWhen: () => true,
+        section: "Payment Type Details",
+      },
+      {
+        name: "user_dt",
+        label: "Last Updated On",
+        width: 180,
+        disabledWhen: () => true,
+        section: "Payment Type Details",
+      },
+    ],
+    customLoad: (user) => loadTms(user, "TMS_PAYMENT_TYPE_MST"),
+
+    // customSave: async (form, context) => {
+    //   const u = context.user as { loginid: string; company_code: string };
+    //   const mode = String(
+    //     context.editMode
+    //       ? context.original?.payment_mode ?? form.payment_mode
+    //       : form.payment_mode ?? ""
+    //   ).trim();
+
+    //   if (!mode) throw new Error("Payment Mode is required.");
+
+    //   const existing = await executeWmsInboundSql(`
+    //     SELECT PAYMENT_MODE AS "payment_mode"
+    //     FROM MS_PAYMENTMODE
+    //     WHERE COMPANY_CODE = ${sqlStr(u.company_code)}
+    //     AND PAYMENT_MODE = ${sqlStr(mode)}
+    //   `);
+    //   const exists = Array.isArray(existing) && existing.length > 0;
+
+    //   if (exists && !context.editMode) {
+    //     throw new Error(`Payment Mode "${mode}" already exists.`);
+    //   }
+
+    //   if (exists) {
+    //     await executeWmsInboundSql(`
+    //       UPDATE MS_PAYMENTMODE
+    //       SET USER_ID = ${sqlStr(u.loginid)}, USER_DT = SYSDATE
+    //       WHERE COMPANY_CODE = ${sqlStr(u.company_code)}
+    //       AND PAYMENT_MODE = ${sqlStr(mode)}
+    //     `);
+    //   } else {
+    //     await executeWmsInboundSql(`
+    //       INSERT INTO MS_PAYMENTMODE (COMPANY_CODE, PAYMENT_MODE, USER_ID, USER_DT)
+    //       VALUES (${sqlStr(u.company_code)}, ${sqlStr(mode)}, ${sqlStr(u.loginid)}, SYSDATE)
+    //     `);
+    //   }
+    // },
+
+    // customDelete: async (row, user) => {
+    //   const u = user as { loginid: string; company_code: string };
+    //   await executeWmsInboundSql(`
+    //     DELETE FROM MS_PAYMENTMODE
+    //     WHERE COMPANY_CODE = ${sqlStr(u.company_code)}
+    //     AND PAYMENT_MODE = ${sqlStr(row.payment_mode)}
+    //   `);
+    // },
+  },
+
+    fuelCard: {
+    title: "Fuel Card Master",
+    subtitle: "Maintain fuel cards, validity dates, supplier and linked asset.",
+    master: "tms-fuel-card",
+    gmEndpoint: "tms/fuel_card",
+    keyField: "card_no",
+    routeKeys: ["fuel_card", "fuel-card", "fuelcard", "tms/masters/fuel_card"],
+    fieldsPerRow: 3,
+    fields: [
+      {
+        name: "card_no",
+        label: "Card No",
+        required: true,
+        disabledOnEdit: true,
+        width: 180,
+        maxLength: 30,
+        section: "Fuel Card Details",
+      },
+      {
+        name: "supplier_code",
+        label: "Supplier Code",
+        width: 180,
+        maxLength: 20,
+        section: "Fuel Card Details",
+      },
+      {
+        name: "asset_id",
+        label: "Asset ID",
+        width: 160,
+        maxLength: 20,
+        section: "Fuel Card Details",
+      },
+      {
+        name: "issue_date",
+        label: "Issue Date",
+        type: "date",
+        width: 150,
+        section: "Validity",
+      },
+      {
+        name: "exp_date",
+        label: "Expiry Date",
+        type: "date",
+        width: 150,
+        section: "Validity",
+      },
+      {
+        name: "remarks",
+        label: "Remarks",
+        type: "textarea",
+        colSpan: 3,
+        width: 260,
+        maxLength: 200,
+        section: "Validity",
+      },
+    ],
+    customLoad: (user) => loadTms(user, "TMS_FUEL_CARD_MST"),
+  },
+
+    fillingStation: {
+    title: "Filling Station Master",
+    subtitle: "Maintain fuel filling stations used in transport fuel entries.",
+    master: "tms-filling-station",
+    gmEndpoint: "tms/filling-stations",
+    keyField: "station_code",
+    routeKeys: ["filling_station", "filling-station", "fillingstation", "tms/masters/filling_station"],
+    fieldsPerRow: 3,
+    fields: [
+      {
+        name: "station_code",
+        label: "Station Code",
+        required: true,
+        disabledOnEdit: true,
+        width: 160,
+        maxLength: 10,
+        section: "Filling Station Details",
+      },
+      {
+        name: "station_name",
+        label: "Station Name",
+        required: true,
+        width: 300,
+        maxLength: 60,
+        section: "Filling Station Details",
+      },
+      {
+        name: "user_id",
+        label: "Last Updated By",
+        width: 160,
+        disabledWhen: () => true,
+        section: "Filling Station Details",
+      },
+      {
+        name: "user_dt",
+        label: "Last Updated On",
+        width: 180,
+        disabledWhen: () => true,
+        section: "Filling Station Details",
+      },
+    ],
+    customLoad: (user) => loadTms(user, "TMS_FILLING_STATION_MST"),
+  },
+    axleType: {
+    title: "Axle Type Master",
+    subtitle: "Maintain vehicle axle type codes and names.",
+    master: "tms-axle-type",
+    gmEndpoint: "tms/axle-types",
+    keyField: "axle_type_code",
+    routeKeys: ["axle_type", "axle-type", "axletype", "tms/masters/axle_type"],
+    fieldsPerRow: 2,
+    fields: [
+      {
+        name: "axle_type_code",
+        label: "Axle Type Code",
+        required: true,
+        disabledOnEdit: true,
+        width: 160,
+        maxLength: 10,
+        section: "Axle Type Details",
+      },
+      {
+        name: "axle_type_name",
+        label: "Axle Type Name",
+        required: true,
+        width: 300,
+        maxLength: 60,
+        section: "Axle Type Details",
+      },
+    ],
+    customLoad: (user) => loadTms(user, "TMS_AXLE_TYPE_MST"),
+  },
+
+    employeeGrade: {
+    title: "Employee Grade Master",
+    subtitle: "Maintain employee grade codes and names.",
+    master: "tms-employee-grade",
+    gmEndpoint: "tms/employee-grades",
+    keyField: "grade_code",
+    routeKeys: ["employee_grade", "employee-grade", "employeegrade", "emp_grade", "tms/masters/employee_grade"],
+    fieldsPerRow: 2,
+    fields: [
+      {
+        name: "grade_code",
+        label: "Grade Code",
+        required: true,
+        disabledOnEdit: true,
+        width: 160,
+        maxLength: 10,
+        section: "Grade Details",
+      },
+      {
+        name: "grade_name",
+        label: "Grade Name",
+        required: true,
+        width: 300,
+        maxLength: 60,
+        section: "Grade Details",
+      },
+    ],
+    customLoad: (user) => loadTms(user, "TMS_EMP_GRADE_MST"),
+  },
+    employee: {
+    title: "Employee Master",
+    subtitle: "Maintain employee details, passport and visa information.",
+    master: "tms-employee",
+    gmEndpoint: "tms/employees",
+    keyField: "emp_id",
+    routeKeys: ["employee", "employees", "tms/masters/employee"],
+    fieldsPerRow: 3,
+    fields: [
+      // General
+      { name: "emp_id", label: "Emp Id", required: true, disabledOnEdit: true, width: 140, maxLength: 20, section: "General" },
+      { name: "emp_name", label: "Emp Name", required: true, width: 280, maxLength: 60, colSpan: 2, section: "General" },
+      { name: "empstatus_code", label: "Emp Status", width: 110, maxLength: 10, section: "General" },
+      { name: "service_start_date", label: "Service Start Date", type: "date", width: 150, section: "General" },
+      { name: "service_end_date", label: "Service End Date", type: "date", width: 150, table: false, section: "General" },
+
+      // Contact
+      { name: "mobile_no", label: "Mobile No", width: 150, maxLength: 20, section: "Contact" },
+      { name: "e_mail", label: "E Mail", type: "email", width: 220, maxLength: 50, section: "Contact" },
+      { name: "present_address", label: "Address", type: "textarea", colSpan: 3, table: false, section: "Contact" },
+
+      // Passport
+      { name: "passport_no", label: "Passport No", width: 160, maxLength: 30, section: "Passport Details" },
+      { name: "passport_valid_to", label: "Passport Valid To", type: "date", width: 150, section: "Passport Details" },
+
+      // Visa
+      { name: "visa_type", label: "Visa Type", width: 150, maxLength: 20, section: "Visa Details" },
+      { name: "visa_valid_from", label: "Visa Valid From", type: "date", width: 150, table: false, section: "Visa Details" },
+      { name: "visa_valid_to", label: "Visa Valid To", type: "date", width: 150, section: "Visa Details" },
+    ],
+    defaults: { empstatus_code: "A" },
+    customLoad: (user) => loadTms(user, "TMS_EMPLOYEE_MST"),
+  },
+
+    point: {
+    title: "Point Master",
+    subtitle: "Maintain points (origin and destination codes) used in routes.",
+    master: "tms-point",
+    gmEndpoint: "tms/points",
+    keyField: "point_code",
+    routeKeys: ["point", "points", "tms/masters/point"],
+    fieldsPerRow: 3,
+    fields: [
+      {
+        name: "point_code",
+        label: "Point Code",
+        required: true,
+        disabledOnEdit: true,
+        width: 160,
+        maxLength: 10,
+        section: "Point Details",
+      },
+      {
+        name: "point_name",
+        label: "Point Name",
+        required: true,
+        width: 300,
+        maxLength: 60,
+        section: "Point Details",
+      },
+      {
+        name: "user_id",
+        label: "Last Updated By",
+        width: 160,
+        disabledWhen: () => true,
+        section: "Point Details",
+      },
+      {
+        name: "user_dt",
+        label: "Last Updated On",
+        width: 180,
+        disabledWhen: () => true,
+        section: "Point Details",
+      },
+    ],
+    customLoad: (user) => loadTms(user, "TMS_POINT_MST"),
+  },
+
+    pointDistance: {
+    title: "Point Distance Master",
+    subtitle: "Maintain distance in kilometers between two points.",
+    master: "tms-point-distance",
+    gmEndpoint: "tms/point-distances",
+    keyField: "serial_no",
+    routeKeys: ["point_distance", "point-distance", "pointdistance", "tms/masters/point_distance"],
+    fieldsPerRow: 3,
+    fields: [
+      {
+        name: "serial_no",
+        label: "Serial No",
+        type: "number",
+        required: true,
+        disabledOnEdit: true,
+        width: 120,
+        section: "Distance Details",
+      },
+      {
+        name: "from_point",
+        label: "From Point",
+        required: true,
+        width: 180,
+        maxLength: 10,
+        section: "Distance Details",
+      },
+      {
+        name: "to_point",
+        label: "To Point",
+        required: true,
+        width: 180,
+        maxLength: 10,
+        section: "Distance Details",
+      },
+      {
+        name: "kilometer",
+        label: "Kilometer",
+        type: "number",
+        required: true,
+        width: 140,
+        section: "Distance Details",
+      },
+      {
+        name: "user_id",
+        label: "Last Updated By",
+        width: 160,
+        disabledWhen: () => true,
+        section: "Distance Details",
+      },
+      {
+        name: "user_dt",
+        label: "Last Updated On",
+        width: 180,
+        disabledWhen: () => true,
+        section: "Distance Details",
+      },
+    ],
+    customLoad: (user) => loadTms(user, "TMS_POINT_KM_MST"),
+  },
 };
