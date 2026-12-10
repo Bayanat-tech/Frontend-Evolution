@@ -35,7 +35,7 @@ const IMPORT_OPTIONS: { key: ImportKey; label: string }[] = [
 
 const NO_AUTO_GENERATED: string[] = [];
 const AUTO_GENERATED_BY_KEY: Record<ImportKey, string[]> = {
-  EMPLOYEE: ["EMPLOYEE_ID", "EMPLOYEE_ID"],
+  EMPLOYEE: ["EMPLOYEE_ID", "EMPLOYEE_CODE"],
   EMP_PAY_COMPONENT: NO_AUTO_GENERATED,
 };
 
@@ -101,7 +101,7 @@ export function EmployeeMasterPage() {
 
   /* ── Navigation ── */
   const openEmployee = useCallback(
-    (row: TEmployeeHr) => navigate(employeeWorkspacePath(row.employee_id, "master")),
+    (row: TEmployeeHr) => navigate(employeeWorkspacePath(row.employee_code, "master")),
     [navigate],
   );
   const openAdd = () => navigate(employeeWorkspacePath("new", "details"));
@@ -113,7 +113,7 @@ export function EmployeeMasterPage() {
       executeDynamicDelete({
         parameter: "MSEHR_TRANSACTIONS_MS_HR_EMPLOYEE_DELETE",
         loginid,
-        code1: row.employee_id,
+        code1: row.employee_code,
         code2: companyCode,
       }),
     onSuccess: () => {
@@ -133,33 +133,21 @@ export function EmployeeMasterPage() {
       setPrintOpen(true);
       setPrintLoading(true);
       try {
-        console.log("PRINT row:", row, { companyCode, loginid });
-
-if (!row.employee_id) throw new Error("employee_id list data mein nahi aa raha");
-
-const res = await api.post(
-  "/api/hr/hr-reports/employee-master/print/html",
-  { company_code: companyCode, employee_id: String(row.employee_id), loginid },
-  {
-    responseType: "text",
-    headers: { Accept: "text/html" },
-    transformResponse: [(d) => d],
-  },
-);
-
-console.log("PRINT response:", res.status, res.data);
-
-const data = typeof res.data === "string" ? res.data.trim() : "";
-if (!data) throw new Error("Server se empty report aaya");
-
-if (data.startsWith("{")) {
-  const json = JSON.parse(data);
-  // HTML report ki jagah JSON aaya hai
-  throw new Error(json.message || "Server ne HTML ki jagah JSON bheja");
-}
-
-setPrintHtml(data);
-        
+        const res = await api.post(
+          "/api/hr/hr-reports/employee-master/print/html",
+          { company_code: companyCode, employee_id: String(row.employee_id), loginid },
+          {
+            responseType: "text",
+            headers: { Accept: "text/html" },
+            transformResponse: [(d) => d],
+          },
+        );
+        const data = res.data;
+        if (typeof data === "string" && data.trim().startsWith("{")) {
+          const json = JSON.parse(data);
+          if (json?.success === false) throw new Error(json.message || "No data found");
+        }
+        setPrintHtml(typeof data === "string" ? data : String(data));
       } catch (e: any) {
         let msg = e?.message || "Unable to generate report";
         const d = e?.response?.data;
@@ -195,7 +183,7 @@ setPrintHtml(data);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Employee_Report_${printTarget.employee_id}.xlsx`;
+      a.download = `Employee_Report_${printTarget.employee_code}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (e: any) {
@@ -225,7 +213,7 @@ setPrintHtml(data);
   const columns = useMemo<ColumnDef<TEmployeeHr>[]>(
     () => [
       {
-        accessorKey: "employee_id",
+        accessorKey: "employee_code",
         header: "Employee code",
         size: 60,
         cell: ({ row }) => (
@@ -235,7 +223,7 @@ setPrintHtml(data);
             onClick={() => openEmployee(row.original)}
             title="Open employee"
           >
-            {row.original.employee_id}
+            {row.original.employee_code}
           </button>
         ),
       },
@@ -378,13 +366,13 @@ setPrintHtml(data);
         height={620}
         minWidth={900}
         density="grid"
-        getRowId={(row) => `${row.employee_id}-${row.employee_id}`}
+        getRowId={(row) => `${row.employee_code}-${row.employee_id}`}
       />
 
       <NewReportDialog
         open={printOpen}
         onClose={closePrint}
-        title={printTarget ? `Employee Report - ${printTarget.employee_id}` : "Employee Report"}
+        title={printTarget ? `Employee Report - ${printTarget.employee_code}` : "Employee Report"}
         htmlContent={printHtml}
         loading={printLoading}
         error={printError}
