@@ -1,4 +1,5 @@
 import {CompanyHistoryPanel} from './CompanyHistoryPanel';
+import {UserHistoryPanel} from './UserHistoryPanel';
 import {CompanyDeletionDialog} from './CompanyDeletionDialog';
 import {moduleHierarchyFields,moduleHierarchyOptions,changeModuleHierarchy} from './moduleEditor';
 import { RegistrationSettingsPanel } from './RegistrationSettingsPanel';
@@ -205,7 +206,7 @@ export function PlatformAdminPage() {
   useEffect(() => {
     if (
       !allowed ||
-      (["billing","registration","companyHistory"].includes(mode)) ||
+      (["billing","registration","companyHistory","userHistory"].includes(mode)) ||
       (mode === "records" && !table) ||
       ((mode === "screens" || mode === "access") && !company)
     )
@@ -284,7 +285,7 @@ export function PlatformAdminPage() {
       </section>
     );
   const title =
-    mode === "companyHistory" ? "Company history" : mode === "registration" ? "Public registration" : mode === "billing" ? "Subscription & billing" : mode === "access"
+    mode === "userHistory" ? "User history" : mode === "companyHistory" ? "Company history" : mode === "registration" ? "Public registration" : mode === "billing" ? "Subscription & billing" : mode === "access"
       ? "User screen access"
       : mode === "screens"
         ? "Company screen availability"
@@ -691,7 +692,7 @@ export function PlatformAdminPage() {
             ))}
           </select>
         </label>
-        {tenant !== "root" && mode!=="companyHistory" && (
+        {tenant !== "root" && !["companyHistory","userHistory"].includes(mode) && (
           <LookupField
             label="Company"
             value={company}
@@ -790,6 +791,7 @@ export function PlatformAdminPage() {
           Activity log
         </button>
         {canDeleteCompany && tenant!=="root" && <button aria-current={mode==="companyHistory"?"page":undefined} disabled={saving} onClick={()=>{setMode("companyHistory");setEditor(null);setError("");setNotice("");}}><History size={16}/> Company history</button>}
+        {canDeleteCompany && tenant!=="root" && <button aria-current={mode==="userHistory"?"page":undefined} disabled={saving} onClick={()=>{setMode("userHistory");setEditor(null);setError("");setNotice("");}}><Users size={16}/> User history</button>}
       </nav>
       {error && (
         <p className="platform-error" role="alert">
@@ -801,13 +803,13 @@ export function PlatformAdminPage() {
           {notice}
         </p>
       )}
-      {!["registration","companyHistory"].includes(mode) && !(mode==="records"&&table==="MS_COMPANY"&&companyState!=="ACTIVE") && readiness && (readiness.companyNeedsModules || (mode === "access" && loginid && !readiness.users?.some((u: Row) => u.LOGINID === loginid && Number(u.MODULE_COUNT) > 0))) && (
+      {!["registration","companyHistory","userHistory"].includes(mode) && !(mode==="records"&&table==="MS_COMPANY"&&companyState!=="ACTIVE") && readiness && (readiness.companyNeedsModules || (mode === "access" && loginid && !readiness.users?.some((u: Row) => u.LOGINID === loginid && Number(u.MODULE_COUNT) > 0))) && (
         <div className="platform-assignment-warning" role="status">
           <div><strong>Operational module assignment required</strong><p>{mode === "access" && loginid ? `User ${loginid} has no operational module assigned.` : `Company ${company} has no operational modules assigned to its users.`} General masters are view/search defaults. Select a user, choose a module and grant transaction permissions. Billing selection does not grant access.</p></div>
           <Button variant="outline" onClick={() => { setMode("access"); setNewUser(!readiness.userCount); }}>Assign modules</Button>
         </div>
       )}
-      <div className="platform-toolbar" style={mode==="companyHistory"?{display:"none"}:undefined}>
+      <div className="platform-toolbar" style={["companyHistory","userHistory"].includes(mode)?{display:"none"}:undefined}>
         <h2>{title}</h2>
         {mode === "audit" && <label><input type="checkbox" checked={showAttempts} onChange={e => setShowAttempts(e.target.checked)} /> Include technical attempt records</label>}
         {mode === "records" && (
@@ -832,7 +834,7 @@ export function PlatformAdminPage() {
           </label>
         )}
         {mode==="records" && table==="MS_COMPANY" && <label className="platform-resource"><span className="sr-only">Company status</span><select aria-label="Company status" value={companyState} disabled={loading||saving} onChange={event=>{setCompanyState(event.target.value);setPage(1);setEditor(null);setSearch("");setQuery("");setCompany(catalog.companies[0]?.COMPANY_CODE||"");}}><option value="ACTIVE">Active companies</option><option value="INACTIVE">Inactive companies</option><option value="ALL">All companies</option></select></label>}
-        {!["audit","registration","companyHistory"].includes(mode) && (
+        {!["audit","registration","companyHistory","userHistory"].includes(mode) && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -1151,8 +1153,8 @@ export function PlatformAdminPage() {
           </div>
         </form>
       )}
-      <div className={["registration","companyHistory"].includes(mode) ? "platform-registration-surface" : "platform-grid"} aria-busy={loading && !["billing","registration","companyHistory"].includes(mode)}>
-        {mode === "companyHistory" ? <CompanyHistoryPanel key={tenant} tenant={tenant}/> : mode === "registration" ? <RegistrationSettingsPanel key={version} /> : mode === "billing" ? <CompanySubscriptionPanel key={`${tenant}/${company}`} tenant={tenant} company={company} /> : loading ? (
+      <div className={["registration","companyHistory","userHistory"].includes(mode) ? "platform-registration-surface" : "platform-grid"} aria-busy={loading && !["billing","registration","companyHistory","userHistory"].includes(mode)}>
+        {mode === "userHistory" ? <UserHistoryPanel key={tenant} tenant={tenant}/> : mode === "companyHistory" ? <CompanyHistoryPanel key={tenant} tenant={tenant}/> : mode === "registration" ? <RegistrationSettingsPanel key={version} /> : mode === "billing" ? <CompanySubscriptionPanel key={`${tenant}/${company}`} tenant={tenant} company={company} /> : loading ? (
           <p className="platform-empty" role="status">
             Loading security records…
           </p>

@@ -1,7 +1,7 @@
 // src/pages/hr/HolidayCalendarPage.tsx
 //
 // Holiday Calendar — new UI (modelled on ProductWmsPage / HrEmpEducationPage):
-//  • Freight-style header with Generate Calendar / Save Changes / Search
+//  • Freight-style header with Generate Calendar / Delete Calendar / Save Changes / Search
 //  • Filters in a SectionPanel using the in-house Input / Select / LookupField
 //  • Stat chips + DataTable with inline-editable Reason / Type / Remarks
 //  • toast feedback instead of the inline alert banner
@@ -9,10 +9,13 @@
 // Generate Calendar calls almsCommonProcedure (procBuildCommonProcedurewmc) with parameter
 // SP_HR_SET_HOLIDAY_CALENDAR -> SP_HR_SET_HOLIDAY_CALENDAR(val1s1=COMPANY_CODE, val1s2=DIV_CODE, loginid).
 // The stored procedure owns all the generation logic (weekly offs, existing dates, etc).
+//
+// Delete Calendar runs a DELETE on MS_HR_HOLIDAYCALENDAR with the same filters as the search
+// (company + year range + division + type + grade) through executeWmsInboundSql.
 
 import { useCallback, useEffect, useState, useMemo } from "react";
 import { ColumnDef } from "@tanstack/react-table";
-import { CalendarDays, Filter, Save, Search as SearchIcon, Sparkles } from "lucide-react";
+import { CalendarDays, Filter, Save, Search as SearchIcon, Sparkles, Trash2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { LookupField } from "../../../components/ui/LookupField";
 import { DataTable } from "../../../components/ui/DataTable";
@@ -77,14 +80,16 @@ function formatHolidayDate(value: string | null) {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-function buildHolidayCalendarQuery(params: {
+type CalendarFilterParams = {
   companyCode: string;
   startYear: string;
   endYear: string;
   divCode: string;
   holidayType: string;
   gradeCode: string;
-}) {
+};
+
+function buildHolidayCalendarQuery(params: CalendarFilterParams) {
   const { companyCode, startYear, endYear, divCode, holidayType, gradeCode } = params;
 
   // Year range -> date range: [Jan 1 of Year From, Jan 1 of Year To + 1)
@@ -118,6 +123,34 @@ function buildHolidayCalendarQuery(params: {
       ${gradeClause}
     ORDER BY HOLIDAY_DATE
   `;
+}
+
+// Shared WHERE for the delete + its pre-count. Same filters as the search, but the division is an
+// exact match (the search uses LIKE 'x%', which would also hit divisions 100, 101... when deleting).
+function buildHolidayDeleteWhere(params: CalendarFilterParams) {
+  const { companyCode, startYear, endYear, divCode, holidayType, gradeCode } = params;
+  const fromYear = Number(startYear);
+  const toYearExclusive = Number(endYear) + 1;
+
+  const typeClause = holidayType ? `AND HOLIDAY_TYPE = '${sqlEscape(holidayType)}'` : "";
+  const gradeClause = gradeCode ? `AND GRADE_CODE = '${sqlEscape(gradeCode)}'` : "";
+
+  return `
+    WHERE COMPANY_CODE = '${sqlEscape(companyCode)}'
+      AND HOLIDAY_DATE >= DATE '${fromYear}-01-01'
+      AND HOLIDAY_DATE <  DATE '${toYearExclusive}-01-01'
+      AND DIV_CODE = '${sqlEscape(divCode)}'
+      ${typeClause}
+      ${gradeClause}
+  `;
+}
+
+function buildCountHolidayQuery(params: CalendarFilterParams) {
+  return `SELECT COUNT(*) AS CNT FROM MS_HR_HOLIDAYCALENDAR ${buildHolidayDeleteWhere(params)}`;
+}
+
+function buildDeleteHolidayCalendarQuery(params: CalendarFilterParams) {
+  return `DELETE FROM MS_HR_HOLIDAYCALENDAR ${buildHolidayDeleteWhere(params)}`;
 }
 
 /* ── Generate calendar (almsCommonProcedure → SP_HR_SET_HOLIDAY_CALENDAR) ── */
@@ -250,6 +283,7 @@ export default function HolidayCalendarPage() {
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
 
   const loadDivisions = useCallback(
@@ -318,6 +352,51 @@ export default function HolidayCalendarPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companyCode, divCode, loginid, fetchCalendar]);
+
+  const handleDeleteCalendar = useCallback(async () => {
+    if (!companyCode || !divCode) {
+      toast.warning("Select a Division before deleting the calendar");
+      return;
+    }
+
+    const filters: CalendarFilterParams = {
+      companyCode,
+      startYear: yearFrom,
+      endYear: yearTo,
+      divCode,
+      holidayType,
+      gradeCode,
+    };
+
+    setDeleting(true);
+    try {
+      // Count first so the confirmation shows exactly how many rows will go
+      const countRows = (await executeWmsInboundSql(buildCountHolidayQuery(filters))) as any[];
+      const count = Number(countRows?.[0]?.CNT ?? countRows?.[0]?.cnt ?? 0);
+
+      if (count === 0) {
+        toast.warning("No holiday records match the current filters");
+        return;
+      }
+
+      const period = yearFrom === yearTo ? yearFrom : `${yearFrom}-${yearTo}`;
+      const typeText = holidayType ? `, type ${holidayType}` : "";
+      const gradeText = gradeCode ? `, grade ${gradeCode}` : "";
+      const ok = window.confirm(
+        `Delete ${count} holiday record${count !== 1 ? "s" : ""} for division ${divCode}, ${period}${typeText}${gradeText}?\n\nThis cannot be undone.`,
+      );
+      if (!ok) return;
+
+      await executeWmsInboundSql(buildDeleteHolidayCalendarQuery(filters));
+      toast.success(`${count} holiday record${count !== 1 ? "s" : ""} deleted`);
+      await fetchCalendar(); // refresh grid (also clears unsaved edits)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Unable to delete calendar");
+    } finally {
+      setDeleting(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyCode, divCode, yearFrom, yearTo, holidayType, gradeCode, fetchCalendar]);
 
   const handleYearFromChange = (value: string) => {
     setYearFrom(value);
@@ -425,7 +504,7 @@ export default function HolidayCalendarPage() {
   }, [rows]);
 
   const dirtyCount = dirtyDateIds.size;
-  const busy = loading || generating || saving;
+  const busy = loading || generating || saving || deleting;
 
   return (
     <section className="freight-workspace-ui freight-enquiry-editor freight-dense-form freight-ui-standard grid gap-2">
@@ -451,6 +530,16 @@ export default function HolidayCalendarPage() {
           <Button type="button" size="sm" variant="outline" onClick={handleGenerateCalendar} disabled={busy}>
             <Sparkles size={14} /> {generating ? "Generating" : "Generate Calendar"}
           </Button>
+          <button
+            type="button"
+            // size="sm"
+            // variant="ghost"
+            className="border-red-400 text-red-700 hover:bg-red-50 hover:text-red-700 flex flex-wrap items-center gap-1 rounded border px-2 py-2 text-[11px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => void handleDeleteCalendar()}
+            disabled={busy}
+          >
+            <Trash2 size={14} /> {deleting ? "Deleting" : "Delete Calendar"}
+          </button>
           <Button type="button" size="sm" variant="outline" onClick={() => void fetchCalendar()} disabled={busy}>
             <SearchIcon size={14} /> {loading ? "Searching" : "Search"}
           </Button>
