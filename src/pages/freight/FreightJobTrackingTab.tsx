@@ -576,7 +576,7 @@ export function FreightJobTrackingTab({
           setDocWarningModalOpen(true);
           return;
         }
-      } else if (currentTab.task_type === "PRO_PERMITS" && !permitNotRequired) {
+      } else if (currentTab.task_type === "PRO_PERMITS" && !permitNotRequired && !isDry) {
         const hasPermitDoc = standardDocs.some(d => d.code === "PRM" && d.collected);
         if (!hasPermitDoc && !permitRef) {
           setMissingDocNotice({ docName: "Ministry Import Permit Certificate", docCode: "PRM" });
@@ -602,6 +602,11 @@ export function FreightJobTrackingTab({
         if (!hasCcroDoc && containers.length > 0) {
           setMissingDocNotice({ docName: "Port Police / CCRO Gate Pass", docCode: "CCRO" });
           setDocWarningModalOpen(true);
+          return;
+        }
+      } else if (currentTab.task_type === "TRANSPORT") {
+        if (containers.length > 0 && containers.every((c) => !c.TRUCK_PLATE && !c.TRUCK_PLATE_NUMBER)) {
+          toast.warning("Please assign a truck & driver to at least one container before completing Transport Dispatch.");
           return;
         }
       } else if (currentTab.task_type === "DC_OFFLOAD") {
@@ -644,6 +649,11 @@ export function FreightJobTrackingTab({
           return;
         }
         payload.do_validity_date = doValidityDate;
+      } else if (currentTab.task_type === "TRANSPORT") {
+        if (containers.length > 0 && containers.every((c) => !c.TRUCK_PLATE && !c.TRUCK_PLATE_NUMBER)) {
+          toast.warning("Please assign a truck & driver to at least one container before completing Transport Dispatch.");
+          return;
+        }
       } else if (currentTab.task_type === "DC_OFFLOAD") {
         payload.dc_remark = dcRemark;
       }
