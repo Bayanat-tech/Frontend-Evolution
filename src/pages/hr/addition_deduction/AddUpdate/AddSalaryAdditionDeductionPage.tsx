@@ -52,16 +52,6 @@ const CTL = "h-7 text-xs";
 const TEXTAREA =
   "h-[68px] w-full resize-none rounded-md border border-input bg-background px-2 py-1 text-xs outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
 
-/* Defaults applied only for new (add-mode) documents */
-const NEW_DEFAULTS = {
-  nameFrom: "Abdullah Khalfan Al Fulaiti",
-  nameTo: "Sibu Mathew",
-  addrFrom: "Hr Manager",
-  addrTo: "Finance Manager",
-  signatoryName: "Abdullah Khalfan Al Fulaiti",
-  signatoryPosition: "Hr Manager",
-} as const;
-
 /* Header column sizes (matches DB DDL) */
 const HEADER_LIMITS = {
   refNo: 30,
@@ -90,6 +80,13 @@ const AMOUNT_DECIMALS = 4;
 const normalizeValue = (value: any) =>
   value === null || value === undefined ? "" : String(value);
 
+/* Login user se naam / designation (new documents only).
+   Keys alag hon to yahin badlein. Check: console.log("auth user:", user) */
+const getUserName = (user?: any): string =>
+  normalizeValue(user?.name ?? user?.full_name ?? user?.username ?? "");
+const getUserDesignation = (user?: any): string =>
+  normalizeValue(user?.designation ?? user?.desg_name ?? "");
+
 const normalizeDateValue = (value: any) => {
   if (!value) return "";
   const date = new Date(value);
@@ -106,9 +103,11 @@ const formatDisplayDate = (val: string | null | undefined) => {
   }
 };
 
-const getInitialFormValues = (rowData: any) => {
+const getInitialFormValues = (rowData: any, user?: any) => {
   const isNew = !rowData;
   const orDefault = (val: string, def: string) => val || (isNew ? def : "");
+  const userName = getUserName(user);
+  const userDesg = getUserDesignation(user);
 
   return {
     docNo: normalizeValue(rowData?.docNo ?? rowData?.doc_no),
@@ -120,20 +119,11 @@ const getInitialFormValues = (rowData: any) => {
 
     nameFrom: orDefault(
       normalizeValue(rowData?.nameFrom ?? rowData?.name_from),
-      NEW_DEFAULTS.nameFrom,
+      userName,
     ),
-    nameTo: orDefault(
-      normalizeValue(rowData?.nameTo ?? rowData?.name_to),
-      NEW_DEFAULTS.nameTo,
-    ),
-    addrFrom: orDefault(
-      normalizeValue(rowData?.addrFrom ?? rowData?.addr_from),
-      NEW_DEFAULTS.addrFrom,
-    ),
-    addrTo: orDefault(
-      normalizeValue(rowData?.addrTo ?? rowData?.addr_to),
-      NEW_DEFAULTS.addrTo,
-    ),
+    nameTo: normalizeValue(rowData?.nameTo ?? rowData?.name_to),
+    addrFrom: normalizeValue(rowData?.addrFrom ?? rowData?.addr_from),
+    addrTo: normalizeValue(rowData?.addrTo ?? rowData?.addr_to),
 
     lettrSubject: normalizeValue(rowData?.lettrSubject ?? rowData?.lettr_subject),
     remarks1: normalizeValue(rowData?.remarks1 ?? rowData?.remarks_1),
@@ -141,11 +131,11 @@ const getInitialFormValues = (rowData: any) => {
 
     signatoryName: orDefault(
       normalizeValue(rowData?.signatoryName ?? rowData?.signatory_name),
-      NEW_DEFAULTS.signatoryName,
+      userName,
     ),
     signatoryPosition: orDefault(
       normalizeValue(rowData?.signatoryPosition ?? rowData?.signatory_position),
-      NEW_DEFAULTS.signatoryPosition,
+      userDesg,
     ),
   };
 };
@@ -380,7 +370,14 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
     const otFileRef = useRef<HTMLInputElement>(null);
     const [otImporting, setOtImporting] = useState(false);
 
-    const initialValues = useMemo(() => getInitialFormValues(existingData), [existingData]);
+    const userName = getUserName(user);
+    const userDesg = getUserDesignation(user);
+
+    const initialValues = useMemo(
+      () => getInitialFormValues(existingData, user),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [existingData, userName, userDesg],
+    );
 
     const formik = useFormik({
       enableReinitialize: true,
