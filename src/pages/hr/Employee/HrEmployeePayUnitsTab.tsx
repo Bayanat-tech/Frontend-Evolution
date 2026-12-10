@@ -2,7 +2,8 @@
 // Employee comes from the workspace route; Add / Retrieve live in the grid toolbar;
 // the header Save calls save() through the ref. save() returns true when the workspace should
 // move on and false to stay.
-// An employee with no pay units gets 3 default lines (Basic, HRA, Transport Allowance).
+// Only Basic, HRA and Transport Allowance are shown — in the grid and in the Add lookup —
+// even if the API returns other pay units. An employee with none of them gets those 3 default lines.
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { Download, Loader2, Plus, Trash2 } from "lucide-react";
@@ -66,6 +67,16 @@ const DEFAULT_PAY_UNITS = [
   { label: "Transport Allowance", match: /transport|conveyance/i },
 ];
 
+/** Advances, arrears, recoveries and loans aren't fixed monthly pay — e.g. "Housing Allowance Advance" is not HRA. */
+const NOT_FIXED_PAY = /advance|arrear|recover|deduct|loan/i;
+
+/** True when any of the texts (code / description / short description) is Basic, HRA or Transport. */
+const isAllowedPayUnit = (...texts: unknown[]) => {
+  const s = texts.map((t) => String(t ?? "")).join(" ");
+  if (NOT_FIXED_PAY.test(s)) return false;
+  return DEFAULT_PAY_UNITS.some(({ match }) => match.test(s));
+};
+
 const P_CURRENCY = "HR_DROPDOWN_MS_CURRENCY";
 const P_RETRIEVE = "MST_HR_EMPLOYEE_PAY_UNITS_SELECT";
 const P_PAY_UNIT = "MST_HR_CONSOLIDATE_PAY_UNIT";
@@ -128,15 +139,10 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
 
   const employeeReady = !!companyCode && !!employeeId;
 
+  // Fixed monthly pay units (Basic + HRA + Transport): the total is a plain sum of the amounts,
+  // nothing is subtracted for the earning/deduction flag.
   const totalAmount = useMemo(
-    () =>
-      rows.reduce((net, r) => {
-        const amt = Number(r.amount) || 0;
-        const kind = String(r.pay_comp_earn_ded ?? "").trim().toUpperCase();
-        if (kind === "E") return net + amt;
-        if (kind === "D") return net - amt;
-        return net;
-      }, 0),
+    () => rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
     [rows],
   );
 
@@ -151,16 +157,22 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
 
   const loadPayUnitOptions = useCallback(async (): Promise<LookupRow[]> => {
     const data = await loadLookupRows(P_PAY_UNIT, companyCode);
-    return data.map((row) => {
-      const r = row as Record<string, unknown>;
-      return {
-        ...r,
-        PAY_COMP_ID: String(r.PAY_COMP_ID ?? r.pay_comp_id ?? ""),
-        PAY_COMP_DESC: String(r.PAY_COMP_DESC ?? r.pay_comp_desc ?? ""),
-        PAY_COMP_SHORT_DESC: String(r.PAY_COMP_SHORT_DESC ?? r.pay_comp_short_desc ?? ""),
-        PAY_COMP_EARN_DED: String(r.PAY_COMP_EARN_DED ?? r.pay_comp_earn_ded ?? ""),
-      } as LookupRow;
-    });
+    return data
+      .map((row) => {
+        const r = row as Record<string, unknown>;
+        return {
+          ...r,
+          PAY_COMP_ID: String(r.PAY_COMP_ID ?? r.pay_comp_id ?? ""),
+          PAY_COMP_DESC: String(r.PAY_COMP_DESC ?? r.pay_comp_desc ?? ""),
+          PAY_COMP_SHORT_DESC: String(r.PAY_COMP_SHORT_DESC ?? r.pay_comp_short_desc ?? ""),
+          PAY_COMP_EARN_DED: String(r.PAY_COMP_EARN_DED ?? r.pay_comp_earn_ded ?? ""),
+        } as LookupRow;
+      })
+      // Only Basic / HRA / Transport can be picked.
+      .filter((r) => {
+        const o = r as Record<string, unknown>;
+        return isAllowedPayUnit(o.PAY_COMP_DESC, o.PAY_COMP_SHORT_DESC);
+      });
   }, [loadLookupRows, companyCode]);
 
   const loadCurrencyOptions = useCallback(async (): Promise<LookupRow[]> => {
@@ -213,12 +225,23 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
     if (!companyCode || !employeeId) return;
     setLoading(true);
     try {
-      const [response, currency] = await Promise.all([
+      const [response, currency, allowedOptions] = await Promise.all([
         getDynamicLookup({ parameter: P_RETRIEVE, loginid, code1: companyCode, code2: employeeId, ...NULLS }),
         fetchCompanyCurrency(),
+        loadPayUnitOptions().catch(() => [] as LookupRow[]),
       ]);
       setCompanyCurrency(currency);
-      const list = (Array.isArray(response) ? response : []) as Record<string, any>[];
+
+      // Drop every pay unit except Basic / HRA / Transport, matched by code (from the
+      // filtered pay unit master) or by its name, in case the response has no description.
+      const allowedCodes = new Set(
+        (allowedOptions as Record<string, unknown>[]).map((o) => String(o.PAY_COMP_ID ?? "").trim()),
+      );
+      const list = ((Array.isArray(response) ? response : []) as Record<string, any>[]).filter(
+        (r) =>
+          allowedCodes.has(String(r.pay_unit_code ?? "").trim()) ||
+          isAllowedPayUnit(r.pay_unit_name, r.pay_unit_code),
+      );
       if (list.length === 0) {
         setRows(await buildDefaultRows(currency));
         return;
@@ -246,7 +269,7 @@ export const HrEmployeePayUnitsTab = forwardRef<TabHandle, TabProps>(function Hr
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loginid, companyCode, employeeId, fetchCompanyCurrency, buildDefaultRows]);
+  }, [loginid, companyCode, employeeId, fetchCompanyCurrency, buildDefaultRows, loadPayUnitOptions]);
 
   useEffect(() => {
     if (employeeReady) void handleRetrieve();
