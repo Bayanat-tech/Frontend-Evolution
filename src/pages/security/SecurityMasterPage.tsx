@@ -95,6 +95,9 @@ const MONTHS = [
 const withSection = (section: string, fields: SecurityField[]): SecurityField[] =>
   fields.map((field) => ({ ...field, section }));
 
+const DAYS = [
+  "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+].map((label, index) => ({ label, value: String(index) })); // shows name, sends 0 (Sunday) .. 6 (Saturday)
 /**
  * Reads month/year out of a date value.
  * Accepts "YYYY-MM-DD" (also ISO with time), "DD/MM/YYYY", "DD-MM-YYYY" or a Date.
@@ -320,9 +323,9 @@ export const securityMasterConfigs: Record<string, SecurityMasterConfig> = {
         { name: "normal_working_hrs", param: "val1n4", type: "number", nullable: true, label: "Normal Working Hrs", table: false },
         { name: "probation_period", param: "val1n3", type: "number", nullable: true, label: "Probation Days", table: false },
         { name: "payroll_calc_type", param: "val1s34", type: "select", options: CALC_TYPE, label: "Payroll Calculation Type", table: false },
-        { name: "day_off1", param: "val1s32", maxLength: 1, label: "Day Off 1", table: false },
+        { name: "day_off1", param: "val1s32", type: "select", options: DAYS, label: "Day Off 1", table: false },
         { name: "day_off1_half_day", param: "val1s35", type: "checkbox", label: "Day Off 1 Half Day", table: false },
-        { name: "day_off2", param: "val1s33", maxLength: 1, label: "Day Off 2", table: false },
+        { name: "day_off2", param: "val1s33", type: "select", options: DAYS, label: "Day Off 2", table: false },
         { name: "day_off2_half_day", param: "val1s36", type: "checkbox", label: "Day Off 2 Half Day", table: false },
         { name: "tax_included", param: "val1s27", type: "select", options: YN, label: "Tax Applicable (Y/N)", table: false },
         { name: "midmonth_payroll", param: "val1s28", type: "select", options: YN, label: "Midmonth Payroll Applicable (Y/N)", table: false },

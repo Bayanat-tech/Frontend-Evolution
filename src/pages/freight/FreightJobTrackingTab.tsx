@@ -423,8 +423,13 @@ export function FreightJobTrackingTab({
         const nData = navRes.data.data;
         setNavConfig(nData);
         if (nData.user_assigned_stage) {
-          userAssigned = nData.user_assigned_stage;
-          setActiveLevel(nData.user_assigned_stage);
+          const hasAssigned = nData.activeTabs?.some((t: any) => t.flow_level === nData.user_assigned_stage);
+          if (hasAssigned) {
+            userAssigned = nData.user_assigned_stage;
+            setActiveLevel(nData.user_assigned_stage);
+          } else if (nData.activeTabs && nData.activeTabs.length > 0) {
+            setActiveLevel(nData.activeTabs[0].flow_level);
+          }
         } else if (nData.activeTabs && nData.activeTabs.length > 0) {
           setActiveLevel((prev) => {
             const hasPrev = nData.activeTabs.some((t: any) => t.flow_level === prev);
@@ -526,12 +531,26 @@ export function FreightJobTrackingTab({
   // ── Find Active Tab & Current Task Info ─────────────────────────────────────
 
   const currentTab = useMemo(() => {
-    return navConfig?.activeTabs.find((t) => t.flow_level === activeLevel) || null;
+    if (!navConfig?.activeTabs?.length) return null;
+    return navConfig.activeTabs.find((t) => t.flow_level === activeLevel) || navConfig.activeTabs[0] || null;
   }, [navConfig, activeLevel]);
 
   const currentTask = useMemo(() => {
-    return tasks.find((t) => t.FLOW_LEVEL === activeLevel) || null;
-  }, [tasks, activeLevel]);
+    const targetLevel = currentTab?.flow_level ?? activeLevel;
+    const targetType = currentTab?.task_type;
+    const aliasMap: Record<string, string[]> = {
+      PRO_PERMITS: ["PRO_PERMITS", "PERMIT"],
+      CUSTOMS_BAYAN: ["CUSTOMS_BAYAN", "BAYAN"],
+      SHIPPING_LINE_DO: ["SHIPPING_LINE_DO", "DO"],
+      DC_OFFLOAD: ["DC_OFFLOAD", "DC"],
+    };
+    const aliases = targetType ? aliasMap[targetType] || [targetType] : [];
+    return (
+      tasks.find((t) => t.FLOW_LEVEL === targetLevel) ||
+      tasks.find((t) => aliases.includes(String(t.TASK_TYPE || "").toUpperCase())) ||
+      null
+    );
+  }, [tasks, activeLevel, currentTab]);
 
   // Overall active hold check
   const activeHoldTask = useMemo(() => {
@@ -544,9 +563,20 @@ export function FreightJobTrackingTab({
     const bypass = forceBypass === true;
     if (!currentTab) return;
 
-    // Stage-Gated Document Compliance Check (Enterprise Freight ERP Standard)
+    // Stage-Gated Mandatory Document Compliance Check (Enterprise Freight ERP Standard)
     if (!bypass) {
-      if (currentTab.task_type === "PRO_PERMITS" && !permitNotRequired) {
+      if (currentTab.task_type === "FFD_REVIEW") {
+        const missingFfd = [
+          { code: "CI", name: "Commercial Invoice" },
+          { code: "PL", name: "Packing List" },
+          { code: "BL", name: "Bill of Lading / Transfer Document" },
+        ].find((reqDoc) => !standardDocs.some((d) => d.code === reqDoc.code && d.collected));
+        if (missingFfd) {
+          setMissingDocNotice({ docName: missingFfd.name, docCode: missingFfd.code });
+          setDocWarningModalOpen(true);
+          return;
+        }
+      } else if (currentTab.task_type === "PRO_PERMITS" && !permitNotRequired && !isDry) {
         const hasPermitDoc = standardDocs.some(d => d.code === "PRM" && d.collected);
         if (!hasPermitDoc && !permitRef) {
           setMissingDocNotice({ docName: "Ministry Import Permit Certificate", docCode: "PRM" });
@@ -571,6 +601,18 @@ export function FreightJobTrackingTab({
         const hasCcroDoc = standardDocs.some(d => d.code === "CCRO" && d.collected);
         if (!hasCcroDoc && containers.length > 0) {
           setMissingDocNotice({ docName: "Port Police / CCRO Gate Pass", docCode: "CCRO" });
+          setDocWarningModalOpen(true);
+          return;
+        }
+      } else if (currentTab.task_type === "TRANSPORT") {
+        if (containers.length > 0 && containers.every((c) => !c.TRUCK_PLATE && !c.TRUCK_PLATE_NUMBER)) {
+          toast.warning("Please assign a truck & driver to at least one container before completing Transport Dispatch.");
+          return;
+        }
+      } else if (currentTab.task_type === "DC_OFFLOAD") {
+        const hasDcrDoc = standardDocs.some(d => d.code === "DCR" && d.collected);
+        if (!hasDcrDoc && !dcRemark.trim()) {
+          setMissingDocNotice({ docName: "DC Receiving Inspection Report", docCode: "DCR" });
           setDocWarningModalOpen(true);
           return;
         }
@@ -607,6 +649,11 @@ export function FreightJobTrackingTab({
           return;
         }
         payload.do_validity_date = doValidityDate;
+      } else if (currentTab.task_type === "TRANSPORT") {
+        if (containers.length > 0 && containers.every((c) => !c.TRUCK_PLATE && !c.TRUCK_PLATE_NUMBER)) {
+          toast.warning("Please assign a truck & driver to at least one container before completing Transport Dispatch.");
+          return;
+        }
       } else if (currentTab.task_type === "DC_OFFLOAD") {
         payload.dc_remark = dcRemark;
       }
@@ -1722,7 +1769,7 @@ export function FreightJobTrackingTab({
                       {updating ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
                       <span>
                         {currentTab.flow_level === (navConfig?.last_level || 7)
-                          ? "Complete Final Stage & Close Job 🎉"
+                          ? "Complete Final Stage & Handover to Finance 🎉"
                           : `Complete ${currentTab.title} & Proceed ➔`}
                       </span>
                     </button>
@@ -2427,16 +2474,18 @@ export function FreightJobTrackingTab({
               >
                 + Attach Document Now
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDocWarningModalOpen(false);
-                  void handleCompleteTask(true);
-                }}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer transition"
-              >
-                Proceed & Complete
-              </button>
+              {navConfig?.user_team === "ADMIN" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDocWarningModalOpen(false);
+                    void handleCompleteTask(true);
+                  }}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer transition"
+                >
+                  Admin Bypass & Complete
+                </button>
+              )}
             </div>
           </div>
         </div>

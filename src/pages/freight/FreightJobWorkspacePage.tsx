@@ -346,6 +346,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
   const health = useMemo(() => buildHealth(rows), [rows]);
   const filteredRows = useMemo(() => rows.filter((row) => filterJobByStatus(row, activeStatus)), [activeStatus, rows]);
   const selectedJobReadOnly = isClosedJob(selectedJob);
+  const selectedJobBillingReadOnly = isBillingLockedJob(selectedJob);
 
   useEffect(() => {
     setWorkspaceActions(null);
@@ -591,8 +592,8 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
       {activeTab === "alerts" && <FreightJobFollowupTab target={target} kind="alerts" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
       {activeTab === "instructions" && <FreightJobFollowupTab target={target} kind="instructions" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
       {activeTab === "documents" && <FreightJobFollowupTab target={target} kind="documents" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
-      {activeTab === "deposits" && <FreightJobFollowupTab target={target} kind="deposits" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
-      {activeTab === "activities" && <FreightJobActivitiesPage target={target} initialJob={selectedJob} startMode={selectedJob ? "editor" : "list"} screen="activities" readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
+      {activeTab === "deposits" && <FreightJobFollowupTab target={target} kind="deposits" initialJob={selectedJob} readOnly={selectedJobBillingReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
+      {activeTab === "activities" && <FreightJobActivitiesPage target={target} initialJob={selectedJob} startMode={selectedJob ? "editor" : "list"} screen="activities" readOnly={selectedJobBillingReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
       {activeTab === "tracking" && (
         <FreightJobTrackingTab
           target={target}
@@ -635,6 +636,19 @@ function isClosedJob(row: LookupRow | null | undefined) {
     isTruthy(text(row, "completed")) ||
     text(row, "invoice_date") ||
     text(row, "complete_date")
+  );
+}
+
+/**
+ * Finance & billing (Service & Activities / Deposits) remain editable after operational DC completion
+ * until an Invoice is actually generated or the job is cancelled.
+ */
+function isBillingLockedJob(row: LookupRow | null | undefined) {
+  if (!row) return false;
+  return Boolean(
+    isTruthy(text(row, "canceled")) ||
+    isTruthy(text(row, "invoiced")) ||
+    text(row, "invoice_date")
   );
 }
 
