@@ -1,6 +1,8 @@
 import {
-  forwardRef, useImperativeHandle, useState, type ChangeEvent,
+  forwardRef, useImperativeHandle, useRef, useState, type ChangeEvent,
 } from "react";
+import { useSearchParams } from "react-router-dom";
+import { EMP_PARAMS, normalizeGender, writeEmployeeParams } from "../Employee Details/employeeNameParams";
 import { BookOpen, Building2, FileText, IdCard, Plane, ShieldCheck, User, Wallet } from "lucide-react";
 import type {
   TAirfareHr, TContractHr, TEmployeeHr, TILPHr, TIsuranceHr,
@@ -16,7 +18,8 @@ import ImageCrop from "./ImageCrop";
 import { PassportScanButton } from "../../../components/PassportScanButton";
 import type { PassportData } from "../../../lib/ocr/passportMrz";
 import type { ReactNode } from "react";
-
+import { DocumentScanButton } from "./DocumentScanButton";
+import { DOC_LABEL, type ParsedDocument } from "../../../lib/ocr/indianIdParser";
 /* ================= TYPES ================= */
 
 export type EmployeeFormHandle = {
@@ -51,6 +54,12 @@ const ISO3_TO_COUNTRY_CODE: Record<string, string> = {
   OMN: "???",
   SAU: "???",
   ARE: "???",
+};
+
+/** Country master value for an ISO3 code, or undefined while the mapping above is still a "???" placeholder. */
+const countryFor = (iso3?: string): string | undefined => {
+  const v = iso3 ? ISO3_TO_COUNTRY_CODE[iso3] : undefined;
+  return v && v !== "???" ? v : undefined;
 };
 
 const buildInitial = (companyCode: string): TEmployeeForm => ({
@@ -208,6 +217,31 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
     const [errors, setErrors] = useState<Partial<Record<K, string>>>({});
     const [photoDialog, setPhotoDialog] = useState(false);
 
+    /* ── Hand-off to the Employee Details tab via URL params ──
+       first_name / middle_name / last_name come from splitting Name; gender comes from a scan.
+       The name only goes when it differs from the loaded one, so just opening the master tab
+       never overwrites names already saved on the Details tab. */
+    const [, setSearchParams] = useSearchParams();
+    const initialNameRef = useRef(String(form.rpt_name ?? "").trim());
+    const scannedGenderRef = useRef<string | undefined>(undefined);
+
+    const syncDetailsParams = (name: string | null | undefined, gender?: string) => {
+      if (gender) scannedGenderRef.current = gender;
+      // Built from the live URL (not the hook's copy) so the tab param is never rolled back.
+      const current = new URLSearchParams(window.location.search);
+      const nameChanged = String(name ?? "").trim() !== initialNameRef.current;
+      // Also re-send when name params are already there, so reverting the name updates them too.
+      const sendName = nameChanged || current.has(EMP_PARAMS.first);
+      if (!sendName && !scannedGenderRef.current) return;
+      setSearchParams(
+        writeEmployeeParams(current, {
+          name: sendName ? String(name ?? "") : undefined,
+          gender: scannedGenderRef.current,
+        }),
+        { replace: true },
+      );
+    };
+
     const patch = (p: Partial<TEmployeeForm>) => {
       setForm((prev) => ({ ...prev, ...p }));
       setErrors((prev) => {
@@ -245,17 +279,18 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
       if (p.passportName) next.ppt_name = p.passportName;
       if (p.validTo) next.ppt_valid_to = fromInputDate(p.validTo) ?? nil;
 
-      const issuedCode = ISO3_TO_COUNTRY_CODE[p.issuingCountry];
+      const issuedCode = countryFor(p.issuingCountry);
       if (issuedCode) next.ppt_country = issuedCode;
 
       // personal card: only fill what HR hasn't typed yet
       if (p.passportName && !form.rpt_name) next.rpt_name = p.passportName;
       if (p.dob && !form.birth_date) next.birth_date = fromInputDate(p.dob) ?? nil;
 
-      const natCode = ISO3_TO_COUNTRY_CODE[p.nationality];
+      const natCode = countryFor(p.nationality);
       if (natCode && !form.country_code) next.country_code = natCode;
 
       patch(next);
+      syncDetailsParams(next.rpt_name ?? form.rpt_name, normalizeGender(p));
 
       const missingCountry = (p.issuingCountry && !issuedCode) || (p.nationality && !natCode);
       if (!p.valid) {
@@ -265,6 +300,50 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
       } else {
         toast.success("Passport details filled. Please review before saving.");
       }
+    };
+
+    /* ── ID card OCR autofill (Aadhaar / PAN / Driving Licence / Voter ID) ──
+       Same rule as the passport scan: only fills fields HR hasn't entered yet; HR reviews + clicks Save. */
+    const applyDocument = (doc: ParsedDocument) => {
+      if (doc.docType === "unknown") {
+        toast.warning("Couldn't recognise this document. Try a sharper, well-lit photo of the front side.");
+        return;
+      }
+      const label = DOC_LABEL[doc.docType];
+      const next: Partial<TEmployeeForm> = {};
+      const filled: string[] = [];
+      const kept: string[] = [];
+      const fill = (key: K, value: unknown, fieldLabel: string) => {
+        if (value === undefined || value === null || value === "") return;
+        if (form[key]) {
+          if (String(form[key]) !== String(value)) kept.push(fieldLabel);
+          return;
+        }
+        (next as Record<string, unknown>)[key] = value;
+        filled.push(fieldLabel);
+      };
+
+      fill("rpt_name", doc.name, "Name");
+      fill("birth_date", doc.dob ? fromInputDate(doc.dob) : null, "Date Of Birth");
+      // Alternate Id is locked in edit mode; a masked Aadhaar (XXXXXXXX1234) is not a usable ID.
+      if (!isEditMode && doc.idNumber && !doc.idNumber.startsWith("X")) fill("alternate_id", doc.idNumber, "Alternate Id");
+      const country = countryFor(doc.nationalityIso3);
+      fill("country_code", country, "Country");
+
+      patch(next);
+      syncDetailsParams(next.rpt_name ?? form.rpt_name, normalizeGender(doc));
+
+      const notes: string[] = [];
+      if (doc.idVerified === false) notes.push(`${label} number failed validation, check it against the card.`);
+      if (doc.dobYearOnly && next.birth_date) notes.push("Card shows only the year of birth; date set to 1 Jan.");
+      if (doc.nationalityIso3 && !country && !form.country_code) notes.push("Select Country manually.");
+      if (kept.length) notes.push(`Kept your existing ${kept.join(", ")}.`);
+
+      const summary = filled.length
+        ? `${label}: filled ${filled.join(", ")}.`
+        : `${label} read, but there was nothing new to fill.`;
+      if (notes.length || !filled.length) toast.warning([summary, ...notes].join(" "));
+      else toast.success(`${summary} Please review before saving.`);
     };
 
     const handleSave = async () => {
@@ -318,7 +397,7 @@ console.log("country codes", form.country_code, form.ppt_country);
 
               {/* Row 1 (beside photo): Name, Division, Department, Designation */}
               <CField label="Name" required error={errors.rpt_name}>
-                <Input className={CTL} {...text("rpt_name")} />
+                <Input className={CTL} {...text("rpt_name")} onBlur={(e) => syncDetailsParams(e.target.value)} />
               </CField>
               <CField label="Division" required error={errors.div_code}>
                 <ParamLookup parameter="HR_DROPDOWN_MS_DIVISION" valueField="div_code" descField="div_name" descHeader="Division" value={form.div_code} onChange={(v) => patch({ div_code: v, dept_code: "", section_code: "" })} />
@@ -380,7 +459,14 @@ console.log("country codes", form.country_code, form.ppt_country);
               label="Passport Information"
               icon={<BookOpen size={11} />}
               gridCols="grid-cols-2"
-              action={<PassportScanButton onResult={applyPassport} />}
+                action={
+                <div className="flex items-center gap-2">
+                  {/* NEW GENERIC DOCUMENT BUTTON */}
+                  <DocumentScanButton onResult={applyDocument} onPassport={applyPassport} />
+                  <PassportScanButton onResult={applyPassport} />
+                </div>
+              }
+              // action={<PassportScanButton onResult={applyPassport} />}
             >
               <CField label="Passport No."><Input className={CTL} {...text("ppt_no")} /></CField>
               <CField label="Passport Name"><Input className={CTL} {...text("ppt_name")} /></CField>
