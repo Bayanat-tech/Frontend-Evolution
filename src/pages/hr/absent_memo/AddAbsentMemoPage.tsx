@@ -45,12 +45,6 @@ type AbsentMemoFormState = {
   signatoryPosition: string;
 };
 
-/* ── defaults ── */
-const DEFAULT_NAME_FROM = "Abdullah Khalfan Al Fulaiti";
-const DEFAULT_ADDR_FROM = "Hr Manager";
-const DEFAULT_SIGNATORY_NAME = "Abdullah Khalfan Al Fulaiti";
-const DEFAULT_SIGNATORY_POSITION = "Hr Manager";
-
 /* ── helpers ── */
 
 // Stored/saved value is the code ("ABS"); the UI shows the label ("Absent").
@@ -72,13 +66,6 @@ const toDocTypeCode = (value: unknown): string => {
 };
 
 const normalizeValue = (value: any) => (value === null || value === undefined ? "" : String(value));
-
-// const normalizeDateValue = (value: any) => {
-//   if (!value) return "";
-//   const date = new Date(value);
-//   if (Number.isNaN(date.getTime())) return "";
-//   return date.toISOString().slice(0, 10);
-// };
 
 const round3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 
@@ -263,24 +250,34 @@ const mapDetailRows = (rows: any[]): AbsentMemoDetailRow[] =>
     cancel: String(row?.cancel_status ?? row?.CANCEL_STATUS ?? (row?.deduct_from_leave === "Y" ? "Yes" : "No")),
   }));
 
-const getInitialFormValues = (rowData?: any): AbsentMemoFormState => ({
+// NOTE: change these two helpers if your AuthContext user uses different keys.
+// (Check with: console.log("auth user:", user))
+const getUserName = (user?: any): string =>
+  normalizeValue(user?.name ?? user?.full_name ?? user?.username ?? "");
+const getUserDesignation = (user?: any): string =>
+  normalizeValue(user?.designation ?? user?.desg_name ?? "");
+
+// `user` is passed only in "add" mode, so old memos never get the login user's name by accident.
+const getInitialFormValues = (rowData?: any, user?: any): AbsentMemoFormState => ({
   docNo: normalizeValue(rowData?.docNo ?? rowData?.doc_no),
   docType: toDocTypeCode(rowData?.docType ?? rowData?.doc_type),
   docDate: toApiDateInput(rowData?.docDate ?? rowData?.doc_date) || new Date().toISOString().slice(0, 10),
   refNo: normalizeValue(rowData?.refNo ?? rowData?.ref_no),
   employeeCode: normalizeValue(rowData?.employeeCode ?? rowData?.employee_code),
   employeeId:   normalizeValue(rowData?.employeeId   ?? rowData?.employee_id),
-  nameFrom:
-    normalizeValue(rowData?.nameFrom ?? rowData?.name_from) || DEFAULT_NAME_FROM,
-  addrFrom:
-    normalizeValue(rowData?.addrFrom ?? rowData?.addr_from) || DEFAULT_ADDR_FROM,
+
   lettrSubject: normalizeValue(rowData?.lettrSubject ?? rowData?.lettr_subject ?? "Salary Deduction"),
   remarks1: normalizeValue(rowData?.remarks1 ?? rowData?.remarks_1),
   remarks2: normalizeValue(rowData?.remarks2 ?? rowData?.remarks_2),
+
+  nameFrom:
+    normalizeValue(rowData?.nameFrom ?? rowData?.name_from) || getUserName(user),
+  addrFrom:
+    normalizeValue(rowData?.addrFrom ?? rowData?.addr_from) || "",
   signatoryName:
-    normalizeValue(rowData?.signatoryName ?? rowData?.signatory_name) || DEFAULT_SIGNATORY_NAME,
+    normalizeValue(rowData?.signatoryName ?? rowData?.signatory_name) || getUserName(user),
   signatoryPosition:
-    normalizeValue(rowData?.signatoryPosition ?? rowData?.signatory_position) || DEFAULT_SIGNATORY_POSITION,
+    normalizeValue(rowData?.signatoryPosition ?? rowData?.signatory_position) || getUserDesignation(user),
 });
 
 /* ─────────────────────────────────────────────────────────────
@@ -299,10 +296,23 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
   const toastRef = useRef(toast);
   toastRef.current = toast;
 
-  const [form, setForm] = useState<AbsentMemoFormState>(() => getInitialFormValues(existingData));
+  const [form, setForm] = useState<AbsentMemoFormState>(() =>
+    getInitialFormValues(existingData, isEdit ? undefined : user),
+  );
   const [detailRows, setDetailRows] = useState<AbsentMemoDetailRow[]>([]);
   const [showHeader, setShowHeader] = useState(true);
   const [employeeName, setEmployeeName] = useState("");
+
+  // If the user object loads after the form is created (add mode only), fill the blanks.
+  useEffect(() => {
+    if (isEdit || !user) return;
+    setForm((prev) => ({
+      ...prev,
+      nameFrom: prev.nameFrom || getUserName(user),
+      signatoryName: prev.signatoryName || getUserName(user),
+      signatoryPosition: prev.signatoryPosition || getUserDesignation(user),
+    }));
+  }, [user, isEdit]);
 
   // Caches the in-flight/resolved *promise* per employee, so several rows
   // asking for the same employee share a single request.
@@ -552,7 +562,7 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
           : row.absentFromDate
             ? new Date(row.absentFromDate).toISOString()
             : undefined,
-        leave_start_date: row.absentFromDate ,
+        leave_start_date: row.absentFromDate,
         leave_end_date: row.absentToDate,
         cancel_status: row.cancel === "Yes" ? "Y" : "N",
         deduct_noof_leavedays: Number(row.noOfDays || 0),
