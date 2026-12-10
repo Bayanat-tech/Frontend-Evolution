@@ -573,6 +573,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
           target={target}
           initialJob={selectedJob}
           startMode="editor"
+          readOnly={selectedJobReadOnly || Boolean(userNav?.read_only_workspace_tabs?.includes("job"))}
           onEmbeddedActionsChange={setWorkspaceActions}
           onEmbeddedList={returnToList}
           onJobSaved={(job) => setSelectedJob(normalizeLookupRow(job))}
