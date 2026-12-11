@@ -1534,24 +1534,32 @@ export function FreightJobTrackingTab({
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Exemption Status</label>
-                    <label
-                      className={`w-full h-[40px] flex items-center gap-2.5 px-3 rounded-xl border text-xs font-medium transition select-none ${
-                        currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"
-                          ? "bg-slate-50 border-slate-200 text-slate-500 cursor-not-allowed"
-                          : permitNotRequired
-                          ? "bg-amber-50/70 border-amber-300 text-amber-900 cursor-pointer"
-                          : "bg-white border-slate-200 text-slate-700 hover:border-blue-300 cursor-pointer"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={permitNotRequired}
-                        onChange={(e) => setPermitNotRequired(e.target.checked)}
+                    <div className="w-full h-[40px] p-1 rounded-xl border border-slate-200 bg-slate-100/80 grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
                         disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                        className="w-4 h-4 rounded border-slate-300 accent-[#00378C] cursor-pointer disabled:cursor-not-allowed shrink-0"
-                      />
-                      <span className="truncate">Permit Not Required</span>
-                    </label>
+                        onClick={() => setPermitNotRequired(false)}
+                        className={`rounded-lg text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed ${
+                          !permitNotRequired
+                            ? "bg-white text-[#00378C] shadow-2xs border border-slate-200/80"
+                            : "text-slate-500 hover:text-slate-700"
+                        }`}
+                      >
+                        Permit Required
+                      </button>
+                      <button
+                        type="button"
+                        disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
+                        onClick={() => setPermitNotRequired(true)}
+                        className={`rounded-lg text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed ${
+                          permitNotRequired
+                            ? "bg-amber-500 text-white shadow-2xs"
+                            : "text-slate-500 hover:text-slate-700"
+                        }`}
+                      >
+                        Not Required
+                      </button>
+                    </div>
                   </div>
 
                   <div className="space-y-1.5">
