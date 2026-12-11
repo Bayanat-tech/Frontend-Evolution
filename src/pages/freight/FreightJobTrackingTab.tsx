@@ -513,10 +513,10 @@ export function FreightJobTrackingTab({
           }
           setIsDry(savedDraft?.isDry ?? (hdr.IS_DRY === "Y"));
           setIsImportant(savedDraft?.isImportant ?? (hdr.IS_IMPORTANT === "Y"));
-          setPlannedPullOut(savedDraft?.plannedPullOut || normalizeDateValue(hdr.PLANNED_PULL_OUT));
+          setPlannedPullOut(savedDraft?.plannedPullOut || normalizeDateValue(hdr.PLANNED_PULL_OUT || (hdr as any).PLANNED_PULL_OUT_DATE || (hdr as any).PULL_OUT_DATE));
           setPermitRef(savedDraft?.permitRef || hdr.PERMIT_REF || "");
           setPermitNotRequired(savedDraft?.permitNotRequired ?? (hdr.PERMIT_NOT_REQUIRED === "Y"));
-          setBayanNo(savedDraft?.bayanNo || hdr.BAYAN_NO || "");
+          setBayanNo(savedDraft?.bayanNo || hdr.BAYAN_NO || (hdr as any).EXPORT_BAYAN_NO || "");
           setBayanDate(savedDraft?.bayanDate || normalizeDateValue(hdr.BAYAN_DATE));
           setCustomsStatus(savedDraft?.customsStatus || hdr.CUSTOMS_RELEASE_STATUS || "PENDING");
           setDoValidityDate(savedDraft?.doValidityDate || normalizeDateValue(hdr.DO_VALIDITY_DATE));
