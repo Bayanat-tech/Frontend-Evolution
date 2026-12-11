@@ -513,10 +513,10 @@ export function FreightJobTrackingTab({
           }
           setIsDry(savedDraft?.isDry ?? (hdr.IS_DRY === "Y"));
           setIsImportant(savedDraft?.isImportant ?? (hdr.IS_IMPORTANT === "Y"));
-          setPlannedPullOut(savedDraft?.plannedPullOut || normalizeDateValue(hdr.PLANNED_PULL_OUT));
+          setPlannedPullOut(savedDraft?.plannedPullOut || normalizeDateValue(hdr.PLANNED_PULL_OUT || (hdr as any).PLANNED_PULL_OUT_DATE || (hdr as any).PULL_OUT_DATE));
           setPermitRef(savedDraft?.permitRef || hdr.PERMIT_REF || "");
           setPermitNotRequired(savedDraft?.permitNotRequired ?? (hdr.PERMIT_NOT_REQUIRED === "Y"));
-          setBayanNo(savedDraft?.bayanNo || hdr.BAYAN_NO || "");
+          setBayanNo(savedDraft?.bayanNo || hdr.BAYAN_NO || (hdr as any).EXPORT_BAYAN_NO || "");
           setBayanDate(savedDraft?.bayanDate || normalizeDateValue(hdr.BAYAN_DATE));
           setCustomsStatus(savedDraft?.customsStatus || hdr.CUSTOMS_RELEASE_STATUS || "PENDING");
           setDoValidityDate(savedDraft?.doValidityDate || normalizeDateValue(hdr.DO_VALIDITY_DATE));
@@ -1456,7 +1456,7 @@ export function FreightJobTrackingTab({
                       type="text"
                       value={header?.BL_NUMBER || header?.DOC_REF || ""}
                       disabled
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-mono font-bold"
+                      className="w-full h-[40px] text-xs px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-mono font-bold"
                     />
                   </div>
 
@@ -1477,7 +1477,7 @@ export function FreightJobTrackingTab({
                       type="button"
                       onClick={() => !currentTab.isReadOnly && currentTask?.STATUS !== "COMPLETED" && setIsDry(!isDry)}
                       disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                      className={`w-full flex items-center justify-between p-2 rounded-xl border transition text-left cursor-pointer ${
+                      className={`w-full h-[40px] flex items-center justify-between px-3 rounded-xl border transition text-left cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed ${
                         isDry
                           ? "bg-amber-50/70 border-amber-300 text-amber-900"
                           : "bg-blue-50/50 border-blue-200 text-blue-900"
@@ -1499,7 +1499,7 @@ export function FreightJobTrackingTab({
                       type="button"
                       onClick={() => !currentTab.isReadOnly && currentTask?.STATUS !== "COMPLETED" && setIsImportant(!isImportant)}
                       disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                      className={`w-full flex items-center justify-between p-2 rounded-xl border transition text-left cursor-pointer ${
+                      className={`w-full h-[40px] flex items-center justify-between px-3 rounded-xl border transition text-left cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed ${
                         isImportant
                           ? "bg-rose-50 border-rose-300 text-rose-800"
                           : "bg-slate-50 border-slate-200 text-slate-600"
@@ -1519,7 +1519,7 @@ export function FreightJobTrackingTab({
 
               {/* Level 2: PRO Permits */}
               {currentTab.task_type === "PRO_PERMITS" && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Permit Reference Number</label>
                     <input
@@ -1528,32 +1528,45 @@ export function FreightJobTrackingTab({
                       value={permitRef}
                       onChange={(e) => setPermitRef(e.target.value)}
                       disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED" || permitNotRequired}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono"
+                      className="w-full h-[40px] text-xs px-3 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-[#00378C]/20 focus:border-[#00378C] disabled:bg-slate-50 disabled:text-slate-400"
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Exemption Status</label>
-                    <div className="pt-2">
-                      <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={permitNotRequired}
-                          onChange={(e) => setPermitNotRequired(e.target.checked)}
-                          disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                          className="rounded text-[#00378C]"
-                        />
-                        <span>Permit Not Required for this Shipment</span>
-                      </label>
+                    <div className="w-full h-[40px] p-1 rounded-xl border border-slate-200 bg-slate-100/80 grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
+                        onClick={() => setPermitNotRequired(false)}
+                        className={`rounded-lg text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed ${
+                          !permitNotRequired
+                            ? "bg-white text-[#00378C] shadow-2xs border border-slate-200/80"
+                            : "text-slate-500 hover:text-slate-700"
+                        }`}
+                      >
+                        Permit Required
+                      </button>
+                      <button
+                        type="button"
+                        disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
+                        onClick={() => setPermitNotRequired(true)}
+                        className={`rounded-lg text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed ${
+                          permitNotRequired
+                            ? "bg-amber-500 text-white shadow-2xs"
+                            : "text-slate-500 hover:text-slate-700"
+                        }`}
+                      >
+                        Not Required
+                      </button>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Ministry Health Inspection</label>
-                    <div className="flex items-center gap-2 pt-1.5">
-                      <span className="text-xs px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                        ✓ MOAF Health Verified
-                      </span>
+                    <div className="w-full h-[40px] flex items-center gap-2 px-3 rounded-xl bg-emerald-50/80 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+                      <CheckCircle2 size={14} className="shrink-0" />
+                      <span>MOAF Health Verified</span>
                     </div>
                   </div>
                 </div>
@@ -1561,7 +1574,7 @@ export function FreightJobTrackingTab({
 
               {/* Level 3: Customs Bayan */}
               {currentTab.task_type === "CUSTOMS_BAYAN" && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Customs Bayan Declaration No</label>
                     <input
@@ -1570,7 +1583,7 @@ export function FreightJobTrackingTab({
                       value={bayanNo}
                       onChange={(e) => setBayanNo(e.target.value)}
                       disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono"
+                      className="w-full h-[40px] text-xs px-3 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-[#00378C]/20 focus:border-[#00378C] disabled:bg-slate-50 disabled:text-slate-400"
                     />
                   </div>
 
@@ -1591,7 +1604,7 @@ export function FreightJobTrackingTab({
                       value={customsStatus}
                       onChange={(e) => setCustomsStatus(e.target.value)}
                       disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800"
+                      className="w-full h-[40px] text-xs px-3 rounded-xl border border-slate-200 bg-white text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#00378C]/20 focus:border-[#00378C] disabled:bg-slate-50 disabled:text-slate-400"
                     >
                       <option value="NONE">None</option>
                       <option value="PENDING">Pending Customs Duty</option>
@@ -1603,7 +1616,7 @@ export function FreightJobTrackingTab({
 
               {/* Level 4: Delivery Order (DO) */}
               {currentTab.task_type === "SHIPPING_LINE_DO" && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">
                       DO Validity Date <span className="text-rose-500 font-bold">*</span>
@@ -1623,34 +1636,35 @@ export function FreightJobTrackingTab({
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Current Countdown</label>
-                    <div className="pt-1">
-                      {doValidityDays !== null ? (
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold ${
-                            doValidityDays < 0
-                              ? "bg-red-50 text-red-700 border-red-200"
-                              : doValidityDays <= 3
-                              ? "bg-amber-50 text-amber-700 border-amber-200"
-                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          }`}
-                        >
-                          <Clock size={13} />
+                    {doValidityDays !== null ? (
+                      <div
+                        className={`w-full h-[40px] flex items-center gap-2 px-3 rounded-xl border text-xs font-semibold ${
+                          doValidityDays < 0
+                            ? "bg-red-50 text-red-700 border-red-200"
+                            : doValidityDays <= 3
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        }`}
+                      >
+                        <Clock size={14} className="shrink-0" />
+                        <span>
                           {doValidityDays < 0
                             ? `${Math.abs(doValidityDays)} Days Overdue`
                             : `${doValidityDays} Days Remaining`}
                         </span>
-                      ) : (
-                        <span className="text-xs text-slate-400 italic">Date not yet set</span>
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      <div className="w-full h-[40px] flex items-center px-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-400 italic">
+                        Date not yet set
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Revalidation Status</label>
-                    <div className="pt-1">
-                      <span className="text-xs px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-medium">
-                        Valid with Shipping Line
-                      </span>
+                    <div className="w-full h-[40px] flex items-center gap-2 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold">
+                      <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                      <span>Valid with Shipping Line</span>
                     </div>
                   </div>
                 </div>
@@ -1658,31 +1672,28 @@ export function FreightJobTrackingTab({
 
               {/* Level 5: CCRO / Port Police */}
               {currentTab.task_type === "CCRO" && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Port Police Seal Clearance</label>
-                    <div className="flex items-center gap-2 pt-1.5">
-                      <span className="text-xs px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                        ✓ Seals Inspected & Passed
-                      </span>
+                    <div className="w-full h-[40px] flex items-center gap-2 px-3 rounded-xl bg-emerald-50/80 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+                      <CheckCircle2 size={14} className="shrink-0" />
+                      <span>Seals Inspected & Passed</span>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Gate Pass Stamped</label>
-                    <div className="flex items-center gap-2 pt-1.5">
-                      <span className="text-xs px-3 py-1.5 rounded-xl bg-blue-50 text-[#00378C] border border-blue-200 font-semibold">
-                        ✓ Customs Gate Pass Approved
-                      </span>
+                    <div className="w-full h-[40px] flex items-center gap-2 px-3 rounded-xl bg-blue-50/80 text-[#00378C] border border-blue-200 text-xs font-semibold">
+                      <CheckCircle2 size={14} className="shrink-0" />
+                      <span>Customs Gate Pass Approved</span>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Containers Ready for Dispatch</label>
-                    <div className="pt-1.5">
-                      <span className="text-xs px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-medium">
-                        {containers.length} Containers Stamped
-                      </span>
+                    <div className="w-full h-[40px] flex items-center gap-2 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold">
+                      <Truck size={14} className="text-slate-500 shrink-0" />
+                      <span>{containers.length} Containers Stamped</span>
                     </div>
                   </div>
                 </div>

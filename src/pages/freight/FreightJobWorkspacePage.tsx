@@ -128,7 +128,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
     return tabs.filter((t) => userNav.allowed_workspace_tabs!.includes(t.key));
   }, [userNav]);
 
-  const canCreateJob = !userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.includes("job");
+  const canCreateJob = (!userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.includes("job")) && !userNav?.read_only_workspace_tabs?.includes("job");
   const canSeeFinance = !userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.includes("activities");
 
   const openFinancialAudit = (row: LookupRow) => {
