@@ -2,7 +2,7 @@ import {
   CheckCircle2, ChevronDown, Edit2, Plus, Save, Trash2, Users, X,
   AlertTriangle,
 } from "lucide-react";
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   pamsCommonProcedure, pamsDelete, pamsSave, pamsSelect,
 } from "../../api/pams";
@@ -17,8 +17,6 @@ import { useToast } from "../../components/ui/AlertToast";
 
 type Row = Record<string, unknown>;
 
-const SKILL_MIN_COUNT = 4;
-
 export function KpiAssignmentPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -26,6 +24,11 @@ export function KpiAssignmentPage() {
   const companyCode = user?.company_code || "";
   const [selectedPeriod, setSelectedPeriod] = useState("");
   const [selectedPeriodLabel, setSelectedPeriodLabel] = useState("");
+  // Designation + multi-select employees (Process All ke liye)
+  const [selectedDesg, setSelectedDesg] = useState("");
+  const [selectedDesgLabel, setSelectedDesgLabel] = useState("");
+  const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
+  // Table me preview ke liye: ticked employees me se ek employee
   const [selectedEmployee, setSelectedEmployee] = useState("");
   const [selectedEmployeeLabel, setSelectedEmployeeLabel] = useState("");
   const [selectedType, setSelectedType] = useState("KPI");
@@ -46,14 +49,7 @@ export function KpiAssignmentPage() {
   const [kpiEditorMode, setKpiEditorMode] = useState<"add" | "edit">("add");
   const [kpiEditorOpen, setKpiEditorOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Row | null>(null);
-  const [processAllPreviewOpen, setProcessAllPreviewOpen] = useState(false);
   const [processAllConfirmOpen, setProcessAllConfirmOpen] = useState(false);
-  const [processAllTargets, setProcessAllTargets] = useState<Row[]>([]);
-  // Process All me kaun se employees selected hain (default sab selected)
-  const [processAllSelected, setProcessAllSelected] = useState<Record<string, boolean>>({});
-  const [processAllLoading, setProcessAllLoading] = useState(false);
-  const [hasSameDesgEmployees, setHasSameDesgEmployees] = useState(false);
-  const [checkingDesg, setCheckingDesg] = useState(false);
   const loadSeqRef = useRef(0);
   const itemTypes = [
     { value: "KPI", label: "Task" },
@@ -74,25 +70,7 @@ export function KpiAssignmentPage() {
 
   const canEditRow = true;
 
-  // Process All me jo employees tick hain
-  const processAllSelectedTargets = useMemo(
-    () => processAllTargets.filter((t) => processAllSelected[text(t.EMPLOYEE_CODE)]),
-    [processAllTargets, processAllSelected]
-  );
-  const allProcessAllChecked =
-    processAllTargets.length > 0 &&
-    processAllSelectedTargets.length === processAllTargets.length;
 
-  const toggleProcessAllAll = () => {
-    const next = !allProcessAllChecked;
-    setProcessAllSelected(
-      Object.fromEntries(processAllTargets.map((t) => [text(t.EMPLOYEE_CODE), next]))
-    );
-  };
-
-  // ─────────────────────────────────────────────────────────────
-  // WMS common procedure helpers
-  // ─────────────────────────────────────────────────────────────
   const getSqlOut = (res: { data?: unknown; message?: string } | null | undefined): string => {
     const fromMessage = String(res?.message ?? "").trim();
     if (fromMessage) return fromMessage;
@@ -140,7 +118,7 @@ export function KpiAssignmentPage() {
     return out;
   };
 
-  // HDR se is period ke processed employee codes (fresh, normalized)
+
   const fetchProcessedCodes = async (period: string): Promise<Set<string>> => {
     const hdrData = await pamsSelect({
       parameter: "appraisal_hdr_employees",
@@ -153,7 +131,7 @@ export function KpiAssignmentPage() {
     );
   };
 
-  // Period change: employees + processed list load
+
   useEffect(() => {
     if (!selectedPeriod) {
       setEmployees([]);
@@ -164,7 +142,7 @@ export function KpiAssignmentPage() {
     (async () => {
       try {
         const data = await pamsSelect({
-          parameter: "employee_hierarchy",
+          parameter: "kpi_hierarchy_employees",
           loginid,
           code1: companyCode,
           code2: selectedPeriod,
@@ -183,10 +161,10 @@ export function KpiAssignmentPage() {
       }
     })();
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [loginid, companyCode, selectedPeriod, toast]);
 
-  // Window focus par HDR se processed list refresh (doc delete karke wapas aane par)
+
   useEffect(() => {
     if (!selectedPeriod) return;
     const onFocus = () => {
@@ -196,7 +174,7 @@ export function KpiAssignmentPage() {
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [selectedPeriod, loginid, companyCode]);
 
   const loadAssignments = async () => {
@@ -226,281 +204,133 @@ export function KpiAssignmentPage() {
   useEffect(() => {
     if (selectedEmployee && selectedType && selectedPeriod) void loadAssignments();
     else setRows([]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [selectedEmployee, selectedType, selectedPeriod]);
 
-  useEffect(() => {
-    setHasSameDesgEmployees(false);
 
-    if (!selectedEmployee || !selectedPeriod) return;
-
-    let cancelled = false;
-    setCheckingDesg(true);
-
-    (async () => {
-      try {
-        const data = await pamsSelect({
-          parameter: "employees_with_same_desg",
-          loginid,
-          code1: companyCode,
-          code2: selectedEmployee,
-          code3: selectedPeriod,
-        });
-
-        if (cancelled) return;
-
-        const list = (data || []).map(normalizeRow);
-        const pending = list.filter(
-          (r) => text(r.HAS_APPRAISAL).toUpperCase() !== "Y"
-        );
-
-        setHasSameDesgEmployees(pending.length > 0);
-      } catch {
-        if (!cancelled) setHasSameDesgEmployees(false);
-      } finally {
-        if (!cancelled) setCheckingDesg(false);
-      }
-    })();
-
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedEmployee, selectedPeriod, companyCode, loginid]);
-
-  const validateAssignments = async (): Promise<string | null> => {
+  const validateAssignments = async (empCode: string = selectedEmployee): Promise<string | null> => {
     const periodRows = (
       await pamsSelect({ parameter: "period", loginid, code1: companyCode })
     ).map(normalizeRow);
     const cur = periodRows.find((p) => text(p.PERIOD_NUMBER) === selectedPeriod);
     if (text(cur?.VALIDATION_REQUIRED).toUpperCase() !== "Y") return null;
 
-    const fetchType = async (type: string) => {
-      await runPopulate("POPULATE_DEPT_KPI", selectedEmployee, type, selectedPeriod);
-      const data = await pamsSelect({
-        parameter: "kpi_assignment_page", loginid,
-        code1: companyCode, code2: type,
-        code3: selectedEmployee, code4: selectedPeriod,
-      });
-      return data.map(normalizeRow);
-    };
-    const sumWt = (list: Row[]) =>
-      list.reduce((s, r) => s + number(r.WEIGHTAGE || r.STANDARD_WEIGHTAGE), 0);
+    await runPopulate("POPULATE_DEPT_KPI", empCode, "KPI", selectedPeriod);
+    const data = await pamsSelect({
+      parameter: "kpi_assignment_page", loginid,
+      code1: companyCode, code2: "KPI",
+      code3: empCode, code4: selectedPeriod,
+    });
+    const total = data
+      .map(normalizeRow)
+      .reduce((s, r) => s + number(r.WEIGHTAGE || r.STANDARD_WEIGHTAGE), 0);
 
-    const kpiRows = await fetchType("KPI");
-    const skillRows = await fetchType("SKILL");
-    const goalRows = await fetchType("GOAL");
-
-    const errors: string[] = [];
-    if (sumWt(kpiRows) !== 100)
-      errors.push(`Task weightage is ${sumWt(kpiRows)}% (must be 100%)`);
-    if (skillRows.length < SKILL_MIN_COUNT)
-      errors.push(`Skill count is ${skillRows.length} (minimum ${SKILL_MIN_COUNT} required)`);
-    if (sumWt(goalRows) !== 100)
-      errors.push(`Goal weightage is ${sumWt(goalRows)}% (must be 100%)`);
-
-    return errors.length ? errors.join(" | ") : null;
+    return total !== 100 ? `Task weightage is ${total}% (must be 100%)` : null;
   };
 
-  const process = async () => {
-    if (!selectedPeriod) { toast.warning("Select a period first"); return; }
-    if (!selectedEmployee) { toast.warning("Select an employee first"); return; }
 
-    setSaving(true);
-    try {
-      const validationError = await validateAssignments();
-      if (validationError) {
-        toast.error(validationError);
-        return;
-      }
+  const handleDesgChange = (code: string, label = "") => {
+    setSelectedDesg(code);
+    setSelectedDesgLabel(label);
+    setSelectedEmployees([]);
+    setSelectedEmployee("");
+    setSelectedEmployeeLabel("");
+    setRows([]);
+  };
 
-      await runCreateAppraisal(selectedEmployee);
 
-      const msg = `Appraisal document for "${
-        selectedEmployeeLabel || selectedEmployee
-      }" (Period: ${selectedPeriod}) has been created successfully.`;
-      setSuccessMsg(msg);
-      setSuccessOpen(true);
-      toast.success("Appraisal document created successfully");
+  const handleEmployeesChange = (codes: string[]) => {
+    setSelectedEmployees(codes);
+    const keep = codes.includes(selectedEmployee) ? selectedEmployee : codes[0] || "";
+    setSelectedEmployee(keep);
+    const row = employees.find((e) => text(e.EMPLOYEE_CODE) === keep);
+    setSelectedEmployeeLabel(row ? buildEmployeeLabel(keep, row) : keep);
+    if (!keep) setRows([]);
+  };
 
-      setSelectedEmployee("");
-      setSelectedEmployeeLabel("");
-      setRows([]);
-
+  const populateEmployee = async (emp: string) => {
+    for (const type of ["KPI", "CHARACTERISTICS"]) {
+      await runPopulate("POPULATE_DEPT_KPI", emp, type, selectedPeriod);
+      await runPopulate("POPULATE_NEW_DEPT_KPI", emp, type, selectedPeriod);
+    }
+    for (const type of ["SKILL", "GOAL"]) {
       try {
-        setProcessedEmployees(await fetchProcessedCodes(selectedPeriod));
-      } catch { /* silent */ }
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Unable to process appraisal"
-      );
-    } finally {
-      setSaving(false);
+        await runPopulate("POPULATE_DEPT_KPI", emp, type, selectedPeriod);
+      } catch { /* optional */ }
     }
   };
 
-  const openProcessAllPreview = async () => {
-    if (!selectedPeriod) {
-      toast.warning("Select a period first");
-      return;
-    }
-    if (!selectedEmployee) {
-      toast.warning("Select a source employee first (whose KPI will be copied)");
-      return;
-    }
-
-    setProcessAllLoading(true);
-    try {
-      const validationError = await validateAssignments();
-      if (validationError) {
-        toast.error(validationError);
-        return;
-      }
-
-      const data = await pamsSelect({
-        parameter: "employees_with_same_desg",
-        loginid,
-        code1: companyCode,
-        code2: selectedEmployee,
-        code3: selectedPeriod,
-      });
-
-      const list = (data || []).map(normalizeRow);
-      const pending = list.filter(
-        (r) => text(r.HAS_APPRAISAL).toUpperCase() !== "Y"
-      );
-
-      setProcessAllTargets(pending);
-      setProcessAllSelected(
-        Object.fromEntries(pending.map((t) => [text(t.EMPLOYEE_CODE), true]))
-      );
-      setProcessAllPreviewOpen(true);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Unable to load target employees");
-    } finally {
-      setProcessAllLoading(false);
-    }
+  const openProcessAllConfirm = () => {
+    if (!selectedPeriod) { toast.warning("Select a period first"); return; }
+    if (selectedEmployees.length === 0) { toast.warning("Select at least one employee"); return; }
+    setProcessAllConfirmOpen(true);
   };
 
   const runProcessAll = async () => {
-    if (!selectedEmployee || !selectedPeriod) return;
+    if (!selectedPeriod || selectedEmployees.length === 0) return;
 
-    const targets = processAllSelectedTargets;
-    if (targets.length === 0) {
-      toast.warning("Select at least one employee");
-      return;
-    }
-
+    const targets = [...selectedEmployees];
     setProcessAllConfirmOpen(false);
     setSaving(true);
 
-    let okCount = 0;
     const failed: string[] = [];
+    const failedCodes: string[] = [];
+    const attempted: string[] = [];
+
+    const nameOf = (empCode: string) => {
+      const row = employees.find((e) => text(e.EMPLOYEE_CODE) === empCode);
+      return row ? buildEmployeeLabel(empCode, row) : empCode;
+    };
 
     try {
-      const sourceRows = await pamsSelect({
-        parameter: "kpi_assignment_page",
-        loginid,
-        code1: companyCode,
-        code2: selectedType,
-        code3: selectedEmployee,
-        code4: selectedPeriod,
-      });
-
-      if (!sourceRows || sourceRows.length === 0) {
-        toast.error(
-          `Source (${selectedEmployee}) ke paas is period ke liye koi KPI nahi hai. Pehle usse KPI assign karo.`
-        );
-        setSaving(false);
-        return;
-      }
-
-      const copiedTargets: string[] = [];
-
-      for (const target of targets) {
-        const targetEmp = text(target.EMPLOYEE_CODE);
-        if (!targetEmp) continue;
-
+      for (const empCode of targets) {
         try {
-          const copyResult = await pamsSelect({
-            parameter: "copy_kpi_to_employee",
-            loginid,
-            code1: companyCode,
-            code2: selectedEmployee,
-            code3: targetEmp,
-            code4: selectedPeriod,
-          });
-
-          const copyMsg = String(
-            (copyResult?.[0] as Record<string, unknown>)?.RESULT ?? ""
-          );
-
-          if (copyMsg.toUpperCase().startsWith("ERROR")) {
-            throw new Error(copyMsg.replace(/^ERROR:\s*/i, ""));
-          }
-
-          const verify = await pamsSelect({
-            parameter: "kpi_assignment_page",
-            loginid,
-            code1: companyCode,
-            code2: selectedType,
-            code3: targetEmp,
-            code4: selectedPeriod,
-          });
-
-          if (!verify || verify.length === 0) {
-            throw new Error("Copy succeeded but no rows found for target");
-          }
-
-          copiedTargets.push(targetEmp);
+          await populateEmployee(empCode);
+          const validationError = await validateAssignments(empCode);
+          if (validationError) throw new Error(validationError);
+          await runCreateAppraisal(empCode);
+          attempted.push(empCode);
         } catch (err) {
-          const msg = err instanceof Error ? err.message : "Unknown error";
-          failed.push(`${text(target.RPT_NAME) || targetEmp}: ${msg}`);
+          failedCodes.push(empCode);
+          failed.push(`${nameOf(empCode)}: ${err instanceof Error ? err.message : "Unknown error"}`);
         }
       }
 
-      try {
-        await runCreateAppraisal(selectedEmployee);
-        okCount++;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "Unknown error";
-        failed.push(`Source (${selectedEmployee}): ${msg}`);
-      }
 
-      for (const targetEmp of copiedTargets) {
-        try {
-          await runCreateAppraisal(targetEmp);
-          okCount++;
-        } catch (err) {
-          const target = targets.find(
-            (t) => text(t.EMPLOYEE_CODE) === targetEmp
-          );
-          const msg = err instanceof Error ? err.message : "Unknown error";
-          failed.push(`${text(target?.RPT_NAME) || targetEmp}: ${msg}`);
-        }
-      }
-
+      let okCount = 0;
+      let freshCodes: Set<string> | null = null;
       try {
-        setProcessedEmployees(await fetchProcessedCodes(selectedPeriod));
+        freshCodes = await fetchProcessedCodes(selectedPeriod);
+        setProcessedEmployees(freshCodes);
       } catch { /* silent */ }
 
-      if (failed.length === 0) {
-        toast.success(
-          `Successfully processed ${okCount} employee(s) for period ${selectedPeriod}.`
-        );
+      for (const empCode of attempted) {
+        if (freshCodes && !freshCodes.has(normCode(empCode))) {
+          failedCodes.push(empCode);
+          failed.push(`${nameOf(empCode)}: Document was not created (employee not found in HR data)`);
+        } else {
+          okCount++;
+        }
+      }
+
+      if (failed.length === 0 && okCount > 0) {
+        const msg = `Appraisal documents for ${okCount} employee(s) (Period: ${selectedPeriod}) have been created successfully.`;
+        setSuccessMsg(msg);
+        setSuccessOpen(true);
+        toast.success(`Successfully processed ${okCount} employee(s) for period ${selectedPeriod}.`);
       } else if (okCount === 0) {
-        toast.error(`All failed. ` + failed.slice(0, 3).join(" | "));
+        toast.error("All failed. " + failed.slice(0, 3).join(" | "));
       } else {
         toast.warning(
           `${okCount} processed, ${failed.length} failed. ` + failed.slice(0, 3).join(" | ")
         );
       }
 
+      setSelectedEmployees(failedCodes);
       setSelectedEmployee("");
       setSelectedEmployeeLabel("");
       setRows([]);
-      setProcessAllTargets([]);
-      setProcessAllSelected({});
-      setProcessAllPreviewOpen(false);
-      setHasSameDesgEmployees(false);
+      if (failedCodes.length === 0) { setSelectedDesg(""); setSelectedDesgLabel(""); }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Process All failed");
     } finally {
@@ -569,10 +399,12 @@ export function KpiAssignmentPage() {
       if (selectedPeriod === periodNumber) {
         setSelectedPeriod("");
         setSelectedPeriodLabel("");
+        setSelectedDesg("");
+        setSelectedDesgLabel("");
+        setSelectedEmployees([]);
         setSelectedEmployee("");
         setSelectedEmployeeLabel("");
         setRows([]);
-        setHasSameDesgEmployees(false);
       }
       toast.success(`Period ${periodNumber} deleted`);
     } catch (error) {
@@ -593,24 +425,34 @@ export function KpiAssignmentPage() {
     [employees, processedEmployees]
   );
 
+
+  const designations = useMemo(() => {
+    const map = new Map<string, string>();
+    availableEmployees.forEach((e) => {
+      const code = text(e.DESG_CODE).trim();
+      if (code && !map.has(code)) map.set(code, text(e.DESG_NAME).trim() || code);
+    });
+    return Array.from(map, ([code, name]) => ({ code, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [availableEmployees]);
+
+  const desgEmployees = useMemo(
+    () => availableEmployees.filter((e) => text(e.DESG_CODE).trim() === selectedDesg),
+    [availableEmployees, selectedDesg]
+  );
+
   const toggleRow = (key: string) =>
     setExpandedRows((current) => ({ ...current, [key]: !current[key] }));
 
   const isProcessAllDisabled =
-    saving ||
-    processAllLoading ||
-    checkingDesg ||
-    !selectedEmployee ||
-    !hasSameDesgEmployees;
+    saving || !selectedPeriod || selectedEmployees.length === 0;
 
   const processAllTooltip =
-    !selectedEmployee
-      ? "Select an employee first"
-      : checkingDesg
-      ? "Checking for employees with same designation..."
-      : !hasSameDesgEmployees
-      ? "No other employee has this designation — cannot process all"
-      : "Copy this employee's KPI to all employees with the same designation";
+    !selectedPeriod
+      ? "Select a period first"
+      : selectedEmployees.length === 0
+        ? "Tick at least one employee"
+        : `Create appraisal documents for ${selectedEmployees.length} selected employee(s)`;
 
   return (
     <section className="flex h-full min-h-0 flex-col gap-4">
@@ -618,21 +460,19 @@ export function KpiAssignmentPage() {
         <div>
           <h1 className="m-0 text-2xl font-semibold text-foreground">KPI Assignment</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Select period, employee, item type, and manage the required appraisal assignment rows.
+            Select period, designation, employees, item type, and manage the required appraisal assignment rows.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" onClick={() => setPeriodFormOpen(true)}>
+          {/* <Button type="button" onClick={() => setPeriodFormOpen(true)}>
             <Plus size={15} /> Add New Period
-          </Button>
+          </Button> */}
 
-          <Button type="button" disabled={saving} onClick={process}>
-            <Users size={15} /> {saving ? "Processing..." : "Process"}
-          </Button>
+
           <Button
             type="button"
             disabled={isProcessAllDisabled}
-            onClick={openProcessAllPreview}
+            onClick={openProcessAllConfirm}
             className={
               isProcessAllDisabled
                 ? "cursor-not-allowed opacity-60"
@@ -641,14 +481,16 @@ export function KpiAssignmentPage() {
             title={processAllTooltip}
           >
             <Users size={15} />
-            {processAllLoading ? "Loading..." : "Process All"}
+            {saving
+              ? "Processing..."
+              : `Process All${selectedEmployees.length ? ` (${selectedEmployees.length})` : ""}`}
           </Button>
         </div>
       </div>
 
       <Card className="shrink-0">
-        <CardContent className="grid gap-3 mt-2 pt-4 md:grid-cols-3">
-          <Field label="Period" required>
+        <CardContent className="flex flex-wrap items-start gap-3 mt-2 pt-4">
+          <Field label="Select Period" required width={300}>
             <LookupField
               key={`period-${periodReloadKey}`}
               compact
@@ -677,10 +519,12 @@ export function KpiAssignmentPage() {
                 setSelectedPeriodLabel(
                   row ? `${value} (${text(row.PERIOD_TYPE) || "Q"})` : value
                 );
+                setSelectedDesg("");
+                setSelectedDesgLabel("");
+                setSelectedEmployees([]);
                 setSelectedEmployee("");
                 setSelectedEmployeeLabel("");
                 setRows([]);
-                setHasSameDesgEmployees(false);
               }}
               renderRowActions={(row) => (
                 <>
@@ -705,48 +549,70 @@ export function KpiAssignmentPage() {
             />
           </Field>
 
-          <Field label="Employee" required>
+          <Field label="Select Designation" required width={400}>
             <LookupField
-              key={`emp-${selectedPeriod}-${processedEmployees.size}`}
+              key={`desg-${selectedPeriod}-${designations.length}`}
               compact
-              label="Employee"
-              value={selectedEmployee}
-              displayValue={selectedEmployeeLabel}
+              label="Designation"
+              value={selectedDesg}
+              displayValue={selectedDesgLabel}
               placeholder={
                 !selectedPeriod
                   ? "Select period first"
-                  : availableEmployees.length === 0
-                  ? "All employees processed"
-                  : "Search employee"
+                  : designations.length === 0
+                    ? "No designations"
+                    : "Select designation"
               }
-              disabled={!selectedPeriod || availableEmployees.length === 0}
+              disabled={!selectedPeriod || designations.length === 0}
               columns={[
-                { field: "EMPLOYEE_CODE", header: "Employee Code" },
-                { field: "EMP_NAME", header: "Employee Name" },
+                { field: "DESG_CODE", header: "Code" },
+                { field: "DESG_NAME", header: "Designation" },
               ]}
-              valueField="EMPLOYEE_CODE"
-              displayFields={["EMPLOYEE_CODE", "EMP_NAME", "RPT_NAME"]}
-              loadOptions={async () => {
-                // Dropdown khulne par HDR se latest processed list
-                const codes = await fetchProcessedCodes(selectedPeriod);
-                setProcessedEmployees(codes);
-                return employees.filter(
-                  (e) => !codes.has(normCode(e.EMPLOYEE_CODE || e.employee_code))
-                ) as LookupRow[];
-              }}
-              onChange={(value, row) => {
-                setSelectedEmployee(value);
-                setSelectedEmployeeLabel(row ? buildEmployeeLabel(value, row) : value);
+              valueField="DESG_CODE"
+              displayFields={["DESG_CODE", "DESG_NAME"]}
+              loadOptions={async () =>
+                designations.map((d) => ({
+                  DESG_CODE: d.code,
+                  DESG_NAME: d.name,
+                })) as LookupRow[]
+              }
+              onChange={(value, row) =>
+                handleDesgChange(value, row ? `${value} - ${text(row.DESG_NAME)}` : value)
+              }
+            />
+          </Field>
+
+          <Field label="Select Employee" required width={400}>
+            <EmployeeMultiSelect
+              options={desgEmployees}
+              selected={selectedEmployees}
+              onChange={handleEmployeesChange}
+              disabled={!selectedPeriod || !selectedDesg}
+              placeholder={
+                !selectedPeriod
+                  ? "Select period first"
+                  : !selectedDesg
+                    ? "Select designation first"
+                    : desgEmployees.length === 0
+                      ? "All employees processed"
+                      : "Select employees"
+              }
+              onOpen={() => {
+                fetchProcessedCodes(selectedPeriod)
+                  .then(setProcessedEmployees)
+                  .catch(() => { /* silent */ });
               }}
             />
           </Field>
 
           <Field label="Item Type" required>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex gap-1.5">
               {itemTypes.map((item) => (
                 <Button
                   key={item.value}
                   type="button"
+                  size="sm"
+                  className="whitespace-nowrap"
                   variant={selectedType === item.value ? "default" : "outline"}
                   onClick={() => { setRows([]); setSelectedType(item.value); }}
                 >
@@ -849,9 +715,8 @@ export function KpiAssignmentPage() {
                             <button
                               type="button"
                               onClick={() => toggleRow(key)}
-                              className={`grid h-6 w-6 place-items-center rounded-md border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-background ${
-                                isOpen ? "border-border bg-background text-primary" : ""
-                              }`}
+                              className={`grid h-6 w-6 place-items-center rounded-md border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-background ${isOpen ? "border-border bg-background text-primary" : ""
+                                }`}
                               title={isOpen ? "Collapse" : "Expand"}
                             >
                               <ChevronDown
@@ -947,13 +812,12 @@ export function KpiAssignmentPage() {
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <span
-                        className={`inline-flex items-center rounded-full px-3 py-0.5 text-xs font-bold ${
-                          totalWeightage === 100
+                        className={`inline-flex items-center rounded-full px-3 py-0.5 text-xs font-bold ${totalWeightage === 100
                             ? "bg-emerald-600 text-white"
                             : totalWeightage > 100
-                            ? "bg-red-600 text-white"
-                            : "bg-primary text-primary-foreground"
-                        }`}
+                              ? "bg-red-600 text-white"
+                              : "bg-primary text-primary-foreground"
+                          }`}
                       >
                         {totalWeightage}
                       </span>
@@ -1067,98 +931,6 @@ export function KpiAssignmentPage() {
       </Dialog>
 
       <Dialog
-        open={processAllPreviewOpen}
-        wide
-        title="Process All by Designation"
-        onClose={() => setProcessAllPreviewOpen(false)}
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setProcessAllPreviewOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="default"
-              disabled={processAllSelectedTargets.length === 0}
-              onClick={() => {
-                setProcessAllPreviewOpen(false);
-                setProcessAllConfirmOpen(true);
-              }}
-              className="bg-emerald-600 hover:bg-emerald-700"
-            >
-              <CheckCircle2 size={15} /> Proceed ({processAllSelectedTargets.length})
-            </Button>
-          </>
-        }
-      >
-        <div className="grid gap-3">
-          <div className="rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
-            <p className="m-0 font-semibold">
-              Source employee: {selectedEmployeeLabel || selectedEmployee}
-            </p>
-            <p className="m-0 mt-1">
-              This employee's KPI will be copied to the selected employees below who have the{" "}
-              <strong>same designation</strong> and don't have an appraisal document yet
-              for <strong>{selectedPeriod}</strong>. Untick any employee you want to skip.
-            </p>
-          </div>
-
-          {processAllTargets.length === 0 ? (
-            <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-4 text-center text-sm text-amber-800">
-              No employees found with the same designation that need processing.
-            </div>
-          ) : (
-            <div className="max-h-80 overflow-auto rounded-md border">
-              <table className="w-full text-xs">
-                <thead className="sticky top-0 bg-slate-100">
-                  <tr>
-                    <th className="w-10 px-2 py-1.5 text-left">
-                      <input
-                        type="checkbox"
-                        checked={allProcessAllChecked}
-                        onChange={toggleProcessAllAll}
-                        title={allProcessAllChecked ? "Deselect all" : "Select all"}
-                      />
-                    </th>
-                    <th className="px-2 py-1.5 text-left">#</th>
-                    <th className="px-2 py-1.5 text-left">Employee Code</th>
-                    <th className="px-2 py-1.5 text-left">Name</th>
-                    <th className="px-2 py-1.5 text-left">Designation</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {processAllTargets.map((r, i) => {
-                    const code = text(r.EMPLOYEE_CODE);
-                    return (
-                      <tr key={code || i} className="border-t">
-                        <td className="px-2 py-1.5">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(processAllSelected[code])}
-                            onChange={(e) =>
-                              setProcessAllSelected((prev) => ({
-                                ...prev,
-                                [code]: e.target.checked,
-                              }))
-                            }
-                          />
-                        </td>
-                        <td className="px-2 py-1.5">{i + 1}</td>
-                        <td className="px-2 py-1.5 font-mono">{code}</td>
-                        <td className="px-2 py-1.5">{text(r.RPT_NAME)}</td>
-                        <td className="px-2 py-1.5">
-                          {text(r.DESG_CODE)} - {text(r.DESG_NAME)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </Dialog>
-
-      <Dialog
         open={processAllConfirmOpen}
         compact
         title="Confirm Process All"
@@ -1183,12 +955,11 @@ export function KpiAssignmentPage() {
           <AlertTriangle className="mt-0.5 shrink-0 text-emerald-600" size={20} />
           <div className="grid gap-1">
             <p className="m-0 text-sm font-semibold">
-              {processAllSelectedTargets.length} employee(s) will be processed
+              {selectedEmployees.length} employee(s) will be processed
             </p>
             <p className="m-0 text-xs text-muted-foreground">
-              KPI from <strong>{selectedEmployeeLabel || selectedEmployee}</strong> will be
-              copied to all selected employees, and appraisal documents will be created for
-              period <strong>{selectedPeriod}</strong>.
+              Appraisal documents will be created for period <strong>{selectedPeriod}</strong>{" "}
+              using each employee's designation KPIs.
               <br />
               This action cannot be undone.
             </p>
@@ -1616,9 +1387,8 @@ function KpiEditorModal({
                           value={activity}
                           onChange={(e) => updateActivity(i, e.target.value)}
                           placeholder="Enter activity..."
-                          className={`flex-1 h-8 text-xs ${
-                            isDuplicate ? "border-red-400 focus-visible:ring-red-400" : ""
-                          }`}
+                          className={`flex-1 h-8 text-xs ${isDuplicate ? "border-red-400 focus-visible:ring-red-400" : ""
+                            }`}
                           autoFocus={i === activities.length - 1 && activity === ""}
                         />
                         <Button
@@ -1643,7 +1413,7 @@ function KpiEditorModal({
   );
 }
 
-function PeriodFormModal({
+export function PeriodFormModal({
   open, onClose, existingPeriod, companyCode, loginid, onSave,
 }: {
   open: boolean;
@@ -1688,7 +1458,7 @@ function PeriodFormModal({
     e.preventDefault();
 
     if (!fromDate) { toast.warning("From Date is required"); return; }
-    if (!toDate)   { toast.warning("To Date is required");   return; }
+    if (!toDate) { toast.warning("To Date is required"); return; }
     if (!periodNumber) { toast.warning("Period Number is required"); return; }
 
     setSaving(true);
@@ -1772,6 +1542,174 @@ function PeriodFormModal({
   );
 }
 
+
+
+// 1. Checkbox Style (Global CSS ko override karne ke liye)
+// 1. Checkbox Style
+const CHECKBOX_STYLE: CSSProperties = {
+  width: 15,
+  height: 15,
+  minWidth: 15,
+  minHeight: 15,
+  padding: 0,
+  margin: 0,
+  flex: "none",
+  appearance: "none",
+  WebkitAppearance: "none",
+  borderRadius: "3px",
+  boxSizing: "border-box",
+  display: "inline-block",
+  cursor: "pointer",
+  position: "relative",
+  top: "1px",
+  overflow: "visible",
+};
+
+// 2. Employee Multi Select Dropdown (LookupField UI Style)
+function EmployeeMultiSelect({
+  options, selected, onChange, disabled, placeholder, onOpen,
+}: {
+  options: Row[];
+  selected: string[];
+  onChange: (codes: string[]) => void;
+  disabled?: boolean;
+  placeholder: string;
+  onOpen?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const q = query.trim().toLowerCase();
+  const visible = options.filter(
+    (o) => !q || `${text(o.EMPLOYEE_CODE)} ${text(o.EMP_NAME)}`.toLowerCase().includes(q)
+  );
+  const visibleCodes = visible.map((o) => text(o.EMPLOYEE_CODE));
+  const allChecked =
+    visibleCodes.length > 0 && visibleCodes.every((c) => selected.includes(c));
+
+  const toggle = (code: string) =>
+    onChange(
+      selected.includes(code) ? selected.filter((c) => c !== code) : [...selected, code]
+    );
+
+  const toggleAll = () =>
+    onChange(
+      allChecked
+        ? selected.filter((c) => !visibleCodes.includes(c))
+        : Array.from(new Set([...selected, ...visibleCodes]))
+    );
+
+  return (
+    <div ref={wrapRef} className="relative w-full">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          if (!open) { setQuery(""); onOpen?.(); }
+          setOpen((o) => !o);
+        }}
+        className="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        <span className={`truncate ${selected.length ? "text-foreground" : "text-muted-foreground"}`}>
+          {selected.length ? `${selected.length} employee(s) selected` : placeholder}
+        </span>
+        <ChevronDown
+          size={14}
+          className={`shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+        />
+      </button>
+
+
+      {open && (
+        <div className="absolute z-50 mt-1 w-full min-w-[320px] max-w-[520px] rounded-md border bg-popover shadow-lg flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
+
+          <div className="flex items-center border-b px-2 py-1.5">
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search employee..."
+              className="h-7 w-full border-0 bg-transparent px-1 text-xs shadow-none focus-visible:ring-0 placeholder:text-muted-foreground focus-visible:outline-none"
+              autoFocus
+            />
+          </div>
+
+          <div className="max-h-60 overflow-y-auto overflow-x-hidden p-1">
+
+
+            <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-xs hover:bg-accent hover:text-accent-foreground shrink-0">
+              <div className="relative flex items-center justify-center w-[15px] h-[15px] shrink-0">
+                <input
+                  type="checkbox"
+                  style={{
+                    ...CHECKBOX_STYLE,
+                    backgroundColor: allChecked ? "#2563eb" : "#ffffff",
+                    border: allChecked ? "none" : "1.5px solid #64748b",
+                  }}
+                  checked={allChecked}
+                  onChange={toggleAll}
+                />
+                {allChecked && (
+                  <span className="absolute text-white text-[10px] font-bold pointer-events-none flex items-center justify-center w-full h-full pb-[1px]" style={{ lineHeight: 1 }}>
+                    ✔
+                  </span>
+                )}
+              </div>
+              <span>Select all ({visibleCodes.length})</span>
+            </label>
+
+
+            <div className="my-1 h-px bg-border" />
+
+
+            {visible.length === 0 ? (
+              <p className="m-0 px-2 py-3 text-xs text-muted-foreground text-center">No employees found</p>
+            ) : (
+              visible.map((o) => {
+                const code = text(o.EMPLOYEE_CODE);
+                const isSelected = selected.includes(code);
+                return (
+                  <label
+                    key={code}
+                    className="flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm px-2 py-1.5 text-xs hover:bg-accent hover:text-accent-foreground shrink-0"
+                  >
+                    <div className="relative flex items-center justify-center w-[15px] h-[15px] shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggle(code)}
+                        style={{
+                          ...CHECKBOX_STYLE,
+                          backgroundColor: isSelected ? "#2563eb" : "#ffffff",
+                          border: isSelected ? "none" : "1.5px solid #64748b",
+                        }}
+                      />
+                      {isSelected && (
+                        <span className="absolute text-white text-[10px] font-bold pointer-events-none flex items-center justify-center w-full h-full pb-[1px]" style={{ lineHeight: 1 }}>
+                          ✔
+                        </span>
+                      )}
+                    </div>
+                    <span className="truncate">{text(o.EMP_NAME) || code}</span>
+                  </label>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 function assignmentRowKey(row: Row) {
   return [
     row.KPI_CODE,
@@ -1819,7 +1757,7 @@ function number(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-// "2016050397-MOHAMMED" ya "MOHAMMED" dono se sahi label: "2016050397 - MOHAMMED"
+
 function buildEmployeeLabel(code: string, row: Row): string {
   const raw = text(row.EMP_NAME || row.emp_name || row.RPT_NAME || row.rpt_name).trim();
   const escaped = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -1869,9 +1807,9 @@ function calculateEndDate(type: string, fromDate: string): string {
   return to.toISOString().slice(0, 10);
 }
 
-function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
+function Field({ label, required, children, width }: { label: string; required?: boolean; children: React.ReactNode; width?: number }) {
   return (
-    <div className="field">
+    <div className="field" style={width ? { width, flex: "none" } : undefined}>
       <span>{label}{required && <strong className="text-destructive"> *</strong>}</span>
       {children}
     </div>

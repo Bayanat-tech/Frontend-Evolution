@@ -270,6 +270,7 @@ import { HrRequestFlow } from "../pages/hr/HrRequestFlow";
 import PurchaseReturnListing from "../pages/purchase_sales/Reports/PurchaseReturnListing";
 import SalesReturnListing from "../pages/purchase_sales/Reports/SalesReturnListing";
 import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
+import { PeriodMasterPage } from "../pages/pams/PeriodMasterPage";
 
 /* ============================================================================
  * TYPES
@@ -338,17 +339,11 @@ const PurchaseSalesDashboardWrapper = () => {
 // Exact-path PAMS routes that must be checked first.
 const pamsPriorityRoutes: WorkspaceRoute[] = [
   {
-    name: "PAMS KPI Item",
-    match: ({ pathname }) => {
-      const p = pathname.toLowerCase();
-      return isPamsRoute(pathname) &&
-        (p.includes("/appraisals/masters/kpi_item") ||
-          p.includes("/appraisals/masters/kpi-item") ||
-          p.includes("/appraisals/masters/kpiitem"));
-    },
-    element: () => <KpiItemPage />,
-  },
-  {
+  name: "PAMS KPI Item",
+  match: ({ pathname }) => pathname.toLowerCase().includes("/appraisals/masters/kpi_item"),
+  element: () => <KpiItemPage />,
+},
+    {
     name: "PAMS Period Setup",
     match: ({ pathname }) => {
       const p = pathname.toLowerCase();
@@ -358,13 +353,7 @@ const pamsPriorityRoutes: WorkspaceRoute[] = [
           p.includes("/period_setup") ||
           p.includes("/period-setup"));
     },
-    element: () => (
-      <PamsMasterPage
-        config={pamsMasterConfigs.period}
-        hideRefresh={true}
-        headerActions={<PeriodProcessButton />}
-      />
-    ),
+    element: () => <PeriodMasterPage />,
   },
   {
     name: "PAMS Dashboard",
@@ -376,9 +365,10 @@ const pamsPriorityRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => isPamsRoute(pathname) && isPamsBulkAppraisalRoute(pathname),
     element: () => <KpiAssignmentPage />,
   },
-  {
-    name: "PAMS Appraisal Summary Report",
-    match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalSummaryRoute(pathname),
+
+   {
+    name: "Employee Listing",
+    match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hcm/appraisals/employee_listing"),
     element: () => <EmployeeListingReport />,
   },
   {
@@ -1586,11 +1576,6 @@ const almsRoutes: WorkspaceRoute[] = [
 const pamsRoutes: WorkspaceRoute[] = [
   // ── Reporting pages — MUST come BEFORE "PAMS Appraisal List" ──
   {
-    name: "PAMS Appraisal Summary Report",
-    match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalSummaryRoute(pathname),
-    element: () => <EmployeeListingReport />,
-  },
-  {
     name: "PAMS Appraisal Division Summary Report",
     match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalDivisionSummaryRoute(pathname),
     element: () => <AppraisalDivisionSummaryReport />,
@@ -1738,31 +1723,6 @@ const pamsRoutes: WorkspaceRoute[] = [
     name: "PAMS KPI Acceptance",
     match: (context) => isPamsToken(context, "kpiacceptance", "kpiacceptences"),
     element: () => <KpiAcceptancePage />,
-  },
-
-  // ── Masters (Period Setup must stay BEFORE "PAMS Master") ──
-  {
-    name: "PAMS Period Setup",
-    match: ({ pathname, activeApp }) => {
-      if (!isPamsRoute(pathname)) return false;
-      const context = { pathname, activeApp };
-      const normalized = getPamsMatchText(context);
-      const compact = normalized.replace(/[^a-z0-9]/g, "");
-      return (
-        normalized.includes("/period_setup") ||
-        normalized.includes("/period-setup") ||
-        normalized.includes("appraisal_period_setup") ||
-        normalized.includes("appraisalperiodsetup") ||
-        compact.includes("periodsetup")
-      );
-    },
-    element: () => (
-      <PamsMasterPage
-        config={pamsMasterConfigs.period}
-        hideRefresh={true}
-        headerActions={<PeriodProcessButton />}
-      />
-    ),
   },
   {
     name: "PAMS Master",
