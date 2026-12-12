@@ -7,3 +7,9 @@ node_modules
 *.md
 /dist/
 /scripts/
+playwright.config.ts
+/tests/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/

@@ -4,6 +4,7 @@ import {
   forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
   type ReactNode,
 } from "react";
+import { api } from "../../../api/client";
 import { getDynamicLookup, type LookupRow } from "../../../api/lookups";
 import hrSalaryAdvDedServiceInstance from "../../../api/hr/upsertHrSalaryAdvDed";
 import { useToast } from "../../../components/ui/AlertToast";
@@ -16,6 +17,7 @@ import { useAuth } from "../../../state/AuthContext";
 import type { AbsentMemoRow } from "./AbsentMemoMainPage";
 import type { AbsentMemoDetailRow } from "./types";
 import { toApiDateInput } from "../../../hooks/apiDate";
+import { HolidayDateInput, useWeekOffLoader } from "./HolidayDateInput";
 
 /* ✅ Expose save() to the parent (header Save button) */
 export type AbsentMemoFormHandle = {
@@ -44,12 +46,6 @@ type AbsentMemoFormState = {
   signatoryPosition: string;
 };
 
-/* ── defaults ── */
-const DEFAULT_NAME_FROM = "Abdullah Khalfan Al Fulaiti";
-const DEFAULT_ADDR_FROM = "Hr Manager";
-const DEFAULT_SIGNATORY_NAME = "Abdullah Khalfan Al Fulaiti";
-const DEFAULT_SIGNATORY_POSITION = "Hr Manager";
-
 /* ── helpers ── */
 
 // Stored/saved value is the code ("ABS"); the UI shows the label ("Absent").
@@ -71,13 +67,6 @@ const toDocTypeCode = (value: unknown): string => {
 };
 
 const normalizeValue = (value: any) => (value === null || value === undefined ? "" : String(value));
-
-// const normalizeDateValue = (value: any) => {
-//   if (!value) return "";
-//   const date = new Date(value);
-//   if (Number.isNaN(date.getTime())) return "";
-//   return date.toISOString().slice(0, 10);
-// };
 
 const round3 = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 
@@ -262,6 +251,8 @@ const mapDetailRows = (rows: any[]): AbsentMemoDetailRow[] =>
     cancel: String(row?.cancel_status ?? row?.CANCEL_STATUS ?? (row?.deduct_from_leave === "Y" ? "Yes" : "No")),
   }));
 
+// Initial form values come only from the saved row. In add mode the From / Signatory
+// fields start empty and are filled from the HR Manager lookup (see useEffect below).
 const getInitialFormValues = (rowData?: any): AbsentMemoFormState => ({
   docNo: normalizeValue(rowData?.docNo ?? rowData?.doc_no),
   docType: toDocTypeCode(rowData?.docType ?? rowData?.doc_type),
@@ -269,17 +260,15 @@ const getInitialFormValues = (rowData?: any): AbsentMemoFormState => ({
   refNo: normalizeValue(rowData?.refNo ?? rowData?.ref_no),
   employeeCode: normalizeValue(rowData?.employeeCode ?? rowData?.employee_code),
   employeeId:   normalizeValue(rowData?.employeeId   ?? rowData?.employee_id),
-  nameFrom:
-    normalizeValue(rowData?.nameFrom ?? rowData?.name_from) || DEFAULT_NAME_FROM,
-  addrFrom:
-    normalizeValue(rowData?.addrFrom ?? rowData?.addr_from) || DEFAULT_ADDR_FROM,
+
   lettrSubject: normalizeValue(rowData?.lettrSubject ?? rowData?.lettr_subject ?? "Salary Deduction"),
   remarks1: normalizeValue(rowData?.remarks1 ?? rowData?.remarks_1),
   remarks2: normalizeValue(rowData?.remarks2 ?? rowData?.remarks_2),
-  signatoryName:
-    normalizeValue(rowData?.signatoryName ?? rowData?.signatory_name) || DEFAULT_SIGNATORY_NAME,
-  signatoryPosition:
-    normalizeValue(rowData?.signatoryPosition ?? rowData?.signatory_position) || DEFAULT_SIGNATORY_POSITION,
+
+  nameFrom: normalizeValue(rowData?.nameFrom ?? rowData?.name_from),
+  addrFrom: normalizeValue(rowData?.addrFrom ?? rowData?.addr_from),
+  signatoryName: normalizeValue(rowData?.signatoryName ?? rowData?.signatory_name),
+  signatoryPosition: normalizeValue(rowData?.signatoryPosition ?? rowData?.signatory_position),
 });
 
 /* ─────────────────────────────────────────────────────────────
@@ -303,9 +292,50 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
   const [showHeader, setShowHeader] = useState(true);
   const [employeeName, setEmployeeName] = useState("");
 
+  // Add mode: pre-fill From / Signatory with the HR Manager from HR_DUTY_IN_CHARGE.
+  //   Name From / Signatory Name       ← emp_name
+  //   Addr From / Signatory Position   ← designation (HR Manager)
+  // `prev.x || value` keeps anything the user has already typed. Edit mode is skipped
+  // so saved memos keep their stored values.
+  useEffect(() => {
+    if (isEdit || !user?.company_code) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        // escape quotes defensively since the SQL is built as a string
+        const company = String(user.company_code).replace(/'/g, "''");
+        const res = await api.post("/api/wms/inbound/executeRawSql", {
+          raw_sql: `SELECT ASSIGNED_USER, USER_DESIGNATION FROM HR_DUTY_IN_CHARGE WHERE COMPANY_CODE = '${company}' AND UPPER(TRIM(USER_DESIGNATION)) = 'HR MANAGER' AND ROWNUM = 1`,
+        });
+        const rows = Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [];
+        const hr = (rows[0] ?? null) as Record<string, unknown> | null;
+        if (!hr || cancelled) return;
+
+        const name = normalizeValue(hr.ASSIGNED_USER ?? hr.assigned_user);
+        const desig = normalizeValue(hr.user_designation ?? hr.USER_DESIGNATION);
+
+        setForm((prev) => ({
+          ...prev,
+          nameFrom: prev.nameFrom || name,
+          addrFrom: prev.addrFrom || desig,
+          signatoryName: prev.signatoryName || name,
+          signatoryPosition: prev.signatoryPosition || desig,
+        }));
+      } catch (error) {
+        console.error("HR manager lookup failed:", error);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, user?.loginid, user?.company_code]);
+
   // Caches the in-flight/resolved *promise* per employee, so several rows
   // asking for the same employee share a single request.
   const grossCache = useRef<Record<string, Promise<number>>>({});
+  const { loadOffDays, divCodeRef } = useWeekOffLoader(user?.loginid ?? "", user?.company_code ?? "");
 
   const set = (field: keyof AbsentMemoFormState, value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -453,6 +483,7 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
     const code = String(value ?? "");
     const picked = (row ?? {}) as Record<string, unknown>;
     const empId = String(picked.employee_id ?? picked.EMPLOYEE_ID ?? code);
+    divCodeRef.current = String(picked.div_code ?? picked.DIV_CODE ?? "") || "%";
 
     setForm((prev) => ({ ...prev, employeeCode: code, employeeId: empId }));
     setEmployeeName(String(picked.rpt_name ?? picked.RPT_NAME ?? ""));
@@ -500,6 +531,21 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
     }
 
     try {
+      for (const r of detailRows) {
+        for (const date of [r.absentFromDate, r.absentToDate]) {
+          const offDays = await loadOffDays(Number(date.slice(0, 4)));
+          if (offDays.has(date)) {
+            toast.warning(`Line ${r.srNo}: ${date.split("-").reverse().join("/")} is a weekly off`);
+            return;
+          }
+        }
+      }
+    } catch {
+      toast.error("Unable to check weekly offs");
+      return;
+    }
+
+    try {
       const header = {
         company_code: user?.company_code ?? "",
         doc_type: form.docType || DOC_TYPE_ABSENT,
@@ -534,7 +580,7 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
           : row.absentFromDate
             ? new Date(row.absentFromDate).toISOString()
             : undefined,
-        leave_start_date: row.absentFromDate ,
+        leave_start_date: row.absentFromDate,
         leave_end_date: row.absentToDate,
         cancel_status: row.cancel === "Yes" ? "Y" : "N",
         deduct_noof_leavedays: Number(row.noOfDays || 0),
@@ -616,11 +662,10 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
         size: 130,
         enableSorting: false,
         cell: ({ row }) => (
-          <Input
-            className="h-7 px-2 text-sm"
-            type="date"
+          <HolidayDateInput
             value={row.original.absentFromDate}
-            onChange={(e) => recalcLine(row.original, { absentFromDate: e.target.value })}
+            loadOffDays={loadOffDays}
+            onChange={(v) => recalcLine(row.original, { absentFromDate: v })}
           />
         ),
       },
@@ -630,11 +675,11 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
         size: 130,
         enableSorting: false,
         cell: ({ row }) => (
-          <Input
-            className="h-7 px-2 text-sm"
-            type="date"
+          <HolidayDateInput
             value={row.original.absentToDate}
-            onChange={(e) => recalcLine(row.original, { absentToDate: e.target.value })}
+            min={row.original.absentFromDate}
+            loadOffDays={loadOffDays}
+            onChange={(v) => recalcLine(row.original, { absentToDate: v })}
           />
         ),
       },
@@ -720,7 +765,7 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
         ),
       },
     ],
-    [updateRow, removeDetailRow, recalcLine],
+    [updateRow, removeDetailRow, recalcLine, loadOffDays],
   );
 
   // No per-column filter icons in this grid (keeps the header clean).

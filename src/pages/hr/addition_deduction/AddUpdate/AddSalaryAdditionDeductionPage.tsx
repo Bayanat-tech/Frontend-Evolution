@@ -24,6 +24,7 @@ import {
 import * as XLSX from "xlsx";
 import type { ColumnDef } from "@tanstack/react-table";
 import hrSalaryAdvDedServiceInstance from "../../../../api/hr/upsertHrSalaryAdvDed";
+import { api } from "../../../../api/client";
 import { getDynamicLookup } from "../../../../api/lookups";
 import { useToast } from "../../../../components/ui/AlertToast";
 import { Button } from "../../../../components/ui/Button";
@@ -51,16 +52,6 @@ type Props = {
 const CTL = "h-7 text-xs";
 const TEXTAREA =
   "h-[68px] w-full resize-none rounded-md border border-input bg-background px-2 py-1 text-xs outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-60";
-
-/* Defaults applied only for new (add-mode) documents */
-const NEW_DEFAULTS = {
-  nameFrom: "Abdullah Khalfan Al Fulaiti",
-  nameTo: "Sibu Mathew",
-  addrFrom: "Hr Manager",
-  addrTo: "Finance Manager",
-  signatoryName: "Abdullah Khalfan Al Fulaiti",
-  signatoryPosition: "Hr Manager",
-} as const;
 
 /* Header column sizes (matches DB DDL) */
 const HEADER_LIMITS = {
@@ -106,9 +97,10 @@ const formatDisplayDate = (val: string | null | undefined) => {
   }
 };
 
+/* Initial values come only from the saved row. In add mode, the From / To / Signatory
+   fields start empty and are filled from HR_DUTY_IN_CHARGE (see the effect in the form). */
 const getInitialFormValues = (rowData: any) => {
   const isNew = !rowData;
-  const orDefault = (val: string, def: string) => val || (isNew ? def : "");
 
   return {
     docNo: normalizeValue(rowData?.docNo ?? rowData?.doc_no),
@@ -118,34 +110,18 @@ const getInitialFormValues = (rowData: any) => {
       (isNew ? normalizeDateValue(new Date()) : ""),
     refNo: normalizeValue(rowData?.refNo ?? rowData?.ref_no),
 
-    nameFrom: orDefault(
-      normalizeValue(rowData?.nameFrom ?? rowData?.name_from),
-      NEW_DEFAULTS.nameFrom,
-    ),
-    nameTo: orDefault(
-      normalizeValue(rowData?.nameTo ?? rowData?.name_to),
-      NEW_DEFAULTS.nameTo,
-    ),
-    addrFrom: orDefault(
-      normalizeValue(rowData?.addrFrom ?? rowData?.addr_from),
-      NEW_DEFAULTS.addrFrom,
-    ),
-    addrTo: orDefault(
-      normalizeValue(rowData?.addrTo ?? rowData?.addr_to),
-      NEW_DEFAULTS.addrTo,
-    ),
+    nameFrom: normalizeValue(rowData?.nameFrom ?? rowData?.name_from),
+    nameTo: normalizeValue(rowData?.nameTo ?? rowData?.name_to),
+    addrFrom: normalizeValue(rowData?.addrFrom ?? rowData?.addr_from),
+    addrTo: normalizeValue(rowData?.addrTo ?? rowData?.addr_to),
 
     lettrSubject: normalizeValue(rowData?.lettrSubject ?? rowData?.lettr_subject),
     remarks1: normalizeValue(rowData?.remarks1 ?? rowData?.remarks_1),
     remarks2: normalizeValue(rowData?.remarks2 ?? rowData?.remarks_2),
 
-    signatoryName: orDefault(
-      normalizeValue(rowData?.signatoryName ?? rowData?.signatory_name),
-      NEW_DEFAULTS.signatoryName,
-    ),
-    signatoryPosition: orDefault(
-      normalizeValue(rowData?.signatoryPosition ?? rowData?.signatory_position),
-      NEW_DEFAULTS.signatoryPosition,
+    signatoryName: normalizeValue(rowData?.signatoryName ?? rowData?.signatory_name),
+    signatoryPosition: normalizeValue(
+      rowData?.signatoryPosition ?? rowData?.signatory_position,
     ),
   };
 };
@@ -380,13 +356,67 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
     const otFileRef = useRef<HTMLInputElement>(null);
     const [otImporting, setOtImporting] = useState(false);
 
-    const initialValues = useMemo(() => getInitialFormValues(existingData), [existingData]);
+    const initialValues = useMemo(
+      () => getInitialFormValues(existingData),
+      [existingData],
+    );
 
     const formik = useFormik({
       enableReinitialize: true,
       initialValues,
       onSubmit: () => undefined,
     });
+
+    /* ── Add mode: pre-fill from HR_DUTY_IN_CHARGE ──
+         From / Signatory  ← HR Manager      (ASSIGNED_USER, USER_DESIGNATION)
+         To                ← Finance Manager (ASSIGNED_USER, USER_DESIGNATION)
+       Only empty fields are filled, so anything already typed is kept.
+       Edit / view modes keep the saved values. */
+    useEffect(() => {
+      if (mode !== "add" || !user?.company_code) return;
+
+      let cancelled = false;
+      (async () => {
+        try {
+          const company = String(user.company_code).replace(/'/g, "''");
+          const res = await api.post("/api/wms/inbound/executeRawSql", {
+            raw_sql: `SELECT ASSIGNED_POSITION, ASSIGNED_USER, USER_DESIGNATION FROM HR_DUTY_IN_CHARGE WHERE COMPANY_CODE = '${company}' AND UPPER(TRIM(USER_DESIGNATION)) IN ('HR MANAGER', 'FINANCE MANAGER')`,
+          });
+          const rows: any[] = Array.isArray(res.data?.data)
+            ? res.data.data
+            : Array.isArray(res.data)
+              ? res.data
+              : [];
+          if (cancelled || rows.length === 0) return;
+
+          const desigOf = (r: any) =>
+            normalizeValue(r?.USER_DESIGNATION ?? r?.user_designation).trim().toUpperCase();
+          const nameOf = (r: any) => normalizeValue(r?.ASSIGNED_USER ?? r?.assigned_user);
+          const positionOf = (r: any) =>
+            normalizeValue(r?.USER_DESIGNATION ?? r?.user_designation);
+
+          const hr = rows.find((r) => desigOf(r) === "HR MANAGER");
+          const fin = rows.find((r) => desigOf(r) === "FINANCE MANAGER");
+
+          formik.setValues((prev) => ({
+            ...prev,
+            nameFrom: prev.nameFrom || (hr ? nameOf(hr) : ""),
+            addrFrom: prev.addrFrom || (hr ? positionOf(hr) : ""),
+            signatoryName: prev.signatoryName || (hr ? nameOf(hr) : ""),
+            signatoryPosition: prev.signatoryPosition || (hr ? positionOf(hr) : ""),
+            nameTo: prev.nameTo || (fin ? nameOf(fin) : ""),
+            addrTo: prev.addrTo || (fin ? positionOf(fin) : ""),
+          }));
+        } catch (error) {
+          console.error("HR / Finance manager lookup failed:", error);
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [mode, user?.company_code]);
 
     const payCompType = formik.values.docType === "DED" ? "D" : "E";
 

@@ -1,7 +1,7 @@
 import { ArrowRight, FileText, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import {  getHrEmployees,getPayslipreport , type HrEmployee } from "../../../api/hr";
-import type { LookupRow } from "../../../api/lookups";
+import { getPayslipreport, type HrEmployee } from "../../../api/hr";
+import { getDynamicLookup, type LookupRow } from "../../../api/lookups";
 import NoticeToast, { type ToastNotice } from "../../../components/ui/NoticeToast";
 import { Input } from "../../../components/ui/Input";
 import { LookupField } from "../../../components/ui/LookupField"; // adjust path if LookupField lives elsewhere
@@ -15,41 +15,56 @@ const loadStatic = (rows: LookupRow[]) => async () => rows;
 export function EmployeePayslipPage() {
   const { user } = useAuth();
   const loginId = String(user?.loginid1 || user?.LOGINID1 || user?.loginid || user?.LOGINID || user?.username || "");
+  const companyCode = user?.company_code ?? "";
+
   const [employees, setEmployees] = useState<HrEmployee[]>([]);
   const [employeeId, setEmployeeId] = useState("");
-  const [period, setPeriod] = useState(previousMonthPeriod());
+  const [period, setPeriod] = useState(monthPeriod());
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<ToastNotice>(null);
-  
+
   const bounds = useMemo(() => {
     const now = new Date();
     return {
       min: `${now.getFullYear() - 1}-01`,
-      max: previousMonthPeriod(), 
+      max: monthPeriod(3),
     };
   }, []);
 
   useEffect(() => {
     if (!loginId) return;
     setLoading(true);
-    getHrEmployees(loginId)
-      .then((rows) => {
-        const self = { EMPLOYEE_ID: loginId, RPT_NAME: "Current User" } as HrEmployee;
-        const safeRows = rows.length ? rows : [self];
-        const merged = safeRows.some((row) => String(row.EMPLOYEE_ID || row.EMPLOYEE_CODE || "") === loginId) ? safeRows : [self, ...safeRows];
-        setEmployees(merged);
-        setEmployeeId(loginId);
+
+    getDynamicLookup({
+      parameter: "EDUCATION_QUALIFICATION_ADDR_EMPLOYEE_LIST",
+      loginid: user?.loginid ?? user?.username ?? loginId,
+      code1: companyCode,
+      code2: "", code3: "", code4: "",
+      number1: 0, number2: 0, number3: 0, number4: 0,
+      date1: null, date2: null, date3: null, date4: null,
+    })
+      .then((result: any) => {
+        const list: any[] = Array.isArray(result) ? result : [];
+        console.log("[payslip] employee lookup:", list.length, "rows, first row:", list[0]);
+
+        const rows = list.map(toEmployee).filter((e) => e.EMPLOYEE_ID);
+        setEmployees(rows);
+        setEmployeeId(rows.some((e) => e.EMPLOYEE_ID === loginId) ? loginId : "");
+
+        if (!rows.length) {
+          setNotice({ type: "error", message: "No employees found" });
+        }
       })
       .catch((error) => setNotice({ type: "error", message: error instanceof Error ? error.message : "Unable to load employees" }))
       .finally(() => setLoading(false));
-  }, [loginId]);
+  }, [loginId, companyCode]);
 
   // ---------- Rows + display text for the Employee LookupField ----------
   const employeeRows = useMemo<LookupRow[]>(
     () =>
       employees.map((employee) => ({
         CODE: String(employee.EMPLOYEE_ID || ""),
-        NAME: String(employee.RPT_NAME || employee.EMPLOYEE_NAME || ""),
+        NAME: String(employee.RPT_NAME || ""),
       })),
     [employees]
   );
@@ -57,8 +72,7 @@ export function EmployeePayslipPage() {
   const employeeDisplay = useMemo(() => {
     if (!employeeId) return "";
     const match = employees.find((employee) => String(employee.EMPLOYEE_ID || "") === employeeId);
-    if (!match) return employeeId;
-    const name = String(match.RPT_NAME || match.EMPLOYEE_NAME || "");
+    const name = String(match?.RPT_NAME || "");
     return name ? `${employeeId} - ${name}` : employeeId;
   }, [employees, employeeId]);
 
@@ -69,8 +83,8 @@ export function EmployeePayslipPage() {
     }
 
     if (period > bounds.max || period < bounds.min) {
-    setNotice({ type: "error", message: "Selected pay period is not available." });
-    return;
+      setNotice({ type: "error", message: "Selected pay period is not available." });
+      return;
     }
 
     const [year, month] = period.split("-");
@@ -82,25 +96,23 @@ export function EmployeePayslipPage() {
       const html = await getPayslipreport({ loginid: loginId, employeeId, month, year, embed: true });
       if (!html.includes('id="payslip-content"')) {
         setNotice({ type: "error", message: "No data found" });
-        preview.fail("No data found");  
+        preview.fail("No data found");
         return;
       }
       preview.ready({ html, filename, orientation: "portrait" });
     } catch (error: any) {
-        const body = error?.response?.data;
-        let message = error instanceof Error ? error.message : "Unable to generate payslip.";
+      const body = error?.response?.data;
+      let message = error instanceof Error ? error.message : "Unable to generate payslip.";
 
-        if (body && typeof body === "object" && body.message) {
-          message = body.message;
-        } else if (typeof body === "string" && body.trimStart().startsWith("{")) {
-          try { message = JSON.parse(body).message || message; } catch { /* keep default */ }
-        }
+      if (body && typeof body === "object" && body.message) {
+        message = body.message;
+      } else if (typeof body === "string" && body.trimStart().startsWith("{")) {
+        try { message = JSON.parse(body).message || message; } catch { /* keep default */ }
+      }
 
-        if (error?.response?.status === 404) message = "No data found";
-
-        setNotice({ type: "error", message });
-        preview.fail(message);
-      } finally {
+      setNotice({ type: "error", message });
+      preview.fail(message);
+    } finally {
       setLoading(false);
     }
   };
@@ -161,7 +173,7 @@ export function EmployeePayslipPage() {
               onChange={(event) => {
                 const value = event.target.value;
                 if (value && value > bounds.max) {
-                  setNotice({ type: "error", message: "Current month's payslip is not available yet." });
+                  setNotice({ type: "error", message: "You can select up to 3 months ahead only." });
                   return;
                 }
                 setPeriod(value);
@@ -187,15 +199,20 @@ export function EmployeePayslipPage() {
   );
 }
 
-// function currentPeriod() {
-//   const now = new Date();
-//   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-// }
+// Lookup row 
+function toEmployee(row: any): HrEmployee {
+  const r: Record<string, any> = {};
+  Object.keys(row).forEach((k) => (r[k.toLowerCase()] = row[k]));
 
+  const otherKey = Object.keys(r).find((k) => k.includes("emp") && (k.endsWith("code") || k.endsWith("id")));
+  const id = r.employee_id || r.employee_code || r.emp_code || r.code || (otherKey ? r[otherKey] : "");
+  const name = r.rpt_name || r.employee_name || r.emp_name || r.name || "";
 
-// helper: previous month as "YYYY-MM" (handles January -> December of last year)
-function previousMonthPeriod() {
+  return { EMPLOYEE_ID: String(id || "").trim(), RPT_NAME: String(name).trim() };
+}
+
+function monthPeriod(offset = 0) {
   const now = new Date();
-  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
+  const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }

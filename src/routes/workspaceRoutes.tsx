@@ -371,6 +371,11 @@ const pamsPriorityRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hcm/appraisals/employee_listing"),
     element: () => <EmployeeListingReport />,
   },
+  // {
+  //   name: "PAMS Appraisal Summary Report",
+  //   match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalSummaryRoute(pathname),
+  //   element: () => <EmployeeListingReport />,
+  // },
   {
     name: "PAMS Appraisal Division Summary Report",
     match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalDivisionSummaryRoute(pathname),
@@ -896,6 +901,11 @@ const hrRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hcm/transactions/leave_encashment"),
     element: () => <LeaveEncashmentPage />,
   },
+  {
+    name: "HR Employee listing report",
+    match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hcm/reports/employee/employee_listing"),
+    element: () => <EmployeeListingReportPage />
+  }
 ];
 
 /* ──────────────────────────────── Security ──────────────────────────────── */
