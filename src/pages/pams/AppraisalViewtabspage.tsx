@@ -44,7 +44,7 @@ interface DocInfo {
   rejectBy: string;
   nextActionByName: string;
 }
-
+const COMMENT_EXEMPT_IDS = ["2018030473", "2021060535", "2010080001"];
 const BTN_BLUE = "rounded-full bg-blue-600 text-white shadow-md disabled:opacity-60 px-1.5 py-0.5 text-[11px] gap-1";
 const scrollTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
@@ -299,11 +299,8 @@ const AppraisalViewTabsPage: React.FC = () => {
   const [sentBackReason, setSentBackReason] = useState("");
   const [sentBackLevels, setSentBackLevels] = useState<SentBackLevel[]>([]);
   const [sentBackLoading, setSentBackLoading] = useState(false);
-
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-
-  // Spinner ke liye: kaun sa action chal raha hai. Buttons disable nahi hote.
   const [savingAction, setSavingAction] = useState<ActionKey | null>(null);
   const busyRef = useRef(false);
 
@@ -325,7 +322,7 @@ const AppraisalViewTabsPage: React.FC = () => {
   const [showLogDialog, setShowLogDialog] = useState(false);
   const [userFlowLevel, setUserFlowLevel] = useState<number>(0);
   const APPROVER_IDS = ["2018030473", "2010090086", "2010080001", "2021060535"];
- const [weightageConfig, setWeightageConfig] = useState<WeightageConfig>({
+  const [weightageConfig] = useState<WeightageConfig>({
   taskPct: 70, charPct: 30, goalPct: 0, skillPct: 0, isHrDefined: false,
 });
 
@@ -387,10 +384,6 @@ const AppraisalViewTabsPage: React.FC = () => {
         const docPeriod = text(flowRes[0]?.PERIOD_NUMBER) || fallbackPeriod;
         setPeriodNumber(docPeriod);
 
-        const weightageRes = await pamsSelect({
-          parameter: "Trn_weightage", loginid, code1: companyCode, code2: docPeriod,
-        });
-
         let currentFlowLevel = 0, nextActionByLocal = "";
         if (flowRes.length > 0) {
           const f = flowRes[0] as Row;
@@ -412,18 +405,6 @@ const AppraisalViewTabsPage: React.FC = () => {
             rejectBy: text(f.REJECT_BY) || p.rejectBy,
             nextActionByName: text(f.NEXT_ACTION_BY_NAME) || p.nextActionByName,
           }));
-        }
-
-        if (weightageRes.length > 0) {
-          const w = weightageRes[0] as Row;
-          const taskPct = num(w.TASK_WEIGHTAGE);
-          const charPct = num(w.CHARACTER_WEIGHTAGE);
-          const goalPct = num(w.GOAL_WEIGHTAGE);
-          const skillPct = num(w.SKILL_WEIGHTAGE);
-          const sum = taskPct + charPct + goalPct + skillPct;
-          if (sum > 0) {
-            setWeightageConfig({ taskPct, charPct, goalPct, skillPct, isHrDefined: true });
-          }
         }
 
         const isMyTurnLocal = nextActionByLocal === loginid.trim().toUpperCase();
@@ -491,12 +472,15 @@ appraiseeCommentRef.current = { text: appraiseeComment };
       console.error("Failed to load comments for validation:", error);
     }
 
-    if (isEmployee) {
-      if (!appraiseeComment) missing.push("Comments — Appraisee comment is required");
-    } else {
-      if (!appraiserComment) missing.push("Comments — Appraiser comment is required");
-    }
-    return missing;
+    const isCommentExempt = COMMENT_EXEMPT_IDS.includes(loginid.trim());
+if (!isCommentExempt) {
+  if (isEmployee) {
+    if (!appraiseeComment) missing.push("Comments — Appraisee comment is required");
+  } else {
+    if (!appraiserComment) missing.push("Comments — Appraiser comment is required");
+  }
+}
+return missing;
   };
 
     const saveComment = async (type: "APPRAISER" | "APPRAISEE", commentText: string) => {
@@ -574,24 +558,32 @@ appraiseeCommentRef.current = { text: appraiseeComment };
     }
   };
 
-  const handleSubmitClick = async () => {
-    if (isReadOnly) return;
-    if (!beginBusy("S")) return;
-    setNotice(null);
-    try {
-      const missing = await validateBeforeSubmit();
-      if (missing.length > 0) {
-        setNotice({ type: "warning", message: "Please fill before submitting: " + missing.join(" | ") });
-        return;
-      }
-      await runAction("S");
-    } catch (error) {
-      console.error("Submit validation error:", error);
-      setNotice({ type: "error", message: "Unable to validate appraisal comments. Please try again." });
-    } finally {
-      endBusy();
+  const handleValidatedAction = async (action: "S" | "A") => {
+  if (isReadOnly) return;
+  if (!beginBusy(action)) return;
+  setNotice(null);
+  try {
+    const missing = await validateBeforeSubmit();
+    if (missing.length > 0) {
+      setNotice({
+        type: "warning",
+        message:
+          `Please fill before ${action === "S" ? "submitting" : "approving"}: ` +
+          missing.join(" | "),
+      });
+      return;
     }
-  };
+    await runAction(action);
+  } catch (error) {
+    console.error("Validated action error:", error);
+    setNotice({
+      type: "error",
+      message: error instanceof Error ? error.message : "Something went wrong. Please try again.",
+    });
+  } finally {
+    endBusy();
+  }
+};
 
   const openRejectDialog = () => {
     setRejectReason("");
@@ -792,7 +784,7 @@ const handleAppraiseeCommentChange = useCallback((val: string) => {
                   type="button"
                   className={BTN_BLUE}
                   style={ACTION_BTN}
-                  onClick={() => { scrollTop(); void handleSubmitClick(); }}
+                 onClick={() => { scrollTop(); void handleValidatedAction("S"); }}
                 >
                   {savingAction === "S"
                     ? <Loader2 size={ICON_SIZE} className="animate-spin" />
@@ -819,7 +811,7 @@ const handleAppraiseeCommentChange = useCallback((val: string) => {
                   type="button"
                   className={BTN_BLUE}
                   style={ACTION_BTN}
-                  onClick={() => { scrollTop(); void handleAction("A"); }}
+                  onClick={() => { scrollTop(); void handleValidatedAction("A"); }}
                 >
                   {savingAction === "A"
                     ? <Loader2 size={ICON_SIZE} className="animate-spin" />
