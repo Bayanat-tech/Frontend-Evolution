@@ -380,11 +380,10 @@ const AppraisalViewTabsPage: React.FC = () => {
       if (!prefetchedRow) setLoading(true); else setBackgroundRefreshing(true);
       try {
         const fallbackPeriod = prefetchedRow ? text(prefetchedRow.PERIOD_NUMBER) : "";
-        const [flowRes, commentRes, historyRes] = await Promise.all([
-          pamsSelect({ parameter: "get_appraisal_flow_level", loginid, code1: docNo }),
-          pamsSelect({ parameter: "appraisal_comments", loginid, code1: docNo }),
-          pamsSelect({ parameter: "get_appraisal_flow_with_name", loginid, code1: docNo }),
-        ]);
+       const [flowRes, historyRes] = await Promise.all([
+  pamsSelect({ parameter: "get_appraisal_flow_level", loginid, code1: docNo }),
+  pamsSelect({ parameter: "get_appraisal_flow_with_name", loginid, code1: docNo }),
+]);
         const docPeriod = text(flowRes[0]?.PERIOD_NUMBER) || fallbackPeriod;
         setPeriodNumber(docPeriod);
 
@@ -435,15 +434,6 @@ const AppraisalViewTabsPage: React.FC = () => {
             (h) => text(h.ACTION_BY).trim().toUpperCase() === loginid.trim().toUpperCase()
           );
           setUserFlowLevel(myAction ? num(myAction.FLOW_LEVEL) : currentFlowLevel);
-        }
-
-        if (commentRes.length > 0) {
-          appraiserCommentRef.current = {
-  text: text(commentRes[0].APPRAISER_COMMENTS),
-};
-appraiseeCommentRef.current = {
-  text: text(commentRes[0].APPRAISEE_COMMENTS),
-};
         }
       } catch { /* silent */ }
       finally { setLoading(false); setBackgroundRefreshing(false); }
