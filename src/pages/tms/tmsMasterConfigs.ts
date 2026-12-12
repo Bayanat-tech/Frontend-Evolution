@@ -1,7 +1,7 @@
 import React from "react";
 import { tmsApi } from "../../api/tms";
 import type { WmsSimpleMasterConfig } from "../wms/WmsSimpleMasterPage";
-import { getDynamicLookup } from "../../api/lookups";
+import { executeDynamicDelete, executeDynamicMutationColumn90, getDynamicLookup } from "../../api/lookups";
 
 
 const loadTms = async (user: unknown, parameter: string) => {
@@ -14,6 +14,39 @@ const loadTms = async (user: unknown, parameter: string) => {
   return { tableData: rows as Record<string, unknown>[], count: rows.length };
 };
 
+
+const normDriverStatus = (v: unknown): string => {
+  const x = String(v ?? "").trim().toUpperCase();
+  if (x === "A" || x === "ACTIVE") return "ACTIVE";
+  if (x === "I" || x === "INACTIVE") return "INACTIVE";
+  return x;
+};
+
+const s = (v: unknown): string | undefined =>
+  v === undefined || v === null || String(v).trim() === "" ? undefined : String(v).trim();
+
+const d = (v: unknown): string | undefined => {
+  const x = s(v);
+  return x ? x.substring(0, 10) : undefined;
+};
+
+const saveTms = async (user: unknown, parameter: string, fields: Record<string, unknown>) => {
+  const u = user as { loginid: string; company_code: string };
+  await executeDynamicMutationColumn90({
+    loginid: u.loginid,
+    parameter,
+    val1s1: u.company_code,
+    ...fields,
+  } as any);
+};
+
+const n = (v: unknown): number | undefined =>
+  v === undefined || v === null || String(v).trim() === "" || Number.isNaN(Number(v)) ? undefined : Number(v);
+
+const delTms = async (user: unknown, parameter: string, code2?: string, code3?: string) => {
+  const u = user as { loginid: string; company_code: string };
+  await executeDynamicDelete({ loginid: u.loginid, parameter, code1: u.company_code, code2, code3 });
+};
 
 export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
   driver: {
@@ -150,56 +183,45 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       passport_expdt: row.passport_expdt || row.PASSPORT_EXPDT ? String(row.passport_expdt || row.PASSPORT_EXPDT).slice(0, 10) : "",
       join_date: row.join_date || row.JOIN_DATE ? String(row.join_date || row.JOIN_DATE).slice(0, 10) : "",
     }),
-    // customLoad: async () => {
-    //   const res = await tmsApi.getDrivers();
-    //   const list = (res?.data || []).map((d: any) => ({
-    //     ...d,
-    //     emp_id: d.EMP_ID || d.emp_id,
-    //     emp_name: d.EMP_NAME || d.emp_name,
-    //     driving_lic_no: d.DRIVING_LIC_NO || d.driving_lic_no,
-    //     issue_place: d.ISSUE_PLACE || d.issue_place,
-    //     issue_date: d.ISSUE_DATE || d.issue_date ? String(d.ISSUE_DATE || d.issue_date).slice(0, 10) : "",
-    //     valid_upto: d.VALID_UPTO || d.valid_upto ? String(d.VALID_UPTO || d.valid_upto).slice(0, 10) : "",
-    //     passport_no: d.PASSPORT_NO || d.passport_no,
-    //     passport_expdt: d.PASSPORT_EXPDT || d.passport_expdt ? String(d.PASSPORT_EXPDT || d.passport_expdt).slice(0, 10) : "",
-    //     join_date: d.JOIN_DATE || d.join_date ? String(d.JOIN_DATE || d.join_date).slice(0, 10) : "",
-    //     mobile_no: d.MOBILE_NO || d.mobile_no,
-    //     phone_no: d.PHONE_NO || d.phone_no,
-    //     e_mail: d.E_MAIL || d.e_mail,
-    //     permanent_address: d.PERMANENT_ADDRESS || d.permanent_address,
-    //     empstatus_code: d.EMPSTATUS_CODE || d.empstatus_code || "ACTIVE",
-    //   }));
-    //   return { tableData: list, count: list.length };
-    // },
+    
+          customLoad: async (user) => {
+        const res = await loadTms(user, "TMS_DRIVER_MST");
+        return {
+          ...res,
+          tableData: res.tableData.map((row) => {
+            const status = normDriverStatus(row.EMPSTATUS_CODE ?? row.empstatus_code);
+            return { ...row, EMPSTATUS_CODE: status, empstatus_code: status };
+          }),
+        };
+      },
 
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_driver_ins_update", {
+        val1s2: s(ctx.editMode ? ctx.original?.emp_id ?? form.emp_id : form.emp_id),
+        val1s3: s(form.emp_name),
+        val1s4: s(form.mobile_no),
+        val1s5: s(form.phone_no),
+        val1s6: s(form.e_mail),
+        val1s7: s(form.permanent_address),
+        val1s8: s(form.driving_lic_no),
+        val1s9: s(form.issue_place),
+        val1s10: d(form.issue_date),
+        val1s11: d(form.valid_upto),
+        val1s12: s(form.passport_no),
+        val1s13: d(form.passport_expdt),
+        val1s14: d(form.join_date),
+        val1s15: s(form.empstatus_code) ?? "ACTIVE",
+      }),
 
-    customLoad: (user) => loadTms(user, "TMS_DRIVER_MST"),
-
-    customSave: async (form) => {
-      const payload = {
-        emp_id: form.emp_id,
-        emp_name: form.emp_name,
-        mobile_no: form.mobile_no || "",
-        phone_no: form.phone_no || "",
-        e_mail: form.e_mail || "",
-        driving_lic_no: form.driving_lic_no || "",
-        issue_place: form.issue_place || "",
-        issue_date: form.issue_date ? String(form.issue_date).slice(0, 10) : "",
-        valid_upto: form.valid_upto ? String(form.valid_upto).slice(0, 10) : "",
-        passport_no: form.passport_no || "",
-        passport_expdt: form.passport_expdt ? String(form.passport_expdt).slice(0, 10) : "",
-        join_date: form.join_date ? String(form.join_date).slice(0, 10) : "",
-        permanent_address: form.permanent_address || "",
-        empstatus_code: form.empstatus_code || "ACTIVE",
-      };
-      const res = await tmsApi.saveDriver(payload);
-      if (!res.success) throw new Error(res.message || "Failed to save driver");
-    },
-    customDelete: async (row) => {
-      const id = String(row.emp_id || row.EMP_ID);
-      const res = await tmsApi.deleteDriver(id);
-      if (!res.success) throw new Error(res.message || "Failed to delete driver");
-    },
+    customDelete: async (row, user) => {
+  const u = user as { loginid: string; company_code: string };
+  await executeDynamicDelete({
+    loginid: u.loginid,
+    parameter: "TMS_DRIVER_DEL",
+    code1: u.company_code,
+    code2: s(row.emp_id ?? row.EMP_ID),
+  });
+},
   },
   
 
@@ -286,25 +308,8 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         table: false,
       },
     ],
-    // customLoad: async () => {
-    //   const res = await tmsApi.getVehicles();
-    //   const list = (res?.data || []).map((v: any) => ({
-    //     ...v,
-    //     vehicle_no: v.VEHICLE_NO || v.vehicle_no,
-    //     vehicle_regno: v.VEHICLE_REGNO || v.vehicle_regno,
-    //     vehicle_type: v.VEHICLE_TYPE || v.vehicle_type,
-    //     vehicle_weight: v.VEHICLE_WEIGHT ?? v.vehicle_weight,
-    //     vehicle_volume: v.VEHICLE_VOLUME ?? v.vehicle_volume,
-    //     transporter_code: v.TRANSPORTER_CODE || v.transporter_code,
-    //     vehicle_desc: v.VEHICLE_DESC || v.vehicle_desc,
-    //     asset_code: v.ASSET_CODE || v.asset_code,
-    //     is_asset: v.IS_ASSET || v.is_asset || (v.ASSET_CODE ? "Y" : "N"),
-    //     chassis_no: v.CHASSIS_NO || v.chassis_no,
-    //     engine_no: v.ENGINE_NO || v.engine_no,
-    //   }));
-    //   return { tableData: list, count: list.length };
-
-    // },
+    
+  
     customLoad: (user) => loadTms(user, "TMS_VEHICLE_MST"),
     customRowActions: (row: any, reload: () => Promise<void>) => {
       const isRegistered = Boolean(row.is_asset === "Y" || row.IS_ASSET === "Y" || row.asset_code || row.ASSET_CODE);
@@ -339,24 +344,32 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         isRegistered ? "✓ In Asset" : "+ Register in Asset"
       );
     },
-    customSave: async (form) => {
-      const payload = {
-        vehicle_no: form.vehicle_no,
-        vehicle_regno: form.vehicle_regno || "",
-        vehicle_type: form.vehicle_type || "",
-        vehicle_weight: form.vehicle_weight ? Number(form.vehicle_weight) : 0,
-        vehicle_volume: form.vehicle_volume ? Number(form.vehicle_volume) : 0,
-        transporter_code: form.transporter_code || "",
-        vehicle_desc: form.vehicle_desc || "",
-      };
-      const res = await tmsApi.saveVehicle(payload);
-      if (!res.success) throw new Error(res.message || "Failed to save vehicle");
-    },
-    customDelete: async (row) => {
-      const no = String(row.vehicle_no || row.VEHICLE_NO);
-      const res = await tmsApi.deleteVehicle(no);
-      if (!res.success) throw new Error(res.message || "Failed to delete vehicle");
-    },
+    // customSave: async (form) => {
+    //   const payload = {
+    //     vehicle_no: form.vehicle_no,
+    //     vehicle_regno: form.vehicle_regno || "",
+    //     vehicle_type: form.vehicle_type || "",
+    //     vehicle_weight: form.vehicle_weight ? Number(form.vehicle_weight) : 0,
+    //     vehicle_volume: form.vehicle_volume ? Number(form.vehicle_volume) : 0,
+    //     transporter_code: form.transporter_code || "",
+    //     vehicle_desc: form.vehicle_desc || "",
+    //   };
+    //   const res = await tmsApi.saveVehicle(payload);
+    //   if (!res.success) throw new Error(res.message || "Failed to save vehicle");
+    // },
+    // customDelete: async (row) => {
+    //   const no = String(row.vehicle_no || row.VEHICLE_NO);
+    //   const res = await tmsApi.deleteVehicle(no);
+    //   if (!res.success) throw new Error(res.message || "Failed to delete vehicle");
+    // },
+
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_vehicle_ins_update", {
+        val1s2: s(form.vehicle_no), val1s3: s(form.vehicle_regno), val1s4: s(form.vehicle_type),
+        val1s5: s(form.transporter_code), val1s6: s(form.vehicle_desc),
+        val1n1: n(form.vehicle_weight), val1n2: n(form.vehicle_volume),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_VEHICLE_DEL", s(row.vehicle_no ?? row.VEHICLE_NO)),
   },
 
   vehicleType: {
@@ -430,22 +443,30 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
   customLoad: (user) => loadTms(user, "TMS_VEHICLETYPE_MST"),
 
 
-    customSave: async (form) => {
-      const payload = {
-        vtype_code: form.vtype_code,
-        vtype_name: form.vtype_name,
-        vehicle: form.vehicle === "N" ? "N" : "Y",
-        vehicle_volume: form.vehicle_volume ? Number(form.vehicle_volume) : 0,
-        vehicle_weight: form.vehicle_weight ? Number(form.vehicle_weight) : 0,
-      };
-      const res = await tmsApi.saveVehicleType(payload);
-      if (!res.success) throw new Error(res.message || "Failed to save vehicle type");
-    },
-    customDelete: async (row) => {
-      const code = String(row.vtype_code || row.VTYPE_CODE);
-      const res = await tmsApi.deleteVehicleType(code);
-      if (!res.success) throw new Error(res.message || "Failed to delete vehicle type");
-    },
+    // customSave: async (form) => {
+    //   const payload = {
+    //     vtype_code: form.vtype_code,
+    //     vtype_name: form.vtype_name,
+    //     vehicle: form.vehicle === "N" ? "N" : "Y",
+    //     vehicle_volume: form.vehicle_volume ? Number(form.vehicle_volume) : 0,
+    //     vehicle_weight: form.vehicle_weight ? Number(form.vehicle_weight) : 0,
+    //   };
+    //   const res = await tmsApi.saveVehicleType(payload);
+    //   if (!res.success) throw new Error(res.message || "Failed to save vehicle type");
+    // },
+    // customDelete: async (row) => {
+    //   const code = String(row.vtype_code || row.VTYPE_CODE);
+    //   const res = await tmsApi.deleteVehicleType(code);
+    //   if (!res.success) throw new Error(res.message || "Failed to delete vehicle type");
+    // },
+
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_vehicle_type_ins_update", {
+        val1s2: s(form.vtype_code), val1s3: s(form.vtype_name),
+        val1s4: form.vehicle === "N" ? "N" : "Y",
+        val1n1: n(form.vehicle_weight), val1n2: n(form.vehicle_volume),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_VEHICLE_TYPE_DEL", s(row.vtype_code ?? row.VTYPE_CODE)),
   },
 
   location: {
@@ -497,20 +518,27 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     customLoad: (user) => loadTms(user, "TMS_Source_Destination_location_mst"),
 
 
-    customSave: async (form) => {
-      const payload = {
-        point_code: form.point_code,
-        point_name: form.point_name,
-        region_code: form.region_code || form.city_code || "DXB",
-      };
-      const res = await tmsApi.savePoint(payload);
-      if (!res.success) throw new Error(res.message || "Failed to save location point");
-    },
-    customDelete: async (row) => {
-      const code = String(row.point_code || row.POINT_CODE);
-      const res = await tmsApi.deletePoint(code);
-      if (!res.success) throw new Error(res.message || "Failed to delete location point");
-    },
+    // customSave: async (form) => {
+    //   const payload = {
+    //     point_code: form.point_code,
+    //     point_name: form.point_name,
+    //     region_code: form.region_code || form.city_code || "DXB",
+    //   };
+    //   const res = await tmsApi.savePoint(payload);
+    //   if (!res.success) throw new Error(res.message || "Failed to save location point");
+    // },
+    // customDelete: async (row) => {
+    //   const code = String(row.point_code || row.POINT_CODE);
+    //   const res = await tmsApi.deletePoint(code);
+    //   if (!res.success) throw new Error(res.message || "Failed to delete location point");
+    // },
+
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_location_ins_update", {
+        val1s2: s(form.point_code), val1s3: s(form.point_name),
+        val1s4: s(form.region_code) ?? s(form.city_code),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_LOCATION_DEL", s(row.point_code ?? row.POINT_CODE)),
   },
 
   fuelType: {
@@ -590,22 +618,29 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     // },
 
     customLoad: (user) => loadTms(user, "TMS_FUEL_TYPE_MST"),
-    customSave: async (form) => {
-      const payload = {
-        fueltype_code: form.fueltype_code,
-        fueltype_name: form.fueltype_name,
-        uom_code: form.uom_code || "LTR",
-        fuel_rate: form.fuel_rate ? Number(form.fuel_rate) : 0,
-        curr_code: form.curr_code || "OMR",
-      };
-      const res = await tmsApi.saveFuelType(payload);
-      if (!res.success) throw new Error(res.message || "Failed to save fuel type");
-    },
-    customDelete: async (row) => {
-      const code = String(row.fueltype_code || row.FUELTYPE_CODE);
-      const res = await tmsApi.deleteFuelType(code);
-      if (!res.success) throw new Error(res.message || "Failed to delete fuel type");
-    },
+    // customSave: async (form) => {
+    //   const payload = {
+    //     fueltype_code: form.fueltype_code,
+    //     fueltype_name: form.fueltype_name,
+    //     uom_code: form.uom_code || "LTR",
+    //     fuel_rate: form.fuel_rate ? Number(form.fuel_rate) : 0,
+    //     curr_code: form.curr_code || "OMR",
+    //   };
+    //   const res = await tmsApi.saveFuelType(payload);
+    //   if (!res.success) throw new Error(res.message || "Failed to save fuel type");
+    // },
+    // customDelete: async (row) => {
+    //   const code = String(row.fueltype_code || row.FUELTYPE_CODE);
+    //   const res = await tmsApi.deleteFuelType(code);
+    //   if (!res.success) throw new Error(res.message || "Failed to delete fuel type");
+    // },
+
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_fuel_type_ins_update", {
+        val1s2: s(form.fueltype_code), val1s3: s(form.fueltype_name),
+        val1s4: s(form.uom_code), val1s5: s(form.curr_code), val1n1: n(form.fuel_rate),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_FUEL_TYPE_DEL", s(row.fueltype_code ?? row.FUELTYPE_CODE)),
   },
 
   route: {
@@ -682,24 +717,33 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     //   return { tableData: list, count: list.length };
     // },
     customLoad: (user) => loadTms(user, "TMS_ROUTES_MST"),
-    customSave: async (form) => {
-      const payload = {
-        route_no: Number(form.route_no || 1),
-        seq_no: Number(form.seq_no || 1),
-        route_name: form.route_name,
-        from_point: form.from_point,
-        to_point: form.to_point,
-        kilometer: Number(form.kilometer || 0),
-      };
-      const res = await tmsApi.saveRoute(payload);
-      if (!res.success) throw new Error(res.message || "Failed to save route");
-    },
-    customDelete: async (row) => {
-      const rno = Number(row.route_no || row.ROUTE_NO);
-      const sno = Number(row.seq_no || row.SEQ_NO);
-      const res = await tmsApi.deleteRoute(rno, sno);
-      if (!res.success) throw new Error(res.message || "Failed to delete route");
-    },
+    // customSave: async (form) => {
+    //   const payload = {
+    //     route_no: Number(form.route_no || 1),
+    //     seq_no: Number(form.seq_no || 1),
+    //     route_name: form.route_name,
+    //     from_point: form.from_point,
+    //     to_point: form.to_point,
+    //     kilometer: Number(form.kilometer || 0),
+    //   };
+    //   const res = await tmsApi.saveRoute(payload);
+    //   if (!res.success) throw new Error(res.message || "Failed to save route");
+    // },
+    // customDelete: async (row) => {
+    //   const rno = Number(row.route_no || row.ROUTE_NO);
+    //   const sno = Number(row.seq_no || row.SEQ_NO);
+    //   const res = await tmsApi.deleteRoute(rno, sno);
+    //   if (!res.success) throw new Error(res.message || "Failed to delete route");
+    // },
+
+
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_route_ins_update", {
+        val1s2: s(form.from_point), val1s3: s(form.to_point), val1s4: s(form.route_name),
+        val1n1: n(form.route_no), val1n2: n(form.seq_no), val1n3: n(form.kilometer),
+      }),
+    customDelete: (row, user) =>
+      delTms(user, "TMS_ROUTE_DEL", String(row.route_no ?? row.ROUTE_NO), String(row.seq_no ?? row.SEQ_NO)),
   },
 
   policyType: {
@@ -739,19 +783,24 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     //   return { tableData: list, count: list.length };
     // },
     customLoad: (user) => loadTms(user, "TMS_POLICY_TYPES_MST"),
-    customSave: async (form) => {
-      const payload = {
-        policy_type: form.policy_type,
-        policy_type_name: form.policy_type_name,
-      };
-      const res = await tmsApi.savePolicyType(payload);
-      if (!res.success) throw new Error(res.message || "Failed to save policy type");
-    },
-    customDelete: async (row) => {
-      const code = String(row.policy_type || row.POLICY_TYPE);
-      const res = await tmsApi.deletePolicyType(code);
-      if (!res.success) throw new Error(res.message || "Failed to delete policy type");
-    },
+    // customSave: async (form) => {
+    //   const payload = {
+    //     policy_type: form.policy_type,
+    //     policy_type_name: form.policy_type_name,
+    //   };
+    //   const res = await tmsApi.savePolicyType(payload);
+    //   if (!res.success) throw new Error(res.message || "Failed to save policy type");
+    // },
+    // customDelete: async (row) => {
+    //   const code = String(row.policy_type || row.POLICY_TYPE);
+    //   const res = await tmsApi.deletePolicyType(code);
+    //   if (!res.success) throw new Error(res.message || "Failed to delete policy type");
+    // },
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_policy_type_ins_update", {
+        val1s2: s(form.policy_type), val1s3: s(form.policy_type_name),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_POLICY_TYPE_DEL", s(row.policy_type ?? row.POLICY_TYPE)),
   },
 
   fineType: {
@@ -791,19 +840,25 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     //   return { tableData: list, count: list.length };
     // },
     customLoad: (user) => loadTms(user, "TMS_FINE_TYPES_MST"),
-    customSave: async (form) => {
-      const payload = {
-        fine_code: form.fine_code,
-        fine_name: form.fine_name,
-      };
-      const res = await tmsApi.saveFineType(payload);
-      if (!res.success) throw new Error(res.message || "Failed to save fine type");
-    },
-    customDelete: async (row) => {
-      const code = String(row.fine_code || row.FINE_CODE);
-      const res = await tmsApi.deleteFineType(code);
-      if (!res.success) throw new Error(res.message || "Failed to delete fine type");
-    },
+    // customSave: async (form) => {
+    //   const payload = {
+    //     fine_code: form.fine_code,
+    //     fine_name: form.fine_name,
+    //   };
+    //   const res = await tmsApi.saveFineType(payload);
+    //   if (!res.success) throw new Error(res.message || "Failed to save fine type");
+    // },
+    // customDelete: async (row) => {
+    //   const code = String(row.fine_code || row.FINE_CODE);
+    //   const res = await tmsApi.deleteFineType(code);
+    //   if (!res.success) throw new Error(res.message || "Failed to delete fine type");
+    // },
+
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_fine_type_ins_update", {
+        val1s2: s(form.fine_code), val1s3: s(form.fine_name),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_FINE_TYPE_DEL", s(row.fine_code ?? row.FINE_CODE)),
   },
 
   transport_activity: {
@@ -861,20 +916,15 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         section: "Billing & Accounts",
       },
     ],
-    // customLoad: async () => {
-    //   const res = await tmsApi.getActivities();
-    //   const list = (res?.data || []).map((item: any) => ({
-    //     ...item,
-    //     activity_code: item.ACTIVITY_CODE || item.activity_code,
-    //     activity: item.ACTIVITY || item.activity,
-    //     activity_group_code: item.ACTIVITY_GROUP_CODE || item.activity_group_code,
-    //     cost: item.COST ?? item.cost ?? 0,
-    //     bill: item.BILL ?? item.bill ?? 0,
-    //     exp_sub_type: item.EXP_SUB_TYPE || item.exp_sub_type,
-    //   }));
-    //   return { tableData: list, count: list.length };
-    // },
+   
     customLoad: (user) => loadTms(user, "TMS_TRANS_ACTIVITIES_MST"),
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_transport_activity_ins_update", {
+        val1s2: s(form.activity_code), val1s3: s(form.activity),
+        val1s4: s(form.activity_group_code), val1s5: s(form.exp_sub_type),
+        val1n1: n(form.cost), val1n2: n(form.bill),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_TRANSPORT_ACTIVITY_DEL", s(row.activity_code ?? row.ACTIVITY_CODE)),
 
   },
 
@@ -984,51 +1034,9 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     ],
     customLoad: (user) => loadTms(user, "TMS_PAYMENT_TYPE_MST"),
 
-    // customSave: async (form, context) => {
-    //   const u = context.user as { loginid: string; company_code: string };
-    //   const mode = String(
-    //     context.editMode
-    //       ? context.original?.payment_mode ?? form.payment_mode
-    //       : form.payment_mode ?? ""
-    //   ).trim();
-
-    //   if (!mode) throw new Error("Payment Mode is required.");
-
-    //   const existing = await executeWmsInboundSql(`
-    //     SELECT PAYMENT_MODE AS "payment_mode"
-    //     FROM MS_PAYMENTMODE
-    //     WHERE COMPANY_CODE = ${sqlStr(u.company_code)}
-    //     AND PAYMENT_MODE = ${sqlStr(mode)}
-    //   `);
-    //   const exists = Array.isArray(existing) && existing.length > 0;
-
-    //   if (exists && !context.editMode) {
-    //     throw new Error(`Payment Mode "${mode}" already exists.`);
-    //   }
-
-    //   if (exists) {
-    //     await executeWmsInboundSql(`
-    //       UPDATE MS_PAYMENTMODE
-    //       SET USER_ID = ${sqlStr(u.loginid)}, USER_DT = SYSDATE
-    //       WHERE COMPANY_CODE = ${sqlStr(u.company_code)}
-    //       AND PAYMENT_MODE = ${sqlStr(mode)}
-    //     `);
-    //   } else {
-    //     await executeWmsInboundSql(`
-    //       INSERT INTO MS_PAYMENTMODE (COMPANY_CODE, PAYMENT_MODE, USER_ID, USER_DT)
-    //       VALUES (${sqlStr(u.company_code)}, ${sqlStr(mode)}, ${sqlStr(u.loginid)}, SYSDATE)
-    //     `);
-    //   }
-    // },
-
-    // customDelete: async (row, user) => {
-    //   const u = user as { loginid: string; company_code: string };
-    //   await executeWmsInboundSql(`
-    //     DELETE FROM MS_PAYMENTMODE
-    //     WHERE COMPANY_CODE = ${sqlStr(u.company_code)}
-    //     AND PAYMENT_MODE = ${sqlStr(row.payment_mode)}
-    //   `);
-    // },
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_payment_type_ins_update", { val1s2: s(form.payment_mode) }),
+    customDelete: (row, user) => delTms(user, "TMS_PAYMENT_TYPE_DEL", s(row.payment_mode ?? row.PAYMENT_MODE)),
   },
 
     fuelCard: {
@@ -1088,9 +1096,15 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       },
     ],
     customLoad: (user) => loadTms(user, "TMS_FUEL_CARD_MST"),
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_fuel_card_ins_update", {
+        val1s2: s(form.card_no), val1s3: s(form.supplier_code), val1s4: s(form.asset_id),
+        val1s5: s(form.remarks), val1s6: d(form.issue_date), val1s7: d(form.exp_date),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_FUEL_CARD_DEL", s(row.card_no ?? row.CARD_NO)),
   },
 
-    fillingStation: {
+ fillingStation: {
     title: "Filling Station Master",
     subtitle: "Maintain fuel filling stations used in transport fuel entries.",
     master: "tms-filling-station",
@@ -1132,6 +1146,11 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       },
     ],
     customLoad: (user) => loadTms(user, "TMS_FILLING_STATION_MST"),
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_filling_station_ins_update", {
+        val1s2: s(form.station_code), val1s3: s(form.station_name),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_FILLING_STATION_DEL", s(row.station_code ?? row.STATION_CODE)),
   },
     axleType: {
     title: "Axle Type Master",
@@ -1161,6 +1180,11 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       },
     ],
     customLoad: (user) => loadTms(user, "TMS_AXLE_TYPE_MST"),
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_axle_type_ins_update", {
+        val1s2: s(form.axle_type_code), val1s3: s(form.axle_type_name),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_AXLE_TYPE_DEL", s(row.axle_type_code ?? row.AXLE_TYPE_CODE)),
   },
 
     employeeGrade: {
@@ -1191,6 +1215,11 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       },
     ],
     customLoad: (user) => loadTms(user, "TMS_EMP_GRADE_MST"),
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_employee_grade_ins_update", {
+        val1s2: s(form.grade_code), val1s3: s(form.grade_name),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_EMPLOYEE_GRADE_DEL", s(row.grade_code ?? row.GRADE_CODE)),
   },
     employee: {
     title: "Employee Master",
@@ -1224,6 +1253,15 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
     ],
     defaults: { empstatus_code: "A" },
     customLoad: (user) => loadTms(user, "TMS_EMPLOYEE_MST"),
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_employee_ins_update", {
+        val1s2: s(ctx.editMode ? ctx.original?.emp_id ?? form.emp_id : form.emp_id),
+        val1s3: s(form.emp_name), val1s4: s(form.empstatus_code),
+        val1s5: d(form.service_start_date), val1s6: d(form.service_end_date),
+        val1s7: s(form.mobile_no), val1s8: s(form.e_mail), val1s9: s(form.present_address),
+        val1s10: s(form.passport_no), val1s11: d(form.passport_valid_to),
+        val1s12: s(form.visa_type), val1s13: d(form.visa_valid_from), val1s14: d(form.visa_valid_to),
+      }),
   },
 
     point: {
@@ -1268,6 +1306,11 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       },
     ],
     customLoad: (user) => loadTms(user, "TMS_POINT_MST"),
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_point_ins_update", {
+        val1s2: s(form.point_code), val1s3: s(form.point_name),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_POINT_DEL", s(row.point_code ?? row.POINT_CODE)),
   },
 
     pointDistance: {
@@ -1328,5 +1371,11 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
       },
     ],
     customLoad: (user) => loadTms(user, "TMS_POINT_KM_MST"),
+        customSave: (form, ctx) =>
+      saveTms(ctx.user, "tms_point_km_ins_update", {
+        val1n1: ctx.editMode ? n(ctx.original?.serial_no ?? form.serial_no) : undefined,
+        val1s2: s(form.from_point), val1s3: s(form.to_point), val1n2: n(form.kilometer),
+      }),
+    customDelete: (row, user) => delTms(user, "TMS_POINT_KM_DEL", String(row.serial_no ?? row.SERIAL_NO)),
   },
 };
