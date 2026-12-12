@@ -329,7 +329,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
                 if (ec) map[ec] = code;
               });
             } catch {
-              /* ignore */
+              
             }
           })
         );
@@ -365,7 +365,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [rows, divFilter, empDivMap, divNameMap]);
 
-  // ── Period options: latest first (FROM date ke hisaab se) ──
+
   const sortedPeriods = useMemo(
     () => [...periods].sort((a, b) => periodTime(b.PERIOD_FROM_DATE) - periodTime(a.PERIOD_FROM_DATE)),
     [periods]
@@ -375,8 +375,96 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     ? text(sortedPeriods[0].PERIOD_NUMBER).trim()
     : "";
 
-  // Jab user ne kuch select nahi kiya, latest period default hai
+
   const effectivePeriod = periodFilter || latestPeriodNumber || "ALL";
+  const [completeState, setCompleteState] = useState<{
+  status: "HIDE" | "DISABLED" | "READY" | "SENT";
+  count: number;
+}>({ status: "HIDE", count: 0 });
+
+
+const outText = (res: unknown): string => {
+  if (typeof res === "string") return res;
+  const r = (res ?? {}) as Record<string, unknown>;
+  for (const c of [r.P_SQL_OUT, r.p_sql_out, r.result, r.data, r.message, r.output]) {
+    if (typeof c === "string" && c) return c;
+  }
+  return JSON.stringify(res ?? "");
+};
+
+const parseOut = (res: unknown) => {
+  const m = outText(res).match(
+    /(HIDE|DISABLED|READY|SENT|NOTHING_TO_NOTIFY|PENDING_DOCS|NO_EMAIL|SUCCESS|ERROR[^"]*)(?:\|(\d+))?/
+  );
+  return { token: m?.[1] ?? "", count: Number(m?.[2] ?? 0) };
+};
+
+const notifyPeriod = effectivePeriod === "ALL" ? "" : effectivePeriod;
+
+const refreshCompleteState = useCallback(async () => {
+  if (isHRApprover || !notifyPeriod || !companyCode) {
+    setCompleteState({ status: "HIDE", count: 0 });
+    return;
+  }
+  try {
+    const res = await pamsCommonProcedure({
+      parameter: "PROC_PAMS_COMPLETE_APPRAISAL",
+      loginid,
+      val1s1: companyCode,
+      val1s2: notifyPeriod,
+      val1s3: "CHECK",
+    });
+    const { token, count } = parseOut(res);
+    if (token === "READY" || token === "DISABLED" || token === "SENT") {
+      setCompleteState({ status: token, count });
+    } else {
+      setCompleteState({ status: "HIDE", count: 0 });
+    }
+  } catch {
+    setCompleteState({ status: "HIDE", count: 0 });
+  }
+}, [isHRApprover, notifyPeriod, companyCode, loginid]);
+
+useEffect(() => { void refreshCompleteState(); }, [refreshCompleteState, rows]);
+
+const handleNotifyNextLevel = async () => {
+  if (!notifyPeriod) {
+    toast.warning("Select a period first.");
+    return;
+  }
+  setNotifying(true);
+  let sent = false;
+  try {
+    const res = await pamsCommonProcedure({
+      parameter: "PROC_PAMS_COMPLETE_APPRAISAL",
+      loginid,
+      val1s1: companyCode,
+      val1s2: notifyPeriod,
+      val1s3: "SEND",
+    });
+    const { token, count } = parseOut(res);
+    if (token === "SUCCESS") {
+      sent = true;
+      setCompleteState({ status: "SENT", count: 0 }); // turant hide
+      toast.success("Appraisal sent to the next level.");
+    } else if (token === "PENDING_DOCS") {
+      toast.warning(`${count} document(s) are still pending with you or the team.`);
+    } else if (token === "NOTHING_TO_NOTIFY") {
+      sent = true;
+      setCompleteState({ status: "SENT", count: 0 });
+      toast.warning("Already sent, nothing new to notify.");
+    } else if (token === "NO_EMAIL") {
+      toast.error("Next approver's email was not found.");
+    } else {
+      toast.error(token || "Something went wrong while notifying the next level.");
+    }
+  } catch (err: unknown) {
+    toast.error(err instanceof Error ? err.message : "Failed to notify the next level.");
+  } finally {
+    setNotifying(false);
+    if (!sent) void refreshCompleteState();
+  }
+};
 
   const periodLookupRows = useMemo(
     () => [
@@ -414,23 +502,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     empDivMap, divNameMap, effectivePeriod,
   ]);
 
-  const isEligibleToNotify = useMemo(() => {
-    return visibleRows.some((r) => {
-      if (text(r.FINAL_APPROVED).toUpperCase() === "YES") return false;
-
-      const nextAction = text(r.NEXT_ACTION_BY).trim();
-      const sup = text(r.IMMEDIATE_SUPERVISOR).trim();
-      const creator = text(r.CREATED_BY).trim();
-      const hod = text(r.HOD).trim();
-
-      return (
-        (nextAction && nextAction === loginid) ||
-        (sup && sup === loginid) ||
-        (creator && creator === loginid) ||
-        (hod && hod === loginid)
-      );
-    });
-  }, [visibleRows, loginid]);
+  
 
   useEffect(() => {
     if (!companyCode) return;
@@ -778,52 +850,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     void loadTabCounts();
   };
 
-  // Notify Next Level: sirf selected period ki eligible row se period lo
-  const handleNotifyNextLevel = async () => {
-    const eligibleRow = visibleRows.find((r) => {
-      if (text(r.FINAL_APPROVED).toUpperCase() === "YES") return false;
-      const nextAction = text(r.NEXT_ACTION_BY).trim();
-      const sup = text(r.IMMEDIATE_SUPERVISOR).trim();
-      const creator = text(r.CREATED_BY).trim();
-      const hod = text(r.HOD).trim();
-      return (
-        (nextAction && nextAction === loginid) ||
-        (sup && sup === loginid) ||
-        (creator && creator === loginid) ||
-        (hod && hod === loginid)
-      );
-    });
-
-    const periodToNotify = eligibleRow ? text(eligibleRow.PERIOD_NUMBER) : "";
-
-    if (!periodToNotify) {
-      toast.warning("No active period found to notify.");
-      return;
-    }
-
-    setNotifying(true);
-    try {
-      const res = await pamsSelect({
-        parameter: "notify_next_level_hod_bulk",
-        loginid,
-        code1: companyCode,
-        code2: periodToNotify,
-      });
-      const result = text((res as unknown as Row[])?.[0]?.P_RESULT);
-
-      if (result === "SUCCESS") {
-        toast.success(`Period ${periodToNotify} has been sent to the next level.`);
-      } else if (result === "NOTHING_TO_NOTIFY") {
-        toast.warning("There are no completed appraisals ready to notify at this time.");
-      } else {
-        toast.error(result || "Something went wrong while notifying the next level.");
-      }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to notify the next level. Please try again.");
-    } finally {
-      setNotifying(false);
-    }
-  };
 
   const resolveByLabel = (code: string, name: string): string => {
     const c = code.trim();
@@ -1135,7 +1161,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const labelOf = (list: LookupRow[], code: string) =>
     text(list.find((r) => text(r.CODE) === code)?.LABEL);
 
-  // Period filter sabhi users ko, HR filters sirf HR ko
+ 
   const filterToolbar = (
     <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
       <div style={{ width: "200px" }}>
@@ -1263,13 +1289,18 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
             </button>
           );
         })}
-        {isEligibleToNotify && (
+                {(completeState.status === "READY" || notifying) && (
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", paddingBottom: "4px", paddingLeft: "12px" }}>
             <Button
               size="sm"
               onClick={handleNotifyNextLevel}
               disabled={notifying}
-              style={{ background: "#082a89", opacity: notifying ? 0.85 : 1, whiteSpace: "nowrap" }}
+              title="Send all forwarded documents to the next level"
+              style={{
+                background: "#082a89",
+                opacity: notifying ? 0.55 : 1,
+                whiteSpace: "nowrap",
+              }}
             >
               <CheckCircle size={14} />
               {notifying ? "Sending..." : "Complete Appraisal"}

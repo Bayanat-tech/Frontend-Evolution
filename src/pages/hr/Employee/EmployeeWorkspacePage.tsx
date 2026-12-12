@@ -30,6 +30,16 @@ import { getDynamicLookup } from "../../../api/lookups";
 import { useToast } from "../../../components/ui/AlertToast";
 import type { TEmployeeDetails } from "../../../pages/hr/Employee Details/EmployeeDetails.types";
 import { mapEmployeeDetails } from "../../../pages/hr/Employee Details/Employeedetailspage";
+import { EMP_PARAMS } from "../Employee Details/employeeNameParams";
+
+/** Current query string with only the tab changed, so the Master → Details hand-off
+ *  params (first_name, middle_name, last_name, gender) survive tab switches.
+ *  Reads window.location so it never works from a stale copy of the URL. */
+const searchWithTab = (tab: string) => {
+  const next = new URLSearchParams(window.location.search);
+  next.set("tab", tab);
+  return next;
+};
 
 const TABS = [
   { key: "master", label: "Employee Master", icon: FileText },
@@ -112,7 +122,7 @@ export function EmployeeWorkspacePage() {
 
   const selectTab = (index: number) => {
     setVisited((prev) => new Set(prev).add(index));
-    setSearchParams({ tab: TAB_KEYS[index] }, { replace: true });
+    setSearchParams(searchWithTab(TAB_KEYS[index]), { replace: true });
   };
 
   /* ── One ref per tab ── */
@@ -155,7 +165,15 @@ export function EmployeeWorkspacePage() {
 
     setPendingNew(null);
     if (created) {
-      navigate(employeeWorkspacePath(created.employee_code, "details"), { replace: true });
+      // New URL (…/new → …/<code>): carry the name / gender hand-off params across.
+      const [path, query = ""] = employeeWorkspacePath(created.employee_code, "details").split("?");
+      const next = new URLSearchParams(query);
+      const current = new URLSearchParams(window.location.search);
+      Object.values(EMP_PARAMS).forEach((k:any) => {
+        const v = current.get(k);
+        if (v !== null) next.set(k, v);
+      });
+      navigate(`${path}?${next.toString()}`, { replace: true });
     } else {
       toast.warning("Employee saved. Open it from the list to continue.");
       backToList();

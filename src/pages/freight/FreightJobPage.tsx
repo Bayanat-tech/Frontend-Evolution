@@ -187,6 +187,7 @@ export function FreightJobPage({
   target,
   initialJob,
   startMode = "list",
+  readOnly = false,
   onEmbeddedActionsChange,
   onEmbeddedList,
   onJobSaved,
@@ -194,6 +195,7 @@ export function FreightJobPage({
   target?: FreightWorkspaceTarget;
   initialJob?: LookupRow | null;
   startMode?: ViewMode;
+  readOnly?: boolean;
   onEmbeddedActionsChange?: (actions: ReactNode | null) => void;
   onEmbeddedList?: () => void;
   onJobSaved?: (job: LookupRow) => void;
@@ -251,7 +253,7 @@ export function FreightJobPage({
 
   const isCanceled = job.canceled === "Y";
   const isCancelLocked = isJobCancelLocked(job);
-  const isEditLocked = isJobEditLocked(job);
+  const isEditLocked = readOnly || isJobEditLocked(job);
   const cancelLockMessage = getJobCancelLockMessage(job);
   const editLockMessage = isCanceled ? "Cancelled job cannot be edited." : "Invoiced or completed job cannot be edited.";
   const embeddedFormId = "freight-job-embedded-form";
@@ -493,7 +495,7 @@ export function FreightJobPage({
           type="button"
           size="sm"
           onClick={cancelJob}
-          disabled={saving || !job.job_no || isCanceled || isCancelLocked}
+          disabled={saving || !job.job_no || isCanceled || isCancelLocked || readOnly}
           title={isCancelLocked ? cancelLockMessage : "Cancel job"}
         >
           <Ban size={14} /> Cancel
@@ -683,7 +685,7 @@ export function FreightJobPage({
               type="button"
               size="sm"
               onClick={cancelJob}
-              disabled={saving || !job.job_no || isCanceled || isCancelLocked}
+              disabled={saving || !job.job_no || isCanceled || isCancelLocked || readOnly}
               title={isCancelLocked ? cancelLockMessage : "Cancel job"}
             >
               <Ban size={14} /> Cancel

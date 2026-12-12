@@ -119,11 +119,12 @@ const DOC_TYPE_LABELS: Record<string, string> = {
   SA: "Salary Advance", // legacy
 };
 
-/* ── Default letter signatory values ── */
-const DEFAULT_NAME_FROM          = "Abdullah Khalfan Al Fulaiti";
-const DEFAULT_ADDR_FROM          = "HR Manager";
-const DEFAULT_SIGNATORY_NAME     = "Abdullah Khalfan Al Fulaiti";
-const DEFAULT_SIGNATORY_POSITION = "HR Manager";
+/* ── Login user se naam / designation (sirf naye document ke liye) ──
+   Keys alag hon to yahin badlein. Check: console.log("auth user:", user) */
+const getUserName = (user?: any): string =>
+  String(user?.name ?? user?.full_name ?? user?.username ?? "");
+const getUserDesignation = (user?: any): string =>
+  String(user?.designation ?? user?.desg_name ?? "");
 
 const normalizeDocType = (dt: string | null | undefined): string => {
   if (!dt) return "ADV";
@@ -251,14 +252,17 @@ const getDocTypeDefaults = (docType: string | null | undefined) => {
   return DOC_TYPE_DEFAULTS[dt] ?? DOC_TYPE_DEFAULTS.ADV;
 };
 
-const emptyHeader = (): Partial<MainRow> => {
+
+const emptyHeader = (user?: any): Partial<MainRow> => {
   const defaults = getDocTypeDefaults("ADV");
+  const userName = getUserName(user);
+  const userDesg = getUserDesignation(user);
   return {
     doc_type: "ADV",
     doc_date: new Date().toISOString().slice(0, 10),
     ref_no: "",
-    name_from: DEFAULT_NAME_FROM,
-    addr_from: DEFAULT_ADDR_FROM,
+    name_from: userName,
+    addr_from: "",
     name_to: "",
     addr_to: "",
     lettr_subject: "Salary Advance",
@@ -270,8 +274,8 @@ const emptyHeader = (): Partial<MainRow> => {
     amount: 0,
     recover_from_dt: new Date().toISOString().slice(0, 10),
     recovery_period: 0,
-    signatory_name: DEFAULT_SIGNATORY_NAME,
-    signatory_position: DEFAULT_SIGNATORY_POSITION,
+    signatory_name: userName,
+    signatory_position: userDesg,
     employee_code: "",
     employee_id: "",
     employee_name: "",
@@ -583,7 +587,7 @@ export default function SalaryAdvanceRecoveryPage() {
 
   const openAdd = () => {
     setHeader({
-      ...emptyHeader(),
+      ...emptyHeader(user),
       company_code: companyCode,
       user_id: userId,
     });
@@ -600,11 +604,11 @@ export default function SalaryAdvanceRecoveryPage() {
       pay_comp_id: row.pay_comp_id ?? DOC_TYPE_PAY_COMP_MAP[dt] ?? "",
       doc_date: toInputDate(row.doc_date),
       recover_from_dt: toInputDate(row.recover_from_dt),
-      // fall back to defaults when stored values are blank
-      name_from: row.name_from?.trim() || DEFAULT_NAME_FROM,
-      addr_from: row.addr_from?.trim() || DEFAULT_ADDR_FROM,
-      signatory_name: row.signatory_name?.trim() || DEFAULT_SIGNATORY_NAME,
-      signatory_position: row.signatory_position?.trim() || DEFAULT_SIGNATORY_POSITION,
+    
+      name_from: row.name_from ?? "",
+      addr_from: row.addr_from ?? "",
+      signatory_name: row.signatory_name ?? "",
+      signatory_position: row.signatory_position ?? "",
     });
     setShowHeader(true);
     setMode("edit");

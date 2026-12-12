@@ -217,7 +217,6 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2">
-          <FreightNotificationDrawer onSelectJob={onSelectJob} />
             <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
             <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               Shipment Tracker Command Center
