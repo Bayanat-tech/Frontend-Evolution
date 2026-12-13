@@ -22,6 +22,7 @@ import { FreightDashboardPanel, FreightFilterBar } from "./FreightDashboardPanel
 import { FreightTrackerDashboardPanel } from "./FreightTrackerDashboardPanel";
 import { FreightProQueuePage } from "./FreightProQueuePage";
 import { FreightDcStationPage } from "./FreightDcStationPage";
+import { FreightCustomerPortalPage } from "./FreightCustomerPortalPage";
 import { FreightNotificationDrawer } from "./FreightNotificationDrawer";
 import { FreightTrackerSettingsDialog } from "./FreightTrackerSettingsDialog";
 import { Settings } from "lucide-react";
@@ -69,7 +70,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
   const loginId = String(userRecord.loginid || userRecord.user_id || "admin");
 
   const [activeView, setActiveView] = useState<"dashboard" | "control-center">("dashboard");
-  const [dashboardTab, setDashboardTab] = useState<"tracker" | "pro-queue" | "dc-station" | "commercial">("tracker");
+  const [dashboardTab, setDashboardTab] = useState<"customer-portal" | "tracker" | "pro-queue" | "dc-station" | "commercial">("tracker");
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -152,6 +153,19 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
               </button>
             )}
             <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-medium dark:border-slate-800 dark:bg-slate-800">
+              {allowedDashTabs.includes("customer-portal") && (
+                <button
+                  type="button"
+                  className={`rounded-md px-3 py-1 transition ${
+                    dashboardTab === "customer-portal"
+                      ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
+                  }`}
+                  onClick={() => setDashboardTab("customer-portal")}
+                >
+                  Customer Portal
+                </button>
+              )}
               {allowedDashTabs.includes("tracker") && (
                 <button
                   type="button"
@@ -212,7 +226,9 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
         )}
       </div>
       {activeView === "dashboard" ? (
-        dashboardTab === "tracker" ? (
+        dashboardTab === "customer-portal" ? (
+          <FreightCustomerPortalPage />
+        ) : dashboardTab === "tracker" ? (
           <FreightTrackerDashboardPanel />
         ) : dashboardTab === "pro-queue" ? (
           <FreightProQueuePage />
