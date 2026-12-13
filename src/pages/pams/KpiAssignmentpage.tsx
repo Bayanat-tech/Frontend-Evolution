@@ -473,11 +473,7 @@ export function KpiAssignmentPage() {
             type="button"
             disabled={isProcessAllDisabled}
             onClick={openProcessAllConfirm}
-            className={
-              isProcessAllDisabled
-                ? "cursor-not-allowed opacity-60"
-                : "bg-emerald-600 hover:bg-emerald-700"
-            }
+            
             title={processAllTooltip}
           >
             <Users size={15} />
