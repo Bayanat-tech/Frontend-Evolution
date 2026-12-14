@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   CheckCircle2,
   Clock,
+  Container as ContainerIcon,
   FileCheck,
   FileText,
   FolderOpen,
@@ -12,10 +13,12 @@ import {
   Search,
   Ship,
   ShieldAlert,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { api } from "../../api/client";
+import { uploadAccountFile } from "../../api/files";
 import { useAuth } from "../../state/AuthContext";
 import { FreightAttachmentDialog } from "./FreightAttachmentDialog";
 
@@ -50,6 +53,12 @@ interface ChecklistDoc {
   fileCount: number;
 }
 
+interface ContainerDraft {
+  container_no: string;
+  size: string;
+  seal_no: string;
+}
+
 const CORE_CUSTOMER_DOCS: Array<{ code: string; title: string; mandatory: boolean }> = [
   { code: "CI", title: "Commercial Invoice", mandatory: true },
   { code: "PL", title: "Packing List", mandatory: true },
@@ -59,20 +68,57 @@ const CORE_CUSTOMER_DOCS: Array<{ code: string; title: string; mandatory: boolea
   { code: "HC", title: "Health / Phytosanitary Certificate", mandatory: false },
 ];
 
-const JOB_TYPE_ROUTE: Record<string, string> = {
-  SI: "/workspace/fms/freight_sea/import",
-  SE: "/workspace/fms/freight_sea/export",
-  AI: "/workspace/fms/freight_air/import",
-  AE: "/workspace/fms/freight_air/export",
-  LI: "/workspace/fms/freight_road/import",
-  LE: "/workspace/fms/freight_road/export",
+const STAGE_LABELS: Record<string, string> = {
+  FFD_REVIEW: "FFD Review & B/L Verification",
+  PRO_PERMITS: "PRO Permits & Ministry Inspection",
+  PERMIT: "PRO Permits & Ministry Inspection",
+  CUSTOMS_BAYAN: "Customs Bayan Declaration",
+  BAYAN: "Customs Bayan Declaration",
+  SHIPPING_LINE_DO: "Shipping Line Delivery Order (DO)",
+  DO: "Shipping Line Delivery Order (DO)",
+  CCRO: "CCRO / Port Police Clearance",
+  TRANSPORT: "Transport & Truck Allocation",
+  DC_OFFLOAD: "Warehouse / DC Offloading",
+  DC: "Warehouse / DC Offloading",
+  COMPLETED: "Completed & Delivered",
 };
+
+const STATUS_LABELS: Record<string, string> = {
+  COMPLETED: "Completed",
+  ON_HOLD: "On Hold",
+  NOT_INITIALIZED: "Pending Review",
+  IN_PROGRESS: "In Progress",
+  PENDING: "Pending",
+};
+
+function formatStageLabel(stage?: string, level?: number | string) {
+  const key = String(stage || "FFD_REVIEW").toUpperCase();
+  const label = STAGE_LABELS[key] || key.replace(/_/g, " ");
+  return level ? `L${level} · ${label}` : label;
+}
+
+function formatModeLabel(jobType?: string, transportMode?: string) {
+  const jt = (jobType || "").toUpperCase();
+  const tm = (transportMode || "").toUpperCase();
+  if (tm === "A" || jt.startsWith("A")) return jt.includes("E") ? "Air Export" : "Air Import";
+  if (tm === "L" || jt.startsWith("L")) return jt.includes("E") ? "Land Export" : "Land Import";
+  return jt.includes("E") ? "Sea Export" : "Sea Import";
+}
+
+function jobRoutePath(jobType?: string, transportMode?: string) {
+  const tm = (transportMode || "").toUpperCase();
+  const jt = (jobType || "").toUpperCase();
+  const dir = jt.includes("E") ? "export" : "import";
+  if (tm === "A" || jt.startsWith("A")) return `/workspace/fms/freight/freight_air/${dir}`;
+  if (tm === "L" || jt.startsWith("L")) return `/workspace/fms/freight/freight_road/${dir}`;
+  return `/workspace/fms/freight/freight_sea/${dir}`;
+}
 
 function statusBadge(status?: string) {
   const s = (status || "IN_PROGRESS").toUpperCase();
   if (s === "COMPLETED") return "bg-emerald-100 text-emerald-800 border-emerald-200";
   if (s === "ON_HOLD") return "bg-rose-100 text-rose-800 border-rose-200";
-  if (s === "NOT_INITIALIZED") return "bg-slate-100 text-slate-700 border-slate-200";
+  if (s === "NOT_INITIALIZED" || s === "PENDING") return "bg-slate-100 text-slate-700 border-slate-200";
   return "bg-blue-100 text-blue-800 border-blue-200";
 }
 
@@ -89,30 +135,34 @@ export const FreightCustomerPortalPage: React.FC = () => {
   const [search, setSearch] = useState("");
   const [selectedJob, setSelectedJob] = useState<CustomerShipmentRow | null>(null);
 
-  // Selected job details: tasks & docs
   const [tasks, setTasks] = useState<any[]>([]);
+  const [containers, setContainers] = useState<any[]>([]);
   const [docs, setDocs] = useState<ChecklistDoc[]>(
     CORE_CUSTOMER_DOCS.map((d) => ({ ...d, uploaded: false, fileCount: 0 }))
   );
   const [detailLoading, setDetailLoading] = useState(false);
 
-  // Upload attachment modal
   const [attachOpen, setAttachOpen] = useState(false);
   const [attachDocNr, setAttachDocNr] = useState("");
 
-  // Create shipment modal
+  // Spacious Create Shipment modal state
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [createStatusText, setCreateStatusText] = useState("");
   const [createError, setCreateError] = useState("");
   const [form, setForm] = useState({
     job_type: "SI",
     bl_number: "",
     port_code: "SOH",
     vessel_name: "",
-    container_no: "",
+    planned_pull_out_date: "",
     is_reefer: "N",
     remarks: "",
   });
+  const [draftContainers, setDraftContainers] = useState<ContainerDraft[]>([
+    { container_no: "", size: "40HC", seal_no: "" },
+  ]);
+  const [draftFiles, setDraftFiles] = useState<Record<string, File | null>>({});
 
   const loadShipments = useCallback(async (selectJobNo?: string) => {
     setLoading(true);
@@ -142,6 +192,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
   const loadJobDetail = useCallback(async (job: CustomerShipmentRow | null) => {
     if (!job) {
       setTasks([]);
+      setContainers([]);
       setDocs(CORE_CUSTOMER_DOCS.map((d) => ({ ...d, uploaded: false, fileCount: 0 })));
       return;
     }
@@ -164,6 +215,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
       ]);
 
       setTasks(trkRes.data?.data?.tasks || []);
+      setContainers(trkRes.data?.data?.containers || []);
       const attachments: any[] = attRes.data?.data || [];
       const countByDoc = new Map<string, number>();
       for (const att of attachments) {
@@ -217,20 +269,57 @@ export const FreightCustomerPortalPage: React.FC = () => {
     }
     setCreating(true);
     setCreateError("");
+    setCreateStatusText("Creating shipment job...");
     try {
+      const validContainers = draftContainers.filter((c) => c.container_no.trim());
       const res = await api.post("/api/freight/tracker/customer-create-shipment", {
         company_code: companyCode,
         loginid: loginId,
         ...form,
+        containers: validContainers,
       });
-      const createdJobNo = res.data?.data?.job_no;
+      const created = res.data?.data;
+      const createdJobNo = created?.job_no;
+      const createdPrinCode = created?.prin_code;
+
+      const filesToUpload = Object.entries(draftFiles).filter(([, f]) => Boolean(f)) as Array<[string, File]>;
+      if (createdJobNo && createdPrinCode && filesToUpload.length > 0) {
+        setCreateStatusText(`Uploading ${filesToUpload.length} document(s)...`);
+        for (const [docCode, file] of filesToUpload) {
+          const ext = (file.name.split(".").pop() || "pdf").toLowerCase();
+          const fileUrl = await uploadAccountFile(file, `${createdJobNo}-${docCode}`, "FRT_JOB_DOC");
+          await api.post("/api/freight/attachments/save", {
+            file: {
+              company_code: companyCode,
+              prin_code: createdPrinCode,
+              job_no: createdJobNo,
+              context: "DOC",
+              doc_nr: docCode,
+              file_name: file.name,
+              org_file_name: file.name,
+              aws_file_locn: fileUrl,
+              extensions: ext,
+              user_file_name: file.name,
+              modules: "FREIGHT",
+              file_type: "FRT_JOB_DOC",
+              flow_level: 2,
+              user_id: loginId,
+            },
+          });
+        }
+      }
+
       setCreateOpen(false);
-      setForm({ job_type: "SI", bl_number: "", port_code: "SOH", vessel_name: "", container_no: "", is_reefer: "N", remarks: "" });
+      setForm({ job_type: "SI", bl_number: "", port_code: "SOH", vessel_name: "", planned_pull_out_date: "", is_reefer: "N", remarks: "" });
+      setDraftContainers([{ container_no: "", size: "40HC", seal_no: "" }]);
+      setDraftFiles({});
+      setCreateStatusText("");
       await loadShipments(createdJobNo);
     } catch (err: any) {
       setCreateError(err?.response?.data?.message || "Unable to create shipment.");
     } finally {
       setCreating(false);
+      setCreateStatusText("");
     }
   };
 
@@ -268,7 +357,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#00378C] shadow-sm hover:bg-blue-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#00378C] shadow-sm hover:bg-blue-50 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
             Create Shipment
@@ -323,9 +412,10 @@ export const FreightCustomerPortalPage: React.FC = () => {
               <p className="mt-1 text-[11px] text-slate-400">Click &ldquo;Create Shipment&rdquo; above to submit a new shipment and upload documents.</p>
             </div>
           ) : (
-            <div className="max-h-[540px] space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-[580px] space-y-2 overflow-y-auto pr-1">
               {filteredShipments.map((row) => {
                 const isSelected = selectedJob?.JOB_NO === row.JOB_NO;
+                const st = (row.OVERALL_STATUS || "IN_PROGRESS").toUpperCase();
                 return (
                   <button
                     key={row.JOB_NO}
@@ -339,14 +429,14 @@ export const FreightCustomerPortalPage: React.FC = () => {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#00378C] dark:text-blue-400">{row.JOB_NO}</span>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusBadge(row.OVERALL_STATUS)}`}>
-                        {row.OVERALL_STATUS || "IN_PROGRESS"}
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusBadge(st)}`}>
+                        {STATUS_LABELS[st] || st}
                       </span>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-400">
                       <span>B/L: <strong>{row.BL_NUMBER || "—"}</strong></span>
-                      <span>Mode: <strong>{row.JOB_TYPE || "SI"}</strong></span>
-                      <span>Stage: <strong>{row.CURRENT_STAGE || "PENDING"}</strong></span>
+                      <span>{formatModeLabel(row.JOB_TYPE, row.TRANSPORT_MODE)}</span>
+                      <span>Stage: <strong>{formatStageLabel(row.CURRENT_STAGE)}</strong></span>
                       {Number(row.CONTAINER_COUNT || 0) > 0 && (
                         <span>{row.CONTAINER_COUNT} cntr</span>
                       )}
@@ -358,7 +448,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
           )}
         </div>
 
-        {/* Right: Selected Shipment Docs & Milestones */}
+        {/* Right: Selected Shipment Docs, Containers & Milestones */}
         <div className="lg:col-span-7 space-y-4">
           {!selectedJob ? (
             <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-200 bg-white text-xs text-slate-400 dark:border-slate-800 dark:bg-slate-900">
@@ -373,13 +463,14 @@ export const FreightCustomerPortalPage: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">{selectedJob.JOB_NO}</h2>
                       <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${statusBadge(selectedJob.OVERALL_STATUS)}`}>
-                        {selectedJob.OVERALL_STATUS || "IN_PROGRESS"}
+                        {STATUS_LABELS[(selectedJob.OVERALL_STATUS || "IN_PROGRESS").toUpperCase()] || selectedJob.OVERALL_STATUS}
                       </span>
                       {selectedJob.IS_REEFER === "Y" && (
                         <span className="rounded-full bg-cyan-100 px-2 py-0.5 text-[10px] font-bold text-cyan-800">Reefer / Foodstuffs</span>
                       )}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-4 text-xs text-slate-500">
+                      <span>Mode: <strong className="text-slate-800 dark:text-slate-200">{formatModeLabel(selectedJob.JOB_TYPE, selectedJob.TRANSPORT_MODE)}</strong></span>
                       <span>Master B/L: <strong className="text-slate-800 dark:text-slate-200">{selectedJob.BL_NUMBER || "—"}</strong></span>
                       <span>Port: <strong className="text-slate-800 dark:text-slate-200">{selectedJob.PORT_CODE || "SOH"}</strong></span>
                       {selectedJob.PULL_OUT_DATE && (
@@ -390,7 +481,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      const base = JOB_TYPE_ROUTE[(selectedJob.JOB_TYPE || "SI").toUpperCase()] || "/workspace/fms/freight_sea/import";
+                      const base = jobRoutePath(selectedJob.JOB_TYPE, selectedJob.TRANSPORT_MODE);
                       navigate(`${base}?open=${encodeURIComponent(selectedJob.JOB_NO)}`);
                     }}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
@@ -439,7 +530,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
                         </div>
                         <div className="mt-0.5 flex items-center gap-1.5 pl-5">
                           <span className="text-[10px] font-mono text-slate-400">{doc.code}</span>
-                          {doc.mandatory && (
+                          {doc.mandatory && !doc.uploaded && (
                             <span className="rounded bg-rose-100 px-1.5 py-0.2 text-[9px] font-bold text-rose-700">REQUIRED</span>
                           )}
                           {doc.uploaded && (
@@ -469,6 +560,44 @@ export const FreightCustomerPortalPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Containers & Live Milestones */}
+              {containers.length > 0 && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-2.5 flex items-center gap-2">
+                    <ContainerIcon className="h-4 w-4 text-[#00378C]" />
+                    <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Containers &amp; Delivery Status ({containers.length})</h3>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-100 text-[11px] text-slate-400 dark:border-slate-800">
+                          <th className="py-1.5 pr-3 font-medium">Container No</th>
+                          <th className="py-1.5 pr-3 font-medium">Size</th>
+                          <th className="py-1.5 pr-3 font-medium">Truck / Driver</th>
+                          <th className="py-1.5 font-medium text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {containers.map((c, idx) => (
+                          <tr key={c.CONTAINER_NO || idx}>
+                            <td className="py-2 pr-3 font-semibold text-slate-800 dark:text-slate-200">{c.CONTAINER_NO}</td>
+                            <td className="py-2 pr-3 text-slate-500">{c.CONTAINER_SIZE || c.CONTAINER_TYPE || "40HC"}</td>
+                            <td className="py-2 pr-3 text-slate-600 dark:text-slate-400">
+                              {c.TRUCK_PLATE ? `${c.TRUCK_PLATE}${c.DRIVER_PHONE ? ` (${c.DRIVER_PHONE})` : ""}` : "Pending Dispatch"}
+                            </td>
+                            <td className="py-2 text-right">
+                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusBadge(c.STATUS)}`}>
+                                {STATUS_LABELS[String(c.STATUS || "PENDING").toUpperCase()] || c.STATUS || "Pending"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
               {/* Live Milestone Stepper (Read-Only) */}
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
                 <div className="mb-3 flex items-center gap-2">
@@ -497,13 +626,13 @@ export const FreightCustomerPortalPage: React.FC = () => {
                             )}
                             <div>
                               <span className="font-semibold text-slate-800 dark:text-slate-200">
-                                L{t.FLOW_LEVEL || idx + 1}: {t.TITLE || t.TASK_TYPE}
+                                {formatStageLabel(t.TASK_TYPE, t.FLOW_LEVEL || idx + 1)}
                               </span>
                               {t.HOLD_REASON && <div className="text-[11px] text-rose-600">{t.HOLD_REASON}</div>}
                             </div>
                           </div>
                           <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusBadge(st)}`}>
-                            {st}
+                            {STATUS_LABELS[st] || st}
                           </span>
                         </div>
                       );
@@ -535,104 +664,211 @@ export const FreightCustomerPortalPage: React.FC = () => {
         />
       )}
 
-      {/* Create Shipment Modal */}
+      {/* Spacious Full-Featured Create Shipment & Upload Documents Modal */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-xl dark:border-slate-800 dark:bg-slate-900">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Create New Shipment</h3>
-              <button type="button" onClick={() => setCreateOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]">
+          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-gradient-to-r from-[#002B70] to-[#0046AD] px-6 py-4 text-white dark:border-slate-800">
+              <div>
+                <h3 className="text-base font-bold">Submit New Shipment &amp; Clearance Documents</h3>
+                <p className="text-xs text-blue-100">Creates your shipment job and attaches PDFs directly for FFD Review.</p>
+              </div>
+              <button type="button" onClick={() => setCreateOpen(false)} className="rounded-lg p-1.5 text-white/80 hover:bg-white/15 cursor-pointer">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <form onSubmit={handleCreateShipment} className="space-y-3 text-xs">
-              <div>
-                <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Shipment Mode</label>
-                <select
-                  value={form.job_type}
-                  onChange={(e) => setForm({ ...form, job_type: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
-                >
-                  <option value="SI">Sea Import (SI)</option>
-                  <option value="AI">Air Import (AI)</option>
-                  <option value="LI">Land Import (LI)</option>
-                  <option value="SE">Sea Export (SE)</option>
-                  <option value="AE">Air Export (AE)</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Master B/L / AWB / Reference No *</label>
-                <input
-                  type="text"
-                  required
-                  value={form.bl_number}
-                  onChange={(e) => setForm({ ...form, bl_number: e.target.value })}
-                  placeholder="e.g. MSKU9876543"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Port Code</label>
-                  <input
-                    type="text"
-                    value={form.port_code}
-                    onChange={(e) => setForm({ ...form, port_code: e.target.value })}
-                    placeholder="SOH / SLL / MCT"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
-                  />
+
+            <form onSubmit={handleCreateShipment} className="flex-1 space-y-5 overflow-y-auto p-6 text-xs">
+              {/* Section 1: Shipment & Route Details */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">1. Shipment &amp; Route Information</h4>
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Shipment Mode *</label>
+                    <select
+                      value={form.job_type}
+                      onChange={(e) => setForm({ ...form, job_type: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                    >
+                      <option value="SI">Sea Import (SI)</option>
+                      <option value="AI">Air Import (AI)</option>
+                      <option value="LI">Land Import (LI)</option>
+                      <option value="SE">Sea Export (SE)</option>
+                      <option value="AE">Air Export (AE)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Master B/L / AWB / Ref No *</label>
+                    <input
+                      type="text"
+                      required
+                      value={form.bl_number}
+                      onChange={(e) => setForm({ ...form, bl_number: e.target.value })}
+                      placeholder="e.g. MSKU9900112"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Port of Entry / Loading</label>
+                    <select
+                      value={form.port_code}
+                      onChange={(e) => setForm({ ...form, port_code: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                    >
+                      <option value="SOH">SOH — Sohar Port</option>
+                      <option value="SLL">SLL — Salalah Port</option>
+                      <option value="MCT">MCT — Muscat International Airport</option>
+                      <option value="KHA">KHA — Khatmat Malaha Border</option>
+                      <option value="DUQ">DUQ — Duqm Port</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Vessel / Flight Name</label>
+                    <input
+                      type="text"
+                      value={form.vessel_name}
+                      onChange={(e) => setForm({ ...form, vessel_name: e.target.value })}
+                      placeholder="e.g. MAERSK OMAN"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Cargo Classification</label>
+                    <select
+                      value={form.is_reefer}
+                      onChange={(e) => setForm({ ...form, is_reefer: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                    >
+                      <option value="N">Dry / Standard Cargo</option>
+                      <option value="Y">Reefer / Foodstuffs (Permits Req)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Target Pull-out / Delivery Date</label>
+                    <input
+                      type="date"
+                      value={form.planned_pull_out_date}
+                      onChange={(e) => setForm({ ...form, planned_pull_out_date: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Container No (Optional)</label>
-                  <input
-                    type="text"
-                    value={form.container_no}
-                    onChange={(e) => setForm({ ...form, container_no: e.target.value })}
-                    placeholder="e.g. MSCU1234567"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
-                  />
-                </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Vessel / Flight (Optional)</label>
-                  <input
-                    type="text"
-                    value={form.vessel_name}
-                    onChange={(e) => setForm({ ...form, vessel_name: e.target.value })}
-                    placeholder="Vessel name"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Cargo Classification</label>
-                  <select
-                    value={form.is_reefer}
-                    onChange={(e) => setForm({ ...form, is_reefer: e.target.value })}
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+
+              {/* Section 2: Containers */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">2. Container Details (Optional)</h4>
+                  <button
+                    type="button"
+                    onClick={() => setDraftContainers((prev) => [...prev, { container_no: "", size: "40HC", seal_no: "" }])}
+                    className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 cursor-pointer"
                   >
-                    <option value="N">Dry / Standard</option>
-                    <option value="Y">Reefer / Foodstuffs (Permits Req)</option>
-                  </select>
+                    <Plus className="h-3 w-3" /> Add Container
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {draftContainers.map((c, idx) => (
+                    <div key={idx} className="grid grid-cols-12 items-center gap-2">
+                      <input
+                        type="text"
+                        value={c.container_no}
+                        onChange={(e) => setDraftContainers((prev) => prev.map((r, i) => (i === idx ? { ...r, container_no: e.target.value.toUpperCase() } : r)))}
+                        placeholder="Container No (e.g. MSCU1234567)"
+                        className="col-span-5 rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                      />
+                      <select
+                        value={c.size}
+                        onChange={(e) => setDraftContainers((prev) => prev.map((r, i) => (i === idx ? { ...r, size: e.target.value } : r)))}
+                        className="col-span-3 rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                      >
+                        <option value="40HC">40HC</option>
+                        <option value="40GP">40GP</option>
+                        <option value="20GP">20GP</option>
+                        <option value="40RF">40RF (Reefer)</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={c.seal_no}
+                        onChange={(e) => setDraftContainers((prev) => prev.map((r, i) => (i === idx ? { ...r, seal_no: e.target.value } : r)))}
+                        placeholder="Seal No"
+                        className="col-span-3 rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                      />
+                      <button
+                        type="button"
+                        disabled={draftContainers.length === 1}
+                        onClick={() => setDraftContainers((prev) => prev.filter((_, i) => i !== idx))}
+                        className="col-span-1 flex justify-center rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
+
+              {/* Section 3: Direct PDF Document Attachments */}
+              <div className="space-y-2.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">3. Attach Clearance Documents (PDF / Scans)</h4>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {CORE_CUSTOMER_DOCS.map((doc) => {
+                    const picked = draftFiles[doc.code];
+                    return (
+                      <label
+                        key={doc.code}
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2.5 cursor-pointer transition ${
+                          picked
+                            ? "border-emerald-300 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/30"
+                            : "border-dashed border-slate-300 bg-slate-50/60 hover:border-blue-400 dark:border-slate-700 dark:bg-slate-800/40"
+                        }`}
+                      >
+                        <div className="min-w-0 pr-2">
+                          <div className="flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
+                            <FileText className={`h-3.5 w-3.5 shrink-0 ${picked ? "text-emerald-600" : "text-slate-400"}`} />
+                            <span className="truncate">{doc.title}</span>
+                          </div>
+                          <div className="mt-0.5 truncate pl-5 text-[10px] text-slate-500">
+                            {picked ? picked.name : `${doc.code}${doc.mandatory ? " · Required" : " · Optional"}`}
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#00378C]">
+                          {picked ? "Change" : "Choose PDF"}
+                        </span>
+                        <input
+                          type="file"
+                          className="hidden"
+                          accept=".pdf,.png,.jpg,.jpeg"
+                          onChange={(ev) => {
+                            const f = ev.target.files?.[0] || null;
+                            setDraftFiles((prev) => ({ ...prev, [doc.code]: f }));
+                          }}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
-                <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Notes / Instructions</label>
+                <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-300">Notes / Delivery Instructions</label>
                 <textarea
                   rows={2}
                   value={form.remarks}
                   onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-                  placeholder="Optional clearance notes..."
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+                  placeholder="Optional warehouse delivery instructions or clearance notes..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
                 />
               </div>
-              {createError && <div className="rounded-lg bg-rose-50 px-3 py-2 text-rose-700">{createError}</div>}
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setCreateOpen(false)} className="rounded-lg border border-slate-200 px-3 py-2 font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">
+
+              {createError && <div className="rounded-xl bg-rose-50 px-3 py-2 text-rose-700">{createError}</div>}
+              {createStatusText && <div className="rounded-xl bg-blue-50 px-3 py-2 font-medium text-blue-700">{createStatusText}</div>}
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <button type="button" onClick={() => setCreateOpen(false)} className="rounded-xl border border-slate-200 px-4 py-2 font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">
                   Cancel
                 </button>
-                <button type="submit" disabled={creating} className="rounded-lg bg-[#00378C] px-4 py-2 font-bold text-white hover:bg-[#002B70] disabled:opacity-50 cursor-pointer">
-                  {creating ? "Creating..." : "Submit Shipment"}
+                <button type="submit" disabled={creating} className="rounded-xl bg-[#00378C] px-5 py-2 font-bold text-white shadow-sm hover:bg-[#002B70] disabled:opacity-50 cursor-pointer">
+                  {creating ? (createStatusText || "Submitting...") : "Submit Shipment & Documents"}
                 </button>
               </div>
             </form>
