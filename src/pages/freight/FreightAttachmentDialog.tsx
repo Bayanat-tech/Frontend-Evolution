@@ -169,6 +169,7 @@ export function FreightAttachmentDialog({ open, onClose, title, companyCode, pri
     try {
       await api.post("/api/freight/attachments/delete", attachmentKeyPayload(file, { user_id: loginId }));
       setFiles((current) => current.filter((item) => fileKey(item) !== fileKey(file)));
+      onUploaded?.();
       notify({ type: "success", text: "Attachment deleted." });
     } catch (error: any) {
       notify({ type: "error", text: error?.response?.data?.details || error?.response?.data?.message || "Unable to delete attachment." });
