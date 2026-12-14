@@ -31,6 +31,7 @@ import {
   ShieldCheck,
   Ship,
   Sparkles,
+  Trash2,
   Truck,
   Unlock,
   Upload,
@@ -904,6 +905,54 @@ export function FreightJobTrackingTab({
       }
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Failed to assign truck");
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleDeleteChecklistDoc = async (docCode: string, docName: string) => {
+    if (!jobNo || readOnly) return;
+    if (!window.confirm(`Remove attached document(s) for ${docName}?`)) return;
+    setUpdating(true);
+    try {
+      const attRes = await api.post<{ success?: boolean; data?: LookupRow[] }>("/api/freight/attachments/list", {
+        company_code: companyCode,
+        prin_code: prinCode,
+        job_no: jobNo,
+      });
+      const allAtts = Array.isArray(attRes.data?.data) ? attRes.data.data : [];
+      const matching = allAtts.filter((att) => matchesDocCode(att, docCode));
+
+      for (const att of matching) {
+        await api.post("/api/freight/attachments/delete", {
+          company_code: att.COMPANY_CODE || companyCode,
+          prin_code: att.PRIN_CODE || prinCode,
+          job_no: att.JOB_NO || jobNo,
+          context: att.CONTEXT || "DOC",
+          doc_nr: att.DOC_NR || docCode,
+          sr_no: att.SR_NO ?? att.sr_no,
+          user_id: loginId,
+        });
+      }
+
+      // If no attachment rows existed (e.g. marked collected directly on TF_JOB_DOCUMENTS), reset via delete/save
+      if (matching.length === 0) {
+        const docRow = jobDocs.find((jd) => matchesDocCode(jd, docCode));
+        if (docRow) {
+          await api.post("/api/freight/job-documents/save", {
+            company_code: companyCode,
+            prin_code: prinCode,
+            job_no: jobNo,
+            user_id: loginId,
+            docs: [{ ...docRow, COLLECTED: "N", DOC_PATH: null, DOC_RECEIVED_DT: null, DOC_RECEIVED_BY: null }],
+          });
+        }
+      }
+
+      toast.success(`Removed attachment(s) for ${docName}`);
+      await refreshDocsOnly();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || `Failed to remove ${docName}`);
     } finally {
       setUpdating(false);
     }
@@ -1944,35 +1993,24 @@ export function FreightJobTrackingTab({
                               Waiting for {blockingPrev.TASK_TYPE} ({blockingPrev.STATUS})
                             </span>
                           )}
-                          {missingDocsForStage.length > 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAttachmentContextDocNr(missingDocsForStage[0].code);
-                                setAttachmentOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 px-3.5 py-2 rounded-xl border border-amber-300 cursor-pointer transition"
-                            >
-                              <Paperclip size={13} className="text-amber-700" />
-                              <span>
-                                Attach required doc(s) to submit: {missingDocsForStage.map((d) => d.name).join(", ")}
-                              </span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => void handleCompleteTask(false)}
-                              disabled={updating || Boolean(blockingPrev)}
-                              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#00378C] to-blue-700 hover:from-[#002d72] hover:to-blue-800 text-white text-xs font-bold cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition"
-                            >
-                              {updating ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                              <span>
-                                {currentTab.flow_level === (navConfig?.last_level || 7)
-                                  ? "Complete Final Stage & Handover to Finance 🎉"
-                                  : `Complete ${currentTab.title} & Proceed ➔`}
-                              </span>
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleCompleteTask(false)}
+                            disabled={updating || Boolean(blockingPrev) || missingDocsForStage.length > 0}
+                            title={
+                              missingDocsForStage.length > 0
+                                ? `Upload compulsory docs first: ${missingDocsForStage.map((d) => d.name).join(", ")}`
+                                : undefined
+                            }
+                            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#00378C] to-blue-700 hover:from-[#002d72] hover:to-blue-800 text-white text-xs font-bold cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition"
+                          >
+                            {updating ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                            <span>
+                              {currentTab.flow_level === (navConfig?.last_level || 7)
+                                ? "Complete Final Stage & Handover to Finance 🎉"
+                                : `Complete ${currentTab.title} & Proceed ➔`}
+                            </span>
+                          </button>
                         </div>
                       );
                     }
@@ -2230,17 +2268,28 @@ export function FreightJobTrackingTab({
                           <span>View</span>
                         </button>
                         {!readOnly && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAttachmentContextDocNr(doc.code);
-                              setAttachmentOpen(true);
-                            }}
-                            title="Replace / Re-upload document"
-                            className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer transition"
-                          >
-                            <Paperclip size={11} />
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttachmentContextDocNr(doc.code);
+                                setAttachmentOpen(true);
+                              }}
+                              title="Replace / Re-upload document"
+                              className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer transition"
+                            >
+                              <Paperclip size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteChecklistDoc(doc.code, doc.name)}
+                              disabled={updating}
+                              title="Remove attached document"
+                              className="p-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer transition border border-red-200/80 disabled:opacity-50"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </>
                         )}
                       </>
                     ) : doc.collected ? (
@@ -2249,17 +2298,28 @@ export function FreightJobTrackingTab({
                           ✓ Collected
                         </span>
                         {!readOnly && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAttachmentContextDocNr(doc.code);
-                              setAttachmentOpen(true);
-                            }}
-                            title="Attach PDF file"
-                            className="p-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] cursor-pointer transition border border-blue-200"
-                          >
-                            <Paperclip size={11} />
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttachmentContextDocNr(doc.code);
+                                setAttachmentOpen(true);
+                              }}
+                              title="Attach PDF file"
+                              className="p-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] cursor-pointer transition border border-blue-200"
+                            >
+                              <Paperclip size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteChecklistDoc(doc.code, doc.name)}
+                              disabled={updating}
+                              title="Remove collected status"
+                              className="p-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer transition border border-red-200/80 disabled:opacity-50"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </>
                         )}
                       </>
                     ) : !readOnly ? (
@@ -2318,17 +2378,30 @@ export function FreightJobTrackingTab({
                           </span>
                         ) : null}
                         {!readOnly && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAttachmentContextDocNr(extra.code);
-                              setAttachmentOpen(true);
-                            }}
-                            title="Attach / Re-upload"
-                            className="p-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] cursor-pointer transition border border-blue-200"
-                          >
-                            <Paperclip size={11} />
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttachmentContextDocNr(extra.code);
+                                setAttachmentOpen(true);
+                              }}
+                              title="Attach / Re-upload"
+                              className="p-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] cursor-pointer transition border border-blue-200"
+                            >
+                              <Paperclip size={11} />
+                            </button>
+                            {(extra.collected || extra.path) && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteChecklistDoc(extra.code, extra.name)}
+                                disabled={updating}
+                                title="Remove attached document"
+                                className="p-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer transition border border-red-200/80 disabled:opacity-50"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
