@@ -1262,6 +1262,9 @@ export const tmsMasterConfigs: Record<string, WmsSimpleMasterConfig> = {
         val1s10: s(form.passport_no), val1s11: d(form.passport_valid_to),
         val1s12: s(form.visa_type), val1s13: d(form.visa_valid_from), val1s14: d(form.visa_valid_to),
       }),
+
+      customDelete: (row, user) =>
+  delTms(user, "TMS_EMPLOYEE_DEL", s(row.emp_id ?? row.EMP_ID)),
   },
 
     point: {

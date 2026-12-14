@@ -30,8 +30,11 @@ import { FinanceListActionsMenu } from "../../components/finance/FinanceListActi
 import { exportToCsv } from "../../components/ui/ExportCSVButton";
 import { FreightDatePicker } from "../../components/freight/FreightDatePicker";
 import { formatDate } from "../../utils/date";
+import { useAuth } from "../../state/AuthContext";
+import { executeDynamicDelete, executeDynamicMutationColumn90, getDynamicLookup } from "../../api/lookups";
 
 export const TransportRequestPage: React.FC = () => {
+  const {user} = useAuth();
   const [viewMode, setViewMode] = useState<"list" | "editor">("list");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
@@ -76,17 +79,38 @@ export const TransportRequestPage: React.FC = () => {
 
   const [formData, setFormData] = useState(initialFormState);
 
-  const loadRequests = async (clearNotice = true) => {
+    const loadRequests = async (clearNotice = true) => {
     try {
       setLoading(true);
       if (clearNotice) setNotice(null);
       const [rRes, locRes, custRes] = await Promise.allSettled([
-        tmsApi.getRequests(),
+        getDynamicLookup({
+          parameter: "TMS_OP_TRANSPORT_REQUEST",
+          loginid: user?.loginid,
+          code1: user?.company_code,
+        }),
         tmsApi.getLocations(),
         tmsApi.getCustomers(),
       ]);
 
-      if (rRes.status === "fulfilled" && rRes.value.success) setRequests(rRes.value.data || []);
+      // if (rRes.status === "fulfilled") {
+      //   setRequests(rRes.value as unknown as TMSRequest[]);
+      // } else {
+      //   setNotice({ type: "error", message: rRes.reason?.message || "Failed to load requests" });
+      // }
+
+            if (rRes.status === "fulfilled") {
+        const rows = (rRes.value as unknown as Record<string, unknown>[]).map((row) => {
+          const out: Record<string, unknown> = { ...row };
+          Object.entries(row).forEach(([k, v]) => {
+            out[k.toUpperCase()] = v;
+          });
+          return out;
+        });
+        setRequests(rows as unknown as TMSRequest[]);
+      } else {
+        setNotice({ type: "error", message: rRes.reason?.message || "Failed to load requests" });
+      }
       if (locRes.status === "fulfilled" && locRes.value.success) setLocations(locRes.value.data || []);
       if (custRes.status === "fulfilled" && custRes.value.success) setCustomers(custRes.value.data || []);
     } catch (e: any) {
@@ -96,9 +120,9 @@ export const TransportRequestPage: React.FC = () => {
     }
   };
 
-  useEffect(() => {
+   useEffect(() => {
     loadRequests();
-  }, []);
+  }, [user?.company_code]);
 
   const openNew = () => {
     const defaultStartPoint = locations.length > 0 ? locations[0].POINT_CODE : "";
@@ -197,44 +221,133 @@ export const TransportRequestPage: React.FC = () => {
     return formData.items.reduce((sum, item) => sum + (Number(item.total_tonnage) || 0), 0);
   }, [formData.items]);
 
-  const handleSave = async () => {
+  // const handleSave = async () => {
+  //   if (!formData.requested_by.trim()) {
+  //     setNotice({ type: "error", message: "Requested By is required." });
+  //     return;
+  //   }
+
+  //   try {
+  //     setSaving(true);
+  //     const res = await tmsApi.saveRequest(formData);
+  //     if (res.success) {
+  //       setNotice({
+  //         type: "success",
+  //         message: formData.doc_no > 0 ? "Request updated successfully" : "Transport request created successfully",
+  //       });
+  //       setViewMode("list");
+  //       await loadRequests(false);
+  //     } else {
+  //       setNotice({ type: "error", message: res.message || "Failed to save transport request" });
+  //     }
+  //   } catch (e: any) {
+  //     setNotice({ type: "error", message: e.message || "Failed to save transport request" });
+  //   } finally {
+  //     setSaving(false);
+  //   }
+  // };
+
+
+
+    const handleSave = async () => {
     if (!formData.requested_by.trim()) {
       setNotice({ type: "error", message: "Requested By is required." });
       return;
     }
 
+    const json = JSON.stringify(
+      formData.items.map((i, idx) => ({
+        serial_no: idx + 1,
+        cust_code: i.cust_code,
+        start_point: i.start_point,
+        end_point: i.end_point,
+        total_volume: Number(i.total_volume) || 0,
+        total_tonnage: Number(i.total_tonnage) || 0,
+        remarks: i.remarks,
+      })),
+    );
+    if (json.length > 14000) {
+      setNotice({ type: "error", message: "Too many lines to save at once. Reduce the stops." });
+      return;
+    }
+    const part = (n: number) => json.slice(n * 3500, (n + 1) * 3500) || undefined;
+
     try {
       setSaving(true);
-      const res = await tmsApi.saveRequest(formData);
-      if (res.success) {
-        setNotice({
-          type: "success",
-          message: formData.doc_no > 0 ? "Request updated successfully" : "Transport request created successfully",
-        });
-        setViewMode("list");
-        await loadRequests(false);
-      } else {
-        setNotice({ type: "error", message: res.message || "Failed to save transport request" });
-      }
+      await executeDynamicMutationColumn90({
+        loginid: user?.loginid || "",
+        parameter: "tms_op_transport_request_ins_upd",
+        val1s1: user?.company_code,
+        val1s2: formData.doc_type,
+        val1s3: formData.doc_no > 0 ? String(formData.doc_no) : undefined,
+        val1s4: formData.doc_date,
+        val1s5: formData.requested_by,
+        val1s6: formData.requested_date,
+        val1s7: formData.job_type,
+        val1s8: formData.dept_code,
+        val1s9: formData.priority,
+        val1s10: formData.remarks || undefined,
+        val1s11: part(0),
+        val1s12: part(1),
+        val1s13: part(2),
+        val1s14: part(3),
+      } as any);
+      setNotice({
+        type: "success",
+        message: formData.doc_no > 0 ? "Request updated successfully" : "Transport request created successfully",
+      });
+      setViewMode("list");
+      await loadRequests(false);
     } catch (e: any) {
       setNotice({ type: "error", message: e.message || "Failed to save transport request" });
     } finally {
       setSaving(false);
     }
   };
+  // const confirmDelete = async () => {
+  //   if (!deleteTarget) return;
+  //   try {
+  //     setSaving(true);
+  //     const res = await tmsApi.deleteRequest(deleteTarget.DOC_NO);
+  //     if (res.success) {
+  //       setNotice({ type: "success", message: `Request TR-${deleteTarget.DOC_NO} deleted.` });
+  //       setDeleteTarget(null);
+  //       await loadRequests(false);
+  //     } else {
+  //       setNotice({ type: "error", message: res.message || "Failed to delete request" });
+  //     }
+  //   } catch (e: any) {
+  //     setNotice({ type: "error", message: e.message || "Failed to delete request" });
+  //   } finally {
+  //     setSaving(false);
+  //   }
 
-  const confirmDelete = async () => {
+  // };
+
+
+    const confirmDelete = async () => {
     if (!deleteTarget) return;
+
+    const docNo = (deleteTarget as any).DOC_NO ?? (deleteTarget as any).doc_no;
+    const docType = (deleteTarget as any).DOC_TYPE ?? (deleteTarget as any).doc_type ?? "TR";
+
+    if (!docNo) {
+      setNotice({ type: "error", message: "Doc No not found for this row." });
+      return;
+    }
+
     try {
       setSaving(true);
-      const res = await tmsApi.deleteRequest(deleteTarget.DOC_NO);
-      if (res.success) {
-        setNotice({ type: "success", message: `Request TR-${deleteTarget.DOC_NO} deleted.` });
-        setDeleteTarget(null);
-        await loadRequests(false);
-      } else {
-        setNotice({ type: "error", message: res.message || "Failed to delete request" });
-      }
+      await executeDynamicDelete({
+        loginid: user?.loginid || "",
+        parameter: "TMS_OP_TRANSPORT_REQUEST_DEL",
+        code1: user?.company_code,
+        code2: String(docNo),
+        code3: String(docType),
+      });
+      setNotice({ type: "success", message: `Request TR-${docNo} deleted.` });
+      setDeleteTarget(null);
+      await loadRequests(false);
     } catch (e: any) {
       setNotice({ type: "error", message: e.message || "Failed to delete request" });
     } finally {
