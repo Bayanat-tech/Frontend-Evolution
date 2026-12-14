@@ -473,7 +473,7 @@ export function KpiAssignmentPage() {
             type="button"
             disabled={isProcessAllDisabled}
             onClick={openProcessAllConfirm}
-            
+
             title={processAllTooltip}
           >
             <Users size={15} />
@@ -809,10 +809,10 @@ export function KpiAssignmentPage() {
                     <td className="px-3 py-2.5 text-right">
                       <span
                         className={`inline-flex items-center rounded-full px-3 py-0.5 text-xs font-bold ${totalWeightage === 100
-                            ? "bg-emerald-600 text-white"
-                            : totalWeightage > 100
-                              ? "bg-red-600 text-white"
-                              : "bg-primary text-primary-foreground"
+                          ? "bg-emerald-600 text-white"
+                          : totalWeightage > 100
+                            ? "bg-red-600 text-white"
+                            : "bg-primary text-primary-foreground"
                           }`}
                       >
                         {totalWeightage}
@@ -1540,8 +1540,13 @@ export function PeriodFormModal({
 
 
 
-// 1. Checkbox Style (Global CSS ko override karne ke liye)
-// 1. Checkbox Style
+const PANEL_STYLE: CSSProperties = {
+  background: "#ffffff",
+  color: "#0f172a",
+  border: "1px solid #cbd5e1",
+  boxShadow: "0 8px 24px rgba(15,23,42,0.15)",
+  opacity: 1,
+};
 const CHECKBOX_STYLE: CSSProperties = {
   width: 15,
   height: 15,
@@ -1614,27 +1619,31 @@ function EmployeeMultiSelect({
           if (!open) { setQuery(""); onOpen?.(); }
           setOpen((o) => !o);
         }}
-        className="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-60"
+        style={{ background: "#ffffff", color: "#0f172a", border: "1px solid #cbd5e1" }}
+        className="flex h-8 w-full items-center justify-between rounded-md px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <span className={`truncate ${selected.length ? "text-foreground" : "text-muted-foreground"}`}>
+        <span className={`truncate ${selected.length ? "text-slate-900" : "text-slate-500"}`}>
           {selected.length ? `${selected.length} employee(s) selected` : placeholder}
         </span>
         <ChevronDown
           size={14}
-          className={`shrink-0 text-muted-foreground transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          className={`shrink-0 text-slate-500 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
         />
       </button>
 
 
       {open && (
-        <div className="absolute z-50 mt-1 w-full min-w-[320px] max-w-[520px] rounded-md border bg-popover shadow-lg flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
-
-          <div className="flex items-center border-b px-2 py-1.5">
+        <div
+          style={PANEL_STYLE}
+          className="absolute z-50 mt-1 w-full min-w-[320px] max-w-[520px] rounded-md flex flex-col overflow-hidden"
+        >
+          <div className="flex items-center border-b border-slate-200 px-2 py-1.5">
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search employee..."
-              className="h-7 w-full border-0 bg-transparent px-1 text-xs shadow-none focus-visible:ring-0 placeholder:text-muted-foreground focus-visible:outline-none"
+              style={{ background: "#ffffff", color: "#0f172a" }}
+              className="h-7 w-full border-0 px-1 text-xs shadow-none focus-visible:ring-0 placeholder:text-slate-400 focus-visible:outline-none"
               autoFocus
             />
           </div>
@@ -1642,8 +1651,7 @@ function EmployeeMultiSelect({
           <div className="max-h-60 overflow-y-auto overflow-x-hidden p-1">
 
 
-            <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-xs hover:bg-accent hover:text-accent-foreground shrink-0">
-              <div className="relative flex items-center justify-center w-[15px] h-[15px] shrink-0">
+<label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-xs text-slate-900 hover:bg-slate-100 shrink-0">              <div className="relative flex items-center justify-center w-[15px] h-[15px] shrink-0">
                 <input
                   type="checkbox"
                   style={{
@@ -1660,7 +1668,7 @@ function EmployeeMultiSelect({
                   </span>
                 )}
               </div>
-              <span>Select all ({visibleCodes.length})</span>
+              <span className="text-slate-900">Select all ({visibleCodes.length})</span>
             </label>
 
 
@@ -1675,9 +1683,9 @@ function EmployeeMultiSelect({
                 const isSelected = selected.includes(code);
                 return (
                   <label
-                    key={code}
-                    className="flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm px-2 py-1.5 text-xs hover:bg-accent hover:text-accent-foreground shrink-0"
-                  >
+  key={code}
+  className="flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-sm px-2 py-1.5 text-xs text-slate-900 hover:bg-slate-100 shrink-0"
+>
                     <div className="relative flex items-center justify-center w-[15px] h-[15px] shrink-0">
                       <input
                         type="checkbox"
