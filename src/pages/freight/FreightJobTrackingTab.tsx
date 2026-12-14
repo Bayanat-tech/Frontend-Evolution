@@ -875,7 +875,7 @@ export function FreightJobTrackingTab({
     }
     setUpdating(true);
     try {
-      const res = await api.post<{ success: boolean; message: string }>("/api/freight/tracker/dc/container-update", {
+      const res = await api.post<{ success: boolean; message: string }>("/api/freight/tracker/dc-station/update-container", {
         company_code: companyCode,
         prin_code: prinCode,
         job_no: jobNo,
@@ -2708,16 +2708,23 @@ function matchesDocCode(jd: LookupRow, docCode: string): boolean {
   const code = String(docCode || "").toUpperCase().trim();
   if (!code) return false;
   const nr = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || "").toUpperCase().trim();
+  const knownShortCodes = new Set(["CI", "PL", "BL", "DOC01", "COO", "HALAL", "PRM", "HC", "BYN", "DO", "CCRO", "DCR", "DN"]);
+  if (knownShortCodes.has(nr)) {
+    if (code === "BL") return nr === "BL" || nr === "DOC01";
+    if (code === "PRM") return nr === "PRM" || nr === "HC";
+    if (code === "DCR") return nr === "DCR" || nr === "DN";
+    return nr === code;
+  }
   const type = String(jd.DOCUMENT_TYPE || jd.DOC_DESC || jd.DOC_NAME || jd.doc_name || "").toUpperCase().trim();
-  if (code === "CI") return nr === "CI" || nr === "00018" || type.includes("COMMERCIAL") || type.includes("INVOICE");
-  if (code === "PL") return nr === "PL" || nr === "00017" || type.includes("PACKING");
-  if (code === "BL") return nr === "BL" || nr === "DOC01" || nr === "00020" || nr === "00024" || type.includes("TRANSFER") || type.includes("BILL") || type.includes("LADING") || type.includes("AWB") || type.includes("WAYBILL");
-  if (code === "COO") return nr === "COO" || nr === "00019" || type.includes("ORIGIN");
-  if (code === "HALAL") return nr === "HALAL" || type.includes("HALAL");
-  if (code === "PRM") return nr === "PRM" || nr === "HC" || type.includes("PERMIT") || type.includes("MINISTRY") || type.includes("MOAF") || type.includes("HEALTH");
-  if (code === "BYN") return nr === "BYN" || nr === "00062" || type.includes("BAYAN") || type.includes("CUSTOM") || type.includes("CLEARANCE");
-  if (code === "DO") return nr === "DO" || nr === "00057" || type.includes("DELIVERY ORDER");
-  if (code === "CCRO") return nr === "CCRO" || type.includes("CCRO") || type.includes("POLICE") || type.includes("GATE PASS");
-  if (code === "DCR") return nr === "DCR" || nr === "DN" || type.includes("DC RECEIV") || type.includes("INSPECTION") || type.includes("DELIVERY NOTE");
+  if (code === "CI") return nr === "00018" || type.includes("COMMERCIAL") || type.includes("INVOICE");
+  if (code === "PL") return nr === "00017" || type.includes("PACKING");
+  if (code === "BL") return nr === "00020" || nr === "00024" || type.includes("TRANSFER") || type.includes("BILL") || type.includes("LADING") || type.includes("AWB") || type.includes("WAYBILL");
+  if (code === "COO") return nr === "00019" || type.includes("ORIGIN");
+  if (code === "HALAL") return type.includes("HALAL");
+  if (code === "PRM") return type.includes("PERMIT") || type.includes("MINISTRY") || type.includes("MOAF") || type.includes("HEALTH");
+  if (code === "BYN") return nr === "00062" || type.includes("BAYAN") || type.includes("CUSTOM") || type.includes("CLEARANCE");
+  if (code === "DO") return nr === "00057" || type.includes("DELIVERY ORDER");
+  if (code === "CCRO") return type.includes("CCRO") || type.includes("POLICE") || type.includes("GATE PASS");
+  if (code === "DCR") return type.includes("DC RECEIV") || type.includes("INSPECTION") || type.includes("DELIVERY NOTE");
   return nr === code || type.includes(code);
 }
