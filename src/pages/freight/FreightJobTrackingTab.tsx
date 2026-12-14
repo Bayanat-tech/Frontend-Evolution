@@ -927,6 +927,7 @@ export function FreightJobTrackingTab({
       { code: "PL", name: "Packing List", mandatory: true },
       { code: "BL", name: "Bill of Lading / Transfer Document", mandatory: true },
       { code: "COO", name: "Certificate of Origin", mandatory: false },
+      { code: "HALAL", name: "Halal Certificate", mandatory: false },
       { code: "PRM", name: "Ministry Import Permit", mandatory: !isDry && !permitNotRequired },
       { code: "BYN", name: "Customs Bayan Declaration", mandatory: true },
       { code: "DO", name: "Delivery Order (DO)", mandatory: true },
@@ -969,7 +970,16 @@ export function FreightJobTrackingTab({
 
     const extras = jobDocs
       .map((jd, idx) => ({ jd, idx }))
-      .filter(({ idx }) => !matchedIndices.has(idx))
+      .filter(({ jd, idx }) => {
+        if (matchedIndices.has(idx)) return false;
+        const nr = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || "").toUpperCase().trim();
+        if (["CI", "PL", "BL", "DOC01", "COO", "HALAL", "PRM", "HC", "BYN", "DO", "CCRO", "DCR", "DN"].includes(nr)) {
+          return false;
+        }
+        const path = String(jd.DOC_PATH || jd.doc_path || jd.AWS_FILE_LOCN || jd.aws_file_locn || "");
+        const collected = String(jd.COLLECTED || jd.collected || "") === "Y" || Boolean(path);
+        return collected;
+      })
       .map(({ jd, idx }) => {
         const code = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || `DOC-${idx + 1}`);
         const name = String(jd.DOCUMENT_TYPE || jd.DOC_DESC || jd.DOC_NAME || jd.doc_name || code);
@@ -2079,7 +2089,7 @@ export function FreightJobTrackingTab({
                     }}
                     className="text-[11px] font-semibold text-[#00378C] hover:underline cursor-pointer"
                   >
-                    + Upload
+                    All Files
                   </button>
                 )}
               </div>
@@ -2250,16 +2260,6 @@ export function FreightJobTrackingTab({
               <span className="text-slate-500 text-[11px]">
                 {standardDocs.filter((d) => d.collected).length} of {standardDocs.length} Collected
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setAttachmentContextDocNr("");
-                  setAttachmentOpen(true);
-                }}
-                className="text-[11px] font-bold text-[#00378C] hover:underline cursor-pointer"
-              >
-                Open Full Hub ➔
-              </button>
             </div>
           </div>
         </div>
