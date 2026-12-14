@@ -215,6 +215,7 @@ export const securityMasterConfigs: Record<string, SecurityMasterConfig> = {
       { name: "email_id", label: "Email", type: "email", requiredOnCreate: true, table: true, width: 260 },
       { name: "active_flag", label: "Active", type: "select", options: [{ label: "Yes", value: "Y" }, { label: "No", value: "N" }], table: true, width: 100 },
       { name: "company_code", label: "Company", disabledOnEdit: true, table: true, width: 110 },
+      { name: "prin_code", label: "Principal (Optional — for Customer Logins)", optionsFromMaster: "principal", optionValue: "prin_code", optionLabelFields: ["prin_code", "prin_name"], table: true, width: 160 },
     ],
     defaults: { active_flag: "Y" },
     deleteEnabled: true,
@@ -627,6 +628,10 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
     void Promise.all(
       masters.map(async (master) => {
         try {
+          if (master === "principal") {
+            const pRows = await getDynamicLookup({ parameter: "DROP_DOWN_PRINCIPAL" });
+            return [master, pRows.map(normalizeRow)] as const;
+          }
           const response = await getSecurityMaster(master, { page: 1, limit: 100000 });
           return [master, response.tableData.map(normalizeRow)] as const;
         } catch {

@@ -169,6 +169,7 @@ const freightMasterDefinitions: Record<string, FreightMasterConfig> = {
     fields: [
       { name: "customer_code", label: "Customer Code", required: true, disabledOnEdit: true, width: 150, tab: "basic", section: "Identity" },
       { name: "customer_name", label: "Customer Name", required: true, width: 280, tab: "basic", section: "Identity" },
+      { name: "prin_code", label: "Principal (Optional)", dropdownParam: "DROP_DOWN_PRINCIPAL", dropdownValueKey: "prin_code", dropdownDisplayFields: ["prin_code", "prin_name"], dropdownDisplaySeparator: " - ", width: 200, tab: "basic", section: "Identity" },
       { name: "partner_type", label: "Party Type", type: "select", options: partyType, width: 150, tab: "basic", section: "Identity" },
       { name: "status", label: "Status", type: "select", options: activeStatus, width: 120, tab: "basic", section: "Identity" },
       { name: "curr_code", label: "Currency", dropdownParam: "DROP_DOWN_CURRENCY", dropdownValueKey: "curr_code", dropdownDisplayFields: ["curr_code", "curr_name"], dropdownDisplaySeparator: " - ", width: 130, tab: "basic", section: "Finance" },

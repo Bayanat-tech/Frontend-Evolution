@@ -1045,7 +1045,7 @@ const hrRoutes: WorkspaceRoute[] = [
   },
           {
       name: "HR Absent Process Memo",
-      match: ({ pathname }) => pathname.toLowerCase().includes("/workspace/hcm/hcm/memos/absent_process_memo"),
+      match: ({ pathname }) => pathname.toLowerCase().includes("/workspace/memo/hcm/memos/absent_process_memo"),
       element: () => <AbsentProcessPage />,
     },
 
