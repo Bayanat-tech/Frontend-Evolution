@@ -121,7 +121,15 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
       }
       const template = await getOperationTemplate(endpoint, selectedScreen);
       if (request !== permissionRequest.current) return;
-      setPermissions(normalizePermission(template?.[0] || emptyPermissionRow()));
+      const base = normalizePermission(template?.[0] || emptyPermissionRow());
+      // Default all supported operations (not NA) to "Y" when assigning a new screen
+      const defaulted: PermissionRow = { ...base };
+      for (const field of permissionFields) {
+        if (String(defaulted[field.key] ?? "N").toUpperCase() !== "NA") {
+          defaulted[field.key] = "Y";
+        }
+      }
+      setPermissions(defaulted);
       setHasExisting(false);
       setNotice({ type: "info", message: "No existing access found. Review the default screen operations and save to assign access." });
     } catch (error) {
@@ -147,6 +155,19 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
   useEffect(() => {
     void loadPermissions();
   }, [selectedPrincipal, selectedScreen]);
+
+  const applyPermissionPreset = (preset: "ALL_YES" | "ALL_NO" | "VIEW_ONLY") => {
+    setPermissions((current) => {
+      const next = normalizePermission(current || emptyPermissionRow());
+      for (const field of permissionFields) {
+        if (String(next[field.key] ?? "N").toUpperCase() === "NA") continue;
+        if (preset === "ALL_YES") next[field.key] = "Y";
+        else if (preset === "ALL_NO") next[field.key] = "N";
+        else next[field.key] = field.key === "ssearch" || field.key === "supload" ? "Y" : "N";
+      }
+      return next;
+    });
+  };
 
   const togglePermission = (key: string) => {
     setPermissions((current) => {
@@ -288,10 +309,23 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
         <Card className="overflow-hidden">
-          <CardHeader className="border-b">
+          <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b">
             <div>
               <h2 className="m-0 text-base font-semibold">Permission Matrix</h2>
             </div>
+            {canLoadPermissions && !permissionLoading && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => applyPermissionPreset("ALL_YES")}>
+                  All Yes
+                </Button>
+                <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => applyPermissionPreset("VIEW_ONLY")}>
+                  View + Upload Only
+                </Button>
+                <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => applyPermissionPreset("ALL_NO")}>
+                  All No
+                </Button>
+              </div>
+            )}
           </CardHeader>
           <CardContent className="pt-4">
             {!canLoadPermissions ? (
@@ -320,8 +354,17 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
                       key={field.key}
                     >
                       <span className="text-sm font-semibold">{field.label}</span>
-                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", enabled ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground")}>
-                        {disabled ? "N/A" : enabled ? "Yes" : "No"}
+                      <span
+                        className={cn(
+                          "rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+                          disabled
+                            ? "bg-muted text-muted-foreground"
+                            : enabled
+                              ? "bg-emerald-600 text-white"
+                              : "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
+                        )}
+                      >
+                        {disabled ? "N/A" : enabled ? "✓ Yes" : "✕ No"}
                       </span>
                     </button>
                   );
@@ -667,7 +710,19 @@ function cleanMenuLevel(value: unknown) {
 }
 
 function getScreenName(row: OptionRow) {
-  return cleanMenuLevel(row.level3) || cleanMenuLevel(row.level2) || cleanMenuLevel(row.level1) || String(row.serial_no ?? "").trim();
+  const l1 = cleanMenuLevel(row.level1);
+  const l2 = cleanMenuLevel(row.level2);
+  const l3 = cleanMenuLevel(row.level3);
+  const app = String(row.app_code ?? "").trim().toUpperCase();
+  const parts: string[] = [];
+  for (const part of [l1, l2, l3]) {
+    if (!part) continue;
+    if (part.toUpperCase() === app && (l2 || l3)) continue;
+    if (!parts.some((p) => p.toLowerCase() === part.toLowerCase())) {
+      parts.push(part);
+    }
+  }
+  return parts.join(" > ") || String(row.serial_no ?? "").trim();
 }
 
 function menuLevelKey(...parts: unknown[]) {
