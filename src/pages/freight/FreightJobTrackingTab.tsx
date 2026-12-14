@@ -573,14 +573,14 @@ export function FreightJobTrackingTab({
         return;
       }
 
-      // Merge uploaded attachments into jobDocs by DOC_NR so Documents Checklist reflects them immediately
+      // Merge uploaded attachments into jobDocs by DOC_NR or semantic document alias so checklist & Documents tab match
       const merged = [...baseDocs];
       for (const att of attachments) {
         const attNr = String(att.DOC_NR || att.doc_nr || "").trim().toUpperCase();
         const attPath = String(att.AWS_FILE_LOCN || att.aws_file_locn || att.DOC_PATH || att.doc_path || "");
         const attName = String(att.USER_FILE_NAME || att.user_file_name || att.ORG_FILE_NAME || att.org_file_name || attNr || "Uploaded Document");
         const existingIdx = attNr
-          ? merged.findIndex((d) => String(d.DOC_NR || d.DOC_CODE || d.doc_code || d.doc_nr || "").trim().toUpperCase() === attNr)
+          ? merged.findIndex((d) => matchesDocCode(d, attNr))
           : -1;
         if (existingIdx >= 0) {
           merged[existingIdx] = {
@@ -938,24 +938,18 @@ export function FreightJobTrackingTab({
     const matchedIndices = new Set<number>();
 
     const std = defaultList.map((doc) => {
-      const matchIdx = jobDocs.findIndex((jd) => {
-        const nr = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || "").toUpperCase().trim();
-        const type = String(jd.DOCUMENT_TYPE || jd.DOC_DESC || jd.DOC_NAME || jd.doc_name || "").toUpperCase().trim();
-        if (doc.code === "CI" && (nr === "CI" || type.includes("COMMERCIAL") || type.includes("INVOICE"))) return true;
-        if (doc.code === "PL" && (nr === "PL" || type.includes("PACKING"))) return true;
-        if (doc.code === "BL" && (nr === "BL" || nr === "DOC01" || type.includes("TRANSFER") || type.includes("BILL") || type.includes("LADING") || type.includes("AWB") || type.includes("WAYBILL"))) return true;
-        if (doc.code === "COO" && (nr === "COO" || type.includes("ORIGIN"))) return true;
-        if (doc.code === "PRM" && (nr === "PRM" || nr === "HC" || type.includes("PERMIT") || type.includes("MINISTRY") || type.includes("MOAF") || type.includes("HEALTH"))) return true;
-        if (doc.code === "BYN" && (nr === "BYN" || type.includes("BAYAN") || type.includes("CUSTOMS"))) return true;
-        if (doc.code === "DO" && (nr === "DO" || type.includes("DELIVERY ORDER"))) return true;
-        if (doc.code === "CCRO" && (nr === "CCRO" || type.includes("CCRO") || type.includes("POLICE") || type.includes("GATE PASS"))) return true;
-        if (doc.code === "DCR" && (nr === "DCR" || nr === "DN" || type.includes("DC RECEIV") || type.includes("INSPECTION") || type.includes("DELIVERY NOTE"))) return true;
-        if (nr === doc.code || type.includes(doc.code)) return true;
-        return false;
+      const matchingIndices: number[] = [];
+      jobDocs.forEach((jd, idx) => {
+        if (matchesDocCode(jd, doc.code)) matchingIndices.push(idx);
       });
+      matchingIndices.forEach((idx) => matchedIndices.add(idx));
 
-      const match = matchIdx >= 0 ? jobDocs[matchIdx] : undefined;
-      if (matchIdx >= 0) matchedIndices.add(matchIdx);
+      const collectedIdx = matchingIndices.find((idx) => {
+        const jd = jobDocs[idx];
+        const p = String(jd.DOC_PATH || jd.doc_path || jd.AWS_FILE_LOCN || jd.aws_file_locn || "");
+        return String(jd.COLLECTED || jd.collected || "") === "Y" || Boolean(p);
+      });
+      const match = collectedIdx !== undefined ? jobDocs[collectedIdx] : (matchingIndices.length ? jobDocs[matchingIndices[0]] : undefined);
 
       const docPath = match ? String(match.DOC_PATH || match.doc_path || match.AWS_FILE_LOCN || match.aws_file_locn || "") : "";
       const isCollected = match ? (String(match.COLLECTED || match.collected || "") === "Y" || Boolean(docPath)) : false;
@@ -1872,6 +1866,28 @@ export function FreightJobTrackingTab({
                     const blockingPrev = currentTask
                       ? tasks.find((t) => Number(t.FLOW_LEVEL) < Number(currentTask.FLOW_LEVEL) && t.STATUS !== "COMPLETED")
                       : undefined;
+                    const tt = String(currentTab.task_type || "").toUpperCase();
+                    const reqDocsForStage: Array<{ code: string; name: string }> =
+                      tt === "FFD_REVIEW"
+                        ? [
+                            { code: "CI", name: "Commercial Invoice" },
+                            { code: "PL", name: "Packing List" },
+                            { code: "BL", name: "Bill of Lading" },
+                          ]
+                        : (tt === "PRO_PERMITS" || tt === "PERMIT") && !isDry && !permitNotRequired
+                        ? [{ code: "PRM", name: "Ministry Import Permit" }]
+                        : tt === "CUSTOMS_BAYAN" || tt === "BAYAN"
+                        ? [{ code: "BYN", name: "Customs Bayan Declaration" }]
+                        : tt === "SHIPPING_LINE_DO" || tt === "DO"
+                        ? [{ code: "DO", name: "Delivery Order (DO)" }]
+                        : tt === "CCRO" && containers.length > 0
+                        ? [{ code: "CCRO", name: "Port Police / CCRO Pass" }]
+                        : tt === "DC_OFFLOAD" || tt === "DC"
+                        ? [{ code: "DCR", name: "DC Receiving Inspection" }]
+                        : [];
+                    const missingDocsForStage = reqDocsForStage.filter(
+                      (reqDoc) => !standardDocs.some((d) => d.code === reqDoc.code && d.collected)
+                    );
                     if (!currentTab.isReadOnly && currentTask?.STATUS !== "COMPLETED") {
                       return (
                         <div className="flex flex-wrap items-center gap-2">
@@ -1881,19 +1897,35 @@ export function FreightJobTrackingTab({
                               Waiting for {blockingPrev.TASK_TYPE} ({blockingPrev.STATUS})
                             </span>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => void handleCompleteTask(false)}
-                            disabled={updating || Boolean(blockingPrev)}
-                            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#00378C] to-blue-700 hover:from-[#002d72] hover:to-blue-800 text-white text-xs font-bold cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition"
-                          >
-                            {updating ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                            <span>
-                              {currentTab.flow_level === (navConfig?.last_level || 7)
-                                ? "Complete Final Stage & Handover to Finance 🎉"
-                                : `Complete ${currentTab.title} & Proceed ➔`}
-                            </span>
-                          </button>
+                          {missingDocsForStage.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttachmentContextDocNr(missingDocsForStage[0].code);
+                                setAttachmentOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 px-3.5 py-2 rounded-xl border border-amber-300 cursor-pointer transition"
+                            >
+                              <Paperclip size={13} className="text-amber-700" />
+                              <span>
+                                Attach required doc(s) to submit: {missingDocsForStage.map((d) => d.name).join(", ")}
+                              </span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleCompleteTask(false)}
+                              disabled={updating || Boolean(blockingPrev)}
+                              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#00378C] to-blue-700 hover:from-[#002d72] hover:to-blue-800 text-white text-xs font-bold cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            >
+                              {updating ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                              <span>
+                                {currentTab.flow_level === (navConfig?.last_level || 7)
+                                  ? "Complete Final Stage & Handover to Finance 🎉"
+                                  : `Complete ${currentTab.title} & Proceed ➔`}
+                              </span>
+                            </button>
+                          )}
                         </div>
                       );
                     }
@@ -2670,4 +2702,22 @@ export function FreightJobTrackingTab({
       )}
     </div>
   );
+}
+
+function matchesDocCode(jd: LookupRow, docCode: string): boolean {
+  const code = String(docCode || "").toUpperCase().trim();
+  if (!code) return false;
+  const nr = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || "").toUpperCase().trim();
+  const type = String(jd.DOCUMENT_TYPE || jd.DOC_DESC || jd.DOC_NAME || jd.doc_name || "").toUpperCase().trim();
+  if (code === "CI") return nr === "CI" || nr === "00018" || type.includes("COMMERCIAL") || type.includes("INVOICE");
+  if (code === "PL") return nr === "PL" || nr === "00017" || type.includes("PACKING");
+  if (code === "BL") return nr === "BL" || nr === "DOC01" || nr === "00020" || nr === "00024" || type.includes("TRANSFER") || type.includes("BILL") || type.includes("LADING") || type.includes("AWB") || type.includes("WAYBILL");
+  if (code === "COO") return nr === "COO" || nr === "00019" || type.includes("ORIGIN");
+  if (code === "HALAL") return nr === "HALAL" || type.includes("HALAL");
+  if (code === "PRM") return nr === "PRM" || nr === "HC" || type.includes("PERMIT") || type.includes("MINISTRY") || type.includes("MOAF") || type.includes("HEALTH");
+  if (code === "BYN") return nr === "BYN" || nr === "00062" || type.includes("BAYAN") || type.includes("CUSTOM") || type.includes("CLEARANCE");
+  if (code === "DO") return nr === "DO" || nr === "00057" || type.includes("DELIVERY ORDER");
+  if (code === "CCRO") return nr === "CCRO" || type.includes("CCRO") || type.includes("POLICE") || type.includes("GATE PASS");
+  if (code === "DCR") return nr === "DCR" || nr === "DN" || type.includes("DC RECEIV") || type.includes("INSPECTION") || type.includes("DELIVERY NOTE");
+  return nr === code || type.includes(code);
 }
