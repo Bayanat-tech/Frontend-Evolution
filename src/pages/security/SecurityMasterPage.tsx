@@ -5,6 +5,7 @@ import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Edit2, Eye, Ey
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { ColumnDef, ColumnFiltersState } from "@tanstack/react-table";
 import { deleteSecurityMaster, getSecurityMaster, saveSecurityMaster } from "../../api/security";
+import { freightSelect } from "../../api/freight";
 import { Button } from "../../components/ui/Button";
 import { DataTable } from "../../components/ui/DataTable";
 import { Dialog } from "../../components/ui/Dialog";
@@ -629,7 +630,14 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
       masters.map(async (master) => {
         try {
           if (master === "principal") {
-            const pRows = await getDynamicLookup({ parameter: "DROP_DOWN_PRINCIPAL" });
+            const pRows = await freightSelect({
+              parameter: "freight_principal",
+              code1: String(user?.company_code || "BSG"),
+              code2: "NULL",
+              code3: "NULL",
+              code4: "NULL",
+              number1: 1000,
+            });
             return [master, pRows.map(normalizeRow)] as const;
           }
           const response = await getSecurityMaster(master, { page: 1, limit: 100000 });
