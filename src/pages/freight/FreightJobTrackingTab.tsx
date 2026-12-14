@@ -129,6 +129,7 @@ export interface TrkShipmentHeader {
   JOB_NO: string;
   BL_NUMBER?: string | null;
   DOC_REF?: string | null;
+  JOB_FLAG?: string | null;
   INVOICE_NUMBER?: string | null;
   FLOW_CODE: string;
   TOTAL_LEVELS: number;
@@ -1059,11 +1060,11 @@ export function FreightJobTrackingTab({
                   </button>
 
                   <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-white/20 text-white backdrop-blur-xs">
-                    {header?.JOB_TYPE === "IMP"
-                      ? "Import"
-                      : header?.JOB_TYPE === "EXP"
+                    {header?.JOB_FLAG === "C" || header?.JOB_TYPE === "CFS"
+                      ? "CFS Transfer"
+                      : header?.JOB_TYPE === "EXP" || header?.JOB_TYPE === "SE" || header?.JOB_TYPE === "AE"
                       ? "Export"
-                      : "CFS Transfer"}
+                      : "Import"}
                   </span>
 
                   {header?.IS_DRY === "Y" && (
@@ -2569,7 +2570,7 @@ export function FreightJobTrackingTab({
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-2">
                 <AlertTriangle size={16} className="shrink-0 text-amber-700" />
                 <span>
-                  Would you like to attach the document now, or confirm and proceed anyway?
+                  Please attach this required document before advancing this stage.
                 </span>
               </div>
             </div>
