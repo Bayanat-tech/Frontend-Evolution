@@ -82,6 +82,7 @@ function normalizeUser(user: UserProfile, tenantId?: string): UserProfile {
     loginid: user.loginid || user.LOGINID,
     loginid1: user.loginid1 || user.LOGINID1 || user.loginid || user.LOGINID,
     company_code: user.company_code || user.COMPANY_CODE,
+    user_secret: user.user_secret || user.USER_SECRET,
     company_name: user.company_name || user.COMPANY_NAME || user.company_code || user.COMPANY_CODE,
     company_logo: user.company_logo || user.COMPANY_LOGO,
     tenantId: tenantId || user.tenantId,

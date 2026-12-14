@@ -36,11 +36,12 @@ type Props = {
   context: FreightAttachmentContext;
   loginId: string;
   readOnly?: boolean;
+  onUploaded?: () => void;
 };
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-export function FreightAttachmentDialog({ open, onClose, title, companyCode, prinCode, jobNo, docNr = "", context, loginId, readOnly }: Props) {
+export function FreightAttachmentDialog({ open, onClose, title, companyCode, prinCode, jobNo, docNr = "", context, loginId, readOnly, onUploaded }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { toast } = useToast();
   const [files, setFiles] = useState<FreightAttachment[]>([]);
@@ -142,6 +143,7 @@ export function FreightAttachmentDialog({ open, onClose, title, companyCode, pri
         });
       }
       setFiles((current) => [...savedRows, ...current]);
+      onUploaded?.();
       notify({ type: "success", text: "Attachments uploaded." });
     } catch (error: any) {
       notify({ type: "error", text: error?.response?.data?.details || error?.response?.data?.message || "Unable to upload attachments." });

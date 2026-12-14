@@ -27,6 +27,8 @@ export type UserProfile = {
   LOGINID1?: string;
   company_code?: string;
   COMPANY_CODE?: string;
+  user_secret?: string;
+  USER_SECRET?: string;
   company_name?: string;
   COMPANY_NAME?: string;
   company_logo?: string;
