@@ -580,6 +580,7 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
                     creates no charge.
                   </p>
                 </section>
+                <p className="reg-security-disclosure">For registration security, we record your IP address, approximate connection country and verification/submission times with your application. Only authorized PRODADMIN and QAADMIN reviewers can view connection details. Your selected country controls your company setup.</p>
                 <label className="reg-accept">
                   <input
                     type="checkbox"

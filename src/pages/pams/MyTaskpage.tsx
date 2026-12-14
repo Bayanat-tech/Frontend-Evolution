@@ -329,7 +329,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
                 if (ec) map[ec] = code;
               });
             } catch {
-              
+
             }
           })
         );
@@ -376,95 +376,95 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     : "";
 
 
-  const effectivePeriod = periodFilter || latestPeriodNumber || "ALL";
+  const effectivePeriod = periodFilter || "ALL";
   const [completeState, setCompleteState] = useState<{
-  status: "HIDE" | "DISABLED" | "READY" | "SENT";
-  count: number;
-}>({ status: "HIDE", count: 0 });
+    status: "HIDE" | "DISABLED" | "READY" | "SENT";
+    count: number;
+  }>({ status: "HIDE", count: 0 });
 
 
-const outText = (res: unknown): string => {
-  if (typeof res === "string") return res;
-  const r = (res ?? {}) as Record<string, unknown>;
-  for (const c of [r.P_SQL_OUT, r.p_sql_out, r.result, r.data, r.message, r.output]) {
-    if (typeof c === "string" && c) return c;
-  }
-  return JSON.stringify(res ?? "");
-};
+  const outText = (res: unknown): string => {
+    if (typeof res === "string") return res;
+    const r = (res ?? {}) as Record<string, unknown>;
+    for (const c of [r.P_SQL_OUT, r.p_sql_out, r.result, r.data, r.message, r.output]) {
+      if (typeof c === "string" && c) return c;
+    }
+    return JSON.stringify(res ?? "");
+  };
 
-const parseOut = (res: unknown) => {
-  const m = outText(res).match(
-    /(HIDE|DISABLED|READY|SENT|NOTHING_TO_NOTIFY|PENDING_DOCS|NO_EMAIL|SUCCESS|ERROR[^"]*)(?:\|(\d+))?/
-  );
-  return { token: m?.[1] ?? "", count: Number(m?.[2] ?? 0) };
-};
+  const parseOut = (res: unknown) => {
+    const m = outText(res).match(
+      /(HIDE|DISABLED|READY|SENT|NOTHING_TO_NOTIFY|PENDING_DOCS|NO_EMAIL|SUCCESS|ERROR[^"]*)(?:\|(\d+))?/
+    );
+    return { token: m?.[1] ?? "", count: Number(m?.[2] ?? 0) };
+  };
 
-const notifyPeriod = effectivePeriod === "ALL" ? "" : effectivePeriod;
+  const notifyPeriod = effectivePeriod === "ALL" ? latestPeriodNumber : effectivePeriod;
 
-const refreshCompleteState = useCallback(async () => {
-  if (isHRApprover || !notifyPeriod || !companyCode) {
-    setCompleteState({ status: "HIDE", count: 0 });
-    return;
-  }
-  try {
-    const res = await pamsCommonProcedure({
-      parameter: "PROC_PAMS_COMPLETE_APPRAISAL",
-      loginid,
-      val1s1: companyCode,
-      val1s2: notifyPeriod,
-      val1s3: "CHECK",
-    });
-    const { token, count } = parseOut(res);
-    if (token === "READY" || token === "DISABLED" || token === "SENT") {
-      setCompleteState({ status: token, count });
-    } else {
+  const refreshCompleteState = useCallback(async () => {
+    if (isHRApprover || !notifyPeriod || !companyCode) {
+      setCompleteState({ status: "HIDE", count: 0 });
+      return;
+    }
+    try {
+      const res = await pamsCommonProcedure({
+        parameter: "PROC_PAMS_COMPLETE_APPRAISAL",
+        loginid,
+        val1s1: companyCode,
+        val1s2: notifyPeriod,
+        val1s3: "CHECK",
+      });
+      const { token, count } = parseOut(res);
+      if (token === "READY" || token === "DISABLED" || token === "SENT") {
+        setCompleteState({ status: token, count });
+      } else {
+        setCompleteState({ status: "HIDE", count: 0 });
+      }
+    } catch {
       setCompleteState({ status: "HIDE", count: 0 });
     }
-  } catch {
-    setCompleteState({ status: "HIDE", count: 0 });
-  }
-}, [isHRApprover, notifyPeriod, companyCode, loginid]);
+  }, [isHRApprover, notifyPeriod, companyCode, loginid]);
 
-useEffect(() => { void refreshCompleteState(); }, [refreshCompleteState, rows]);
+  useEffect(() => { void refreshCompleteState(); }, [refreshCompleteState, rows]);
 
-const handleNotifyNextLevel = async () => {
-  if (!notifyPeriod) {
-    toast.warning("Select a period first.");
-    return;
-  }
-  setNotifying(true);
-  let sent = false;
-  try {
-    const res = await pamsCommonProcedure({
-      parameter: "PROC_PAMS_COMPLETE_APPRAISAL",
-      loginid,
-      val1s1: companyCode,
-      val1s2: notifyPeriod,
-      val1s3: "SEND",
-    });
-    const { token, count } = parseOut(res);
-    if (token === "SUCCESS") {
-      sent = true;
-      setCompleteState({ status: "SENT", count: 0 }); // turant hide
-      toast.success("Appraisal sent to the next level.");
-    } else if (token === "PENDING_DOCS") {
-      toast.warning(`${count} document(s) are still pending with you or the team.`);
-    } else if (token === "NOTHING_TO_NOTIFY") {
-      sent = true;
-      setCompleteState({ status: "SENT", count: 0 });
-      toast.warning("Already sent, nothing new to notify.");
-    } else if (token === "NO_EMAIL") {
-      toast.error("Next approver's email was not found.");
-    } else {
-      toast.error(token || "Something went wrong while notifying the next level.");
+  const handleNotifyNextLevel = async () => {
+    if (!notifyPeriod) {
+      toast.warning("Select a period first.");
+      return;
     }
-  } catch (err: unknown) {
-    toast.error(err instanceof Error ? err.message : "Failed to notify the next level.");
-  } finally {
-    setNotifying(false);
-    if (!sent) void refreshCompleteState();
-  }
-};
+    setNotifying(true);
+    let sent = false;
+    try {
+      const res = await pamsCommonProcedure({
+        parameter: "PROC_PAMS_COMPLETE_APPRAISAL",
+        loginid,
+        val1s1: companyCode,
+        val1s2: notifyPeriod,
+        val1s3: "SEND",
+      });
+      const { token, count } = parseOut(res);
+      if (token === "SUCCESS") {
+        sent = true;
+        setCompleteState({ status: "SENT", count: 0 }); // turant hide
+        toast.success("Appraisal sent to the next level.");
+      } else if (token === "PENDING_DOCS") {
+        toast.warning(`${count} document(s) are still pending with you or the team.`);
+      } else if (token === "NOTHING_TO_NOTIFY") {
+        sent = true;
+        setCompleteState({ status: "SENT", count: 0 });
+        toast.warning("Already sent, nothing new to notify.");
+      } else if (token === "NO_EMAIL") {
+        toast.error("Next approver's email was not found.");
+      } else {
+        toast.error(token || "Something went wrong while notifying the next level.");
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to notify the next level.");
+    } finally {
+      setNotifying(false);
+      if (!sent) void refreshCompleteState();
+    }
+  };
 
   const periodLookupRows = useMemo(
     () => [
@@ -502,7 +502,7 @@ const handleNotifyNextLevel = async () => {
     empDivMap, divNameMap, effectivePeriod,
   ]);
 
-  
+
 
   useEffect(() => {
     if (!companyCode) return;
@@ -1161,11 +1161,12 @@ const handleNotifyNextLevel = async () => {
   const labelOf = (list: LookupRow[], code: string) =>
     text(list.find((r) => text(r.CODE) === code)?.LABEL);
 
- 
+
   const filterToolbar = (
     <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
       <div style={{ width: "200px" }}>
         <LookupField
+          key={`period-${periodLookupRows.length}`}
           compact
           label="Period"
           value={effectivePeriod}
@@ -1179,7 +1180,7 @@ const handleNotifyNextLevel = async () => {
           onChange={(v) => {
             setPeriodFilter(v || "ALL");
             setCurrentPageIds([]);
-            setSelectedRows({}); // hidden rows ki selection approve na ho
+            setSelectedRows({});
           }}
         />
       </div>
@@ -1188,6 +1189,7 @@ const handleNotifyNextLevel = async () => {
         <>
           <div style={{ width: "190px" }}>
             <LookupField
+              key={`emp-type-${empTypeLookupRows.length}`}
               compact
               label="Employee Type"
               value={empType}
@@ -1204,6 +1206,7 @@ const handleNotifyNextLevel = async () => {
 
           <div style={{ width: "230px" }}>
             <LookupField
+              key={`div-${divLookupRows.length}`}
               compact
               label="Division"
               value={divFilter}
@@ -1220,6 +1223,7 @@ const handleNotifyNextLevel = async () => {
 
           <div style={{ width: "230px" }}>
             <LookupField
+              key={`dept-${deptLookupRows.length}`}
               compact
               label="Department"
               value={deptFilter}
@@ -1289,13 +1293,13 @@ const handleNotifyNextLevel = async () => {
             </button>
           );
         })}
-                {(completeState.status === "READY" || notifying) && (
+        {(completeState.status === "READY" || notifying) && (
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", paddingBottom: "4px", paddingLeft: "12px" }}>
             <Button
               size="sm"
               onClick={handleNotifyNextLevel}
               disabled={notifying}
-              title="Send all forwarded documents to the next level"
+              title={`Send all forwarded documents of ${formatPeriodDisplay(notifyPeriod)} to the next level`}
               style={{
                 background: "#082a89",
                 opacity: notifying ? 0.55 : 1,
@@ -1303,7 +1307,7 @@ const handleNotifyNextLevel = async () => {
               }}
             >
               <CheckCircle size={14} />
-              {notifying ? "Sending..." : "Complete Appraisal"}
+              {notifying ? "Sending..." : `Complete Appraisal (${formatPeriodDisplay(notifyPeriod)})`}
             </Button>
           </div>
         )}
