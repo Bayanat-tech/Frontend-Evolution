@@ -1,4 +1,5 @@
 import { CompanyLogoField } from "./CompanyLogoField";
+import { CompanyDesignationsTab } from "./CompanyDesignationsTab";
 import { LookupField } from "../../components/ui/LookupField";
 import { loadInboundCountryLookup, loadInboundCurrencyLookup } from "../../utils/lookupLoaders";
 import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Edit2, Eye, EyeOff, FileText, Plus, Save, Search, Trash2, X } from "lucide-react";
@@ -521,6 +522,9 @@ const inputClass =
 
 const textareaClass = inputClass.replace("h-7", "min-h-[72px] py-1");
 
+// Company Master: extra tab (not field-based) shown after the field tabs
+const DESIGNATIONS_TAB = "Add Designations";
+
 /* ------------------------------------------------------------------ */
 /*  Page                                                               */
 /* ------------------------------------------------------------------ */
@@ -866,8 +870,12 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
     else groups.push({ title: field.section, fields: [field] });
     return groups;
   }, []);
-  const hasTabs = formSections.length > 1 && formSections.every((section) => Boolean(section.title));
-  const currentSection = Math.min(activeSection, Math.max(formSections.length - 1, 0));
+  // extra tabs that are not built from fields (they render their own component); appended after the field tabs
+  const extraTabs = config.master === "sec_company" ? [DESIGNATIONS_TAB] : [];
+  const tabTitles = [...formSections.map((section) => section.title ?? ""), ...extraTabs];
+  const hasTabs = tabTitles.length > 1 && formSections.every((section) => Boolean(section.title));
+  const currentSection = Math.min(activeSection, Math.max(tabTitles.length - 1, 0));
+  const isExtraTab = hasTabs && currentSection >= formSections.length;
   const gridClass =
     config.master === "sec_company"
       ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3"
@@ -981,12 +989,12 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
             <div className="p-3">
               {hasTabs && (
                 <div className="mb-3 flex flex-wrap gap-1 border-b border-slate-200" role="tablist">
-                  {formSections.map((section, index) => (
+                  {tabTitles.map((title, index) => (
                     <button
                       type="button"
                       role="tab"
                       aria-selected={index === currentSection}
-                      key={section.title ?? index}
+                      key={title || index}
                       onClick={() => setActiveSection(index)}
                       className={`-mb-px rounded-t-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
                         index === currentSection
@@ -994,12 +1002,21 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
                           : "border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-800"
                       }`}
                     >
-                      {section.title}
+                      {title}
                     </button>
                   ))}
                 </div>
               )}
-              {(hasTabs ? [formSections[currentSection]] : formSections).map((section, index) => (
+              {isExtraTab && tabTitles[currentSection] === DESIGNATIONS_TAB && (
+                <CompanyDesignationsTab
+                  companyCode={String(form.company_code ?? "")}
+                  loginId={getLoginId(user)}
+                  editMode={editMode}
+                  disabled={saving || logoUploading}
+                  onNotice={setNotice}
+                />
+              )}
+              {!isExtraTab && (hasTabs ? [formSections[currentSection]] : formSections).map((section, index) => (
                 <div key={section.title ?? index}>
                   <div className={gridClass}>{section.fields.map(renderField)}</div>
                   {config.master === "sec_company" && currentSection === 0 && (
