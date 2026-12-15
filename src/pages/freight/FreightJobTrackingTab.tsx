@@ -1892,7 +1892,13 @@ export function FreightJobTrackingTab({
               {/* ── Action Buttons Footer ── */}
               {/* Compulsory Stage Documents Banner */}
               {(() => {
-                const reqDocs = getRequiredDocsForStage(currentTab.task_type, isDry, permitNotRequired, containers.length);
+                const reqDocs = getRequiredDocsForStage(
+                  currentTab.task_type,
+                  isDry,
+                  permitNotRequired,
+                  containers.length,
+                  (navConfig as any)?.stage_docs_config
+                );
                 if (reqDocs.length === 0) return null;
                 return (
                   <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2.5 text-xs">
@@ -1962,25 +1968,13 @@ export function FreightJobTrackingTab({
                     const blockingPrev = currentTask
                       ? tasks.find((t) => Number(t.FLOW_LEVEL) < Number(currentTask.FLOW_LEVEL) && t.STATUS !== "COMPLETED")
                       : undefined;
-                    const tt = String(currentTab.task_type || "").toUpperCase();
-                    const reqDocsForStage: Array<{ code: string; name: string }> =
-                      tt === "FFD_REVIEW"
-                        ? [
-                            { code: "CI", name: "Commercial Invoice" },
-                            { code: "PL", name: "Packing List" },
-                            { code: "BL", name: "Bill of Lading" },
-                          ]
-                        : (tt === "PRO_PERMITS" || tt === "PERMIT") && !isDry && !permitNotRequired
-                        ? [{ code: "PRM", name: "Ministry Import Permit" }]
-                        : tt === "CUSTOMS_BAYAN" || tt === "BAYAN"
-                        ? [{ code: "BYN", name: "Customs Bayan Declaration" }]
-                        : tt === "SHIPPING_LINE_DO" || tt === "DO"
-                        ? [{ code: "DO", name: "Delivery Order (DO)" }]
-                        : tt === "CCRO" && containers.length > 0
-                        ? [{ code: "CCRO", name: "Port Police / CCRO Pass" }]
-                        : tt === "DC_OFFLOAD" || tt === "DC"
-                        ? [{ code: "DCR", name: "DC Receiving Inspection" }]
-                        : [];
+                    const reqDocsForStage = getRequiredDocsForStage(
+                      currentTab.task_type,
+                      isDry,
+                      permitNotRequired,
+                      containers.length,
+                      (navConfig as any)?.stage_docs_config
+                    );
                     const missingDocsForStage = reqDocsForStage.filter(
                       (reqDoc) => !standardDocs.some((d) => d.code === reqDoc.code && d.collected)
                     );
@@ -2895,13 +2889,33 @@ function matchesDocCode(jd: LookupRow, docCode: string): boolean {
   return nr === code || type.includes(code);
 }
 
+const DOC_CODE_LABELS: Record<string, string> = {
+  CI: "Commercial Invoice",
+  PL: "Packing List",
+  BL: "Bill of Lading",
+  COO: "Certificate of Origin",
+  HALAL: "Halal Certificate",
+  PRM: "Ministry Import Permit",
+  BYN: "Customs Bayan Declaration",
+  DO: "Delivery Order (DO)",
+  CCRO: "Port Police / CCRO Pass",
+  DCR: "DC Receiving Inspection",
+};
+
 function getRequiredDocsForStage(
   taskType: string | undefined,
   isDry: boolean,
   permitNotRequired: boolean,
-  containerCount: number
+  containerCount: number,
+  stageDocsConfig?: Record<string, string[]>
 ): Array<{ code: string; name: string }> {
   const tt = String(taskType || "").toUpperCase();
+  if (stageDocsConfig && Array.isArray(stageDocsConfig[tt])) {
+    return stageDocsConfig[tt]
+      .filter((code) => !(code === "PRM" && (isDry || permitNotRequired)))
+      .filter((code) => !(code === "CCRO" && containerCount === 0))
+      .map((code) => ({ code, name: DOC_CODE_LABELS[code] || code }));
+  }
   if (tt === "FFD_REVIEW") {
     return [
       { code: "CI", name: "Commercial Invoice" },
