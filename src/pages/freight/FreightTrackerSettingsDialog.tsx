@@ -85,7 +85,7 @@ export const FreightTrackerSettingsDialog: React.FC<{
   const { user } = useAuth();
   const companyCode = (user as any)?.company_code || "BSG";
 
-  const [activeTab, setActiveTab] = useState<"workflow" | "cc" | "daily">("workflow");
+  const [activeTab, setActiveTab] = useState<"workflow" | "cc" | "daily" | "docs">("workflow");
   const [loading, setLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
@@ -117,6 +117,94 @@ export const FreightTrackerSettingsDialog: React.FC<{
   const [availableRoles, setAvailableRoles] = useState<WorkflowRole[]>([]);
   const [masterStages, setMasterStages] = useState<MasterStage[]>([]);
   const [savingWorkflow, setSavingWorkflow] = useState(false);
+
+  // Stage Compulsory Documents Configuration (per Job Type + Transport Mode)
+  const [docJobType, setDocJobType] = useState<"IMP" | "EXP" | "ALL">("IMP");
+  const [docTransportMode, setDocTransportMode] = useState<"S" | "A" | "R" | "ALL">("S");
+  const [stageDocRules, setStageDocRules] = useState<Record<string, string[]>>({});
+  const [loadingStageDocs, setLoadingStageDocs] = useState(false);
+  const [savingStageDocs, setSavingStageDocs] = useState(false);
+
+  const ALL_STAGE_DOC_OPTIONS = [
+    { code: "CI", label: "Commercial Invoice" },
+    { code: "PL", label: "Packing List" },
+    { code: "BL", label: "Bill of Lading / AWB" },
+    { code: "COO", label: "Certificate of Origin" },
+    { code: "HALAL", label: "Halal Certificate" },
+    { code: "PRM", label: "Ministry Import Permit" },
+    { code: "BYN", label: "Customs Bayan" },
+    { code: "DO", label: "Delivery Order (DO)" },
+    { code: "CCRO", label: "Port Police / CCRO" },
+    { code: "DCR", label: "DC Receiving / Delivery Note" },
+  ];
+
+  const DEFAULT_STAGE_DOC_FALLBACK: Record<string, string[]> = {
+    FFD_REVIEW: ["CI", "PL", "BL"],
+    PRO_PERMITS: ["PRM"],
+    CUSTOMS_BAYAN: ["BYN"],
+    SHIPPING_LINE_DO: ["DO"],
+    CCRO: ["CCRO"],
+    TRANSPORT: [],
+    DC_OFFLOAD: ["DCR"],
+  };
+
+  const fetchStageDocsConfig = async (jt = docJobType, tm = docTransportMode) => {
+    try {
+      setLoadingStageDocs(true);
+      const res = await api.post("/api/freight/tracker/admin/stage-docs/get", {
+        company_code: companyCode,
+        job_type: jt,
+        transport_mode: tm,
+      });
+      const rules = res.data?.data?.rules || {};
+      const merged: Record<string, string[]> = {};
+      for (const st of ["FFD_REVIEW", "PRO_PERMITS", "CUSTOMS_BAYAN", "SHIPPING_LINE_DO", "CCRO", "TRANSPORT", "DC_OFFLOAD"]) {
+        merged[st] = Array.isArray(rules[st]) ? rules[st] : (DEFAULT_STAGE_DOC_FALLBACK[st] || []);
+      }
+      setStageDocRules(merged);
+    } catch {
+      setStageDocRules({ ...DEFAULT_STAGE_DOC_FALLBACK });
+    } finally {
+      setLoadingStageDocs(false);
+    }
+  };
+
+  const toggleStageDocCode = (taskType: string, docCode: string) => {
+    setStageDocRules((prev) => {
+      const current = prev[taskType] || [];
+      const next = current.includes(docCode)
+        ? current.filter((c) => c !== docCode)
+        : [...current, docCode];
+      return { ...prev, [taskType]: next };
+    });
+  };
+
+  const handleSaveStageDocs = async () => {
+    try {
+      setSavingStageDocs(true);
+      const res = await api.post("/api/freight/tracker/admin/stage-docs/save", {
+        company_code: companyCode,
+        job_type: docJobType,
+        transport_mode: docTransportMode,
+        rules: stageDocRules,
+      });
+      if (res.data?.success) {
+        showToast(`Compulsory documents saved for ${docJobType} / ${docTransportMode}`);
+      } else {
+        showToast(res.data?.message || "Failed to save stage documents config", "error");
+      }
+    } catch (err: any) {
+      showToast(err?.response?.data?.message || "Failed to save stage documents config", "error");
+    } finally {
+      setSavingStageDocs(false);
+    }
+  };
+
+  useEffect(() => {
+    if (open && activeTab === "docs") {
+      void fetchStageDocsConfig(docJobType, docTransportMode);
+    }
+  }, [open, activeTab, docJobType, docTransportMode]);
 
   const showToast = (text: string, type: "success" | "error" = "success") => {
     setToastMsg({ text, type });
@@ -354,6 +442,17 @@ export const FreightTrackerSettingsDialog: React.FC<{
           >
             <Clock className="h-4 w-4" />
             Daily Operations Digest
+          </button>
+          <button
+            onClick={() => setActiveTab("docs")}
+            className={`flex items-center gap-2 border-b-2 px-4 py-3 transition ${
+              activeTab === "docs"
+                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400"
+                : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+            }`}
+          >
+            <FileText className="h-4 w-4" />
+            Stage Required Docs
           </button>
         </div>
 
@@ -732,6 +831,140 @@ export const FreightTrackerSettingsDialog: React.FC<{
                 >
                   {savingDaily && <Loader2 className="h-4 w-4 animate-spin" />}
                   Save Schedule & Recipients
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: STAGE COMPULSORY DOCUMENTS CONFIG */}
+          {activeTab === "docs" && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-blue-100 bg-gradient-to-r from-blue-50/50 to-indigo-50/40 p-4 dark:border-blue-900/30 dark:bg-slate-800/40">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-blue-900 dark:text-blue-300">
+                      Compulsory Documents by Job Type & Mode
+                    </h4>
+                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                      Select Import/Export and Sea/Air/Road, then pick which documents are mandatory at each stage.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800">
+                      {[
+                        { code: "IMP" as const, label: "Import" },
+                        { code: "EXP" as const, label: "Export" },
+                        { code: "ALL" as const, label: "All Types" },
+                      ].map((jt) => (
+                        <button
+                          key={jt.code}
+                          type="button"
+                          onClick={() => setDocJobType(jt.code)}
+                          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                            docJobType === jt.code
+                              ? "bg-blue-600 text-white"
+                              : "text-slate-600 hover:bg-slate-100 dark:text-slate-300"
+                          }`}
+                        >
+                          {jt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800">
+                      {[
+                        { code: "S" as const, label: "Sea" },
+                        { code: "A" as const, label: "Air" },
+                        { code: "R" as const, label: "Road" },
+                        { code: "ALL" as const, label: "All Modes" },
+                      ].map((tm) => (
+                        <button
+                          key={tm.code}
+                          type="button"
+                          onClick={() => setDocTransportMode(tm.code)}
+                          className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                            docTransportMode === tm.code
+                              ? "bg-indigo-600 text-white"
+                              : "text-slate-600 hover:bg-slate-100 dark:text-slate-300"
+                          }`}
+                        >
+                          {tm.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {loadingStageDocs ? (
+                <div className="flex items-center justify-center py-8 text-xs text-slate-500">
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading stage document rules...
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {(masterStages.length > 0
+                    ? masterStages
+                    : [
+                        { level: 1, task_type: "FFD_REVIEW", title: "FFD Review", subtitle: "B/L & ETA", defaultRole: "FFD_TEAM" },
+                        { level: 2, task_type: "PRO_PERMITS", title: "PRO Permits", subtitle: "Ministry Permits", defaultRole: "PRO_TEAM" },
+                        { level: 3, task_type: "CUSTOMS_BAYAN", title: "Customs Bayan", subtitle: "Bayan Declaration", defaultRole: "BAYAN_TEAM" },
+                        { level: 4, task_type: "SHIPPING_LINE_DO", title: "Delivery Order (DO)", subtitle: "Shipping Line DO", defaultRole: "SHIPPING_LINE" },
+                        { level: 5, task_type: "CCRO", title: "CCRO / Port Police", subtitle: "Port Clearance", defaultRole: "ROP_PORT_POLICE" },
+                        { level: 6, task_type: "TRANSPORT", title: "Transport Dispatch", subtitle: "Truck Allocation", defaultRole: "TRANSPORT_FLEET" },
+                        { level: 7, task_type: "DC_OFFLOAD", title: "DC Offloading", subtitle: "Warehouse Gate", defaultRole: "DC_WAREHOUSE" },
+                      ]
+                  ).map((st) => {
+                    const selectedCodes = stageDocRules[st.task_type] || [];
+                    return (
+                      <div
+                        key={st.task_type}
+                        className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800/60"
+                      >
+                        <div className="mb-2 flex items-center justify-between">
+                          <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-100">
+                            <span className="grid h-5 w-5 place-items-center rounded-md bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+                              {st.level}
+                            </span>
+                            <span>{st.title}</span>
+                          </div>
+                          <span className="text-[11px] font-medium text-slate-500">
+                            {selectedCodes.length} compulsory
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {ALL_STAGE_DOC_OPTIONS.map((opt) => {
+                            const active = selectedCodes.includes(opt.code);
+                            return (
+                              <button
+                                key={opt.code}
+                                type="button"
+                                onClick={() => toggleStageDocCode(st.task_type, opt.code)}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                                  active
+                                    ? "border-blue-600 bg-blue-600 text-white shadow-2xs"
+                                    : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                                }`}
+                              >
+                                {active && <Check className="h-3 w-3" />}
+                                <span>{opt.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex justify-end border-t border-slate-100 pt-4 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={handleSaveStageDocs}
+                  disabled={savingStageDocs || loadingStageDocs}
+                  className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {savingStageDocs && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Save Stage Docs Config
                 </button>
               </div>
             </div>
