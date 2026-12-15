@@ -681,57 +681,26 @@ export function FreightJobTrackingTab({
       return;
     }
 
-    // Stage-Gated Mandatory Document Compliance Check (Enterprise Freight ERP Standard)
+    // Stage-Gated Mandatory Document Compliance Check (driven by Admin Stage Docs Config)
     if (!bypass) {
-      if (currentTab.task_type === "FFD_REVIEW") {
-        const missingFfd = [
-          { code: "CI", name: "Commercial Invoice" },
-          { code: "PL", name: "Packing List" },
-          { code: "BL", name: "Bill of Lading / Transfer Document" },
-        ].find((reqDoc) => !standardDocs.some((d) => d.code === reqDoc.code && d.collected));
-        if (missingFfd) {
-          setMissingDocNotice({ docName: missingFfd.name, docCode: missingFfd.code });
-          setDocWarningModalOpen(true);
-          return;
-        }
-      } else if (currentTab.task_type === "PRO_PERMITS" && !permitNotRequired && !isDry) {
-        const hasPermitDoc = standardDocs.some((d) => d.code === "PRM" && d.collected);
-        if (!hasPermitDoc) {
-          setMissingDocNotice({ docName: "Ministry Import Permit Certificate", docCode: "PRM" });
-          setDocWarningModalOpen(true);
-          return;
-        }
-      } else if (currentTab.task_type === "CUSTOMS_BAYAN") {
-        const hasBayanDoc = standardDocs.some((d) => d.code === "BYN" && d.collected);
-        if (!hasBayanDoc) {
-          setMissingDocNotice({ docName: "Customs Bayan Declaration Entry", docCode: "BYN" });
-          setDocWarningModalOpen(true);
-          return;
-        }
-      } else if (currentTab.task_type === "SHIPPING_LINE_DO") {
-        const hasDoDoc = standardDocs.some((d) => d.code === "DO" && d.collected);
-        if (!hasDoDoc) {
-          setMissingDocNotice({ docName: "Original Shipping Line Delivery Order (DO)", docCode: "DO" });
-          setDocWarningModalOpen(true);
-          return;
-        }
-      } else if (currentTab.task_type === "CCRO") {
-        const hasCcroDoc = standardDocs.some((d) => d.code === "CCRO" && d.collected);
-        if (!hasCcroDoc && containers.length > 0) {
-          setMissingDocNotice({ docName: "Port Police / CCRO Gate Pass", docCode: "CCRO" });
-          setDocWarningModalOpen(true);
-          return;
-        }
-      } else if (currentTab.task_type === "TRANSPORT") {
+      const reqDocsForSubmit = getRequiredDocsForStage(
+        currentTab.task_type,
+        isDry,
+        permitNotRequired,
+        containers.length,
+        (navConfig as any)?.stage_docs_config
+      );
+      const missingReq = reqDocsForSubmit.find(
+        (reqDoc) => !standardDocs.some((d) => d.code === reqDoc.code && d.collected)
+      );
+      if (missingReq) {
+        setMissingDocNotice({ docName: missingReq.name, docCode: missingReq.code });
+        setDocWarningModalOpen(true);
+        return;
+      }
+      if (currentTab.task_type === "TRANSPORT") {
         if (containers.length > 0 && containers.every((c) => !c.TRUCK_PLATE && !c.TRUCK_PLATE_NUMBER)) {
           toast.warning("Please assign a truck & driver to at least one container before completing Transport Dispatch.");
-          return;
-        }
-      } else if (currentTab.task_type === "DC_OFFLOAD") {
-        const hasDcrDoc = standardDocs.some((d) => d.code === "DCR" && d.collected);
-        if (!hasDcrDoc) {
-          setMissingDocNotice({ docName: "DC Receiving Inspection Report", docCode: "DCR" });
-          setDocWarningModalOpen(true);
           return;
         }
       }
@@ -972,19 +941,30 @@ export function FreightJobTrackingTab({
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   }, [doValidityDate, header?.DO_VALIDITY_DATE]);
 
+  const stageDocsConfig = (navConfig as any)?.stage_docs_config as Record<string, string[]> | undefined;
+
   // Standard Documents list for checklist + any additional uploaded files
   const { standardDocs, otherAttachedDocs } = useMemo(() => {
+    const hasConfiguredStageDocs = Boolean(stageDocsConfig && Object.keys(stageDocsConfig).length > 0);
+    const configuredAllRequired = hasConfiguredStageDocs
+      ? new Set(
+          Object.entries(stageDocsConfig!).flatMap(([tt]) =>
+            getRequiredDocsForStage(tt, isDry, permitNotRequired, containers.length, stageDocsConfig).map((d) => d.code)
+          )
+        )
+      : null;
+
     const defaultList = [
-      { code: "CI", name: "Commercial Invoice", mandatory: true },
-      { code: "PL", name: "Packing List", mandatory: true },
-      { code: "BL", name: "Bill of Lading / Transfer Document", mandatory: true },
-      { code: "COO", name: "Certificate of Origin", mandatory: false },
-      { code: "HALAL", name: "Halal Certificate", mandatory: false },
-      { code: "PRM", name: "Ministry Import Permit", mandatory: !isDry && !permitNotRequired },
-      { code: "BYN", name: "Customs Bayan Declaration", mandatory: true },
-      { code: "DO", name: "Delivery Order (DO)", mandatory: true },
-      { code: "CCRO", name: "Port Police / CCRO Pass", mandatory: true },
-      { code: "DCR", name: "DC Receiving Inspection", mandatory: true },
+      { code: "CI", name: "Commercial Invoice", mandatory: configuredAllRequired ? configuredAllRequired.has("CI") : true },
+      { code: "PL", name: "Packing List", mandatory: configuredAllRequired ? configuredAllRequired.has("PL") : true },
+      { code: "BL", name: "Bill of Lading / Transfer Document", mandatory: configuredAllRequired ? configuredAllRequired.has("BL") : true },
+      { code: "COO", name: "Certificate of Origin", mandatory: configuredAllRequired ? configuredAllRequired.has("COO") : false },
+      { code: "HALAL", name: "Halal Certificate", mandatory: configuredAllRequired ? configuredAllRequired.has("HALAL") : false },
+      { code: "PRM", name: "Ministry Import Permit", mandatory: configuredAllRequired ? configuredAllRequired.has("PRM") : (!isDry && !permitNotRequired) },
+      { code: "BYN", name: "Customs Bayan Declaration", mandatory: configuredAllRequired ? configuredAllRequired.has("BYN") : true },
+      { code: "DO", name: "Delivery Order (DO)", mandatory: configuredAllRequired ? configuredAllRequired.has("DO") : true },
+      { code: "CCRO", name: "Port Police / CCRO Pass", mandatory: configuredAllRequired ? configuredAllRequired.has("CCRO") : true },
+      { code: "DCR", name: "DC Receiving Inspection", mandatory: configuredAllRequired ? configuredAllRequired.has("DCR") : true },
     ];
 
     const matchedIndices = new Set<number>();
@@ -1038,7 +1018,7 @@ export function FreightJobTrackingTab({
       });
 
     return { standardDocs: std, otherAttachedDocs: extras };
-  }, [jobDocs, isDry, permitNotRequired]);
+  }, [jobDocs, isDry, permitNotRequired, containers.length, stageDocsConfig]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
