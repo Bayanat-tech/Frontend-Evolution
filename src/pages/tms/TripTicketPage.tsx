@@ -48,9 +48,22 @@ import { FinanceListActionsMenu } from "../../components/finance/FinanceListActi
 import { exportToCsv } from "../../components/ui/ExportCSVButton";
 import { FreightDatePicker } from "../../components/freight/FreightDatePicker";
 import { formatDate } from "../../utils/date";
+import { getDynamicLookup } from "../../api/lookups";
+import { useAuth } from "../../state/AuthContext";
+
+
+const upperRows = (v: unknown): any[] =>
+  ((v as Record<string, unknown>[]) || []).map((row) => {
+    const out: Record<string, unknown> = { ...row };
+    Object.entries(row).forEach(([k, val]) => {
+      out[k.toUpperCase()] = val;
+    });
+    return out;
+  });
 
 export const TripTicketPage: React.FC = () => {
   // Main view state: "list" or "editor"
+  const { user } = useAuth();
   const [viewMode, setViewMode] = useState<"list" | "editor">("list");
   const [statusTab, setStatusTab] = useState<"ALL" | "ACTIVE" | "COMPLETED" | "CANCELLED">("ALL");
   const [search, setSearch] = useState("");
@@ -87,7 +100,7 @@ export const TripTicketPage: React.FC = () => {
     doc_type: "TT",
     doc_no: 0,
     doc_date: new Date().toISOString().substring(0, 10),
-    classification: "NORMAL",
+    classification: "LOCAL",
     start_point: "",
     end_point: "",
     start_date: new Date().toISOString().substring(0, 10),
@@ -115,28 +128,77 @@ export const TripTicketPage: React.FC = () => {
   const [form, setForm] = useState(initialFormState);
 
   // Load all master data & trips
-  const loadData = async () => {
+  // const loadData = async () => {
+  //   try {
+  //     setLoading(true);
+  //     const [tRes, vRes, dRes, trlRes, trnspRes, locRes, custRes, jobRes] = await Promise.allSettled([
+  //      getDynamicLookup({ parameter: "TMS_OP_TRIP_TICKET_LIST", loginid: user?.loginid, code1: user?.company_code }),
+  //       getDynamicLookup({ ...base, parameter: "TMS_VEHICLE_MST" }),
+  //       tmsApi.getDrivers(),
+  //       tmsApi.getTrailers(),
+  //       tmsApi.getTransporters(),
+  //       tmsApi.getLocations(),
+  //       tmsApi.getCustomers(),
+  //       tmsApi.getJobs()
+  //     ]);
+
+  //    if (tRes.status === "fulfilled") {
+  //   const rows = (tRes.value as unknown as Record<string, unknown>[]).map((row) => {
+  //   const out: Record<string, unknown> = { ...row };
+  //   Object.entries(row).forEach(([k, v]) => { out[k.toUpperCase()] = v; });
+  //   return out;
+  //   });
+  //  setTrips(rows as unknown as TMSTripTicket[]);
+  //    }
+  //     if (vRes.status === "fulfilled" && vRes.value.success) setVehicles(vRes.value.data || []);
+  //     if (dRes.status === "fulfilled" && dRes.value.success) setDrivers(dRes.value.data || []);
+  //     if (trlRes.status === "fulfilled" && trlRes.value.success) setTrailers(trlRes.value.data || []);
+  //     if (trnspRes.status === "fulfilled" && trnspRes.value.success) setTransporters(trnspRes.value.data || []);
+  //     if (locRes.status === "fulfilled" && locRes.value.success) setLocations(locRes.value.data || []);
+  //     if (custRes.status === "fulfilled" && custRes.value.success) setCustomers(custRes.value.data || []);
+  //     if (jobRes.status === "fulfilled" && jobRes.value.success) setJobs(jobRes.value.data || []);
+  //   } catch (e: any) {
+  //     console.error("Error loading TMS data:", e);
+  //   } finally {
+  //     setLoading(false);
+  //   }
+  // };
+    const loadData = async () => {
+    const base = { loginid: user?.loginid, code1: user?.company_code };
     try {
       setLoading(true);
       const [tRes, vRes, dRes, trlRes, trnspRes, locRes, custRes, jobRes] = await Promise.allSettled([
-        tmsApi.getTripTickets(),
-        tmsApi.getVehicles(),
-        tmsApi.getDrivers(),
-        tmsApi.getTrailers(),
-        tmsApi.getTransporters(),
-        tmsApi.getLocations(),
-        tmsApi.getCustomers(),
-        tmsApi.getJobs()
+        getDynamicLookup({ ...base, parameter: "TMS_OP_TRIP_TICKET_LIST" }),
+        getDynamicLookup({ ...base, parameter: "TMS_VEHICLE_MST" }),
+        getDynamicLookup({ ...base, parameter: "TMS_DRIVER_MST" }),
+        getDynamicLookup({ ...base, parameter: "TMS_OP_TRAILER_LIST" }),
+        getDynamicLookup({ ...base, parameter: "TMS_TRANSPORTER_LIST" }),
+        getDynamicLookup({ ...base, parameter: "TMS_Source_Destination_location_mst" }),
+        getDynamicLookup({ ...base, parameter: "TMS_OP_CUSTOMER_LIST" }),
+        getDynamicLookup({ ...base, parameter: "TMS_OP_TRANSPORT_REQUEST" }),
       ]);
 
-      if (tRes.status === "fulfilled" && tRes.value.success) setTrips(tRes.value.data || []);
-      if (vRes.status === "fulfilled" && vRes.value.success) setVehicles(vRes.value.data || []);
-      if (dRes.status === "fulfilled" && dRes.value.success) setDrivers(dRes.value.data || []);
-      if (trlRes.status === "fulfilled" && trlRes.value.success) setTrailers(trlRes.value.data || []);
-      if (trnspRes.status === "fulfilled" && trnspRes.value.success) setTransporters(trnspRes.value.data || []);
-      if (locRes.status === "fulfilled" && locRes.value.success) setLocations(locRes.value.data || []);
-      if (custRes.status === "fulfilled" && custRes.value.success) setCustomers(custRes.value.data || []);
-      if (jobRes.status === "fulfilled" && jobRes.value.success) setJobs(jobRes.value.data || []);
+      if (tRes.status === "fulfilled") setTrips(upperRows(tRes.value));
+      if (vRes.status === "fulfilled") setVehicles(upperRows(vRes.value));
+      if (dRes.status === "fulfilled") setDrivers(upperRows(dRes.value));
+      if (trlRes.status === "fulfilled") setTrailers(upperRows(trlRes.value));
+      if (trnspRes.status === "fulfilled") setTransporters(upperRows(trnspRes.value));
+      if (locRes.status === "fulfilled") setLocations(upperRows(locRes.value));
+      if (custRes.status === "fulfilled") setCustomers(upperRows(custRes.value));
+      if (jobRes.status === "fulfilled") {
+        // Job reference = Transport Request doc no
+        setJobs(
+          upperRows(jobRes.value).map((r) => ({
+            JOB_NO: r.DOC_NO,
+            DOC_DATE: r.DOC_DATE,
+            REQUESTED_BY: r.REQUESTED_BY,
+            REMARKS: r.REMARKS,
+          })),
+        );
+      }
+      [tRes, vRes, dRes, trlRes, trnspRes, locRes, custRes, jobRes].forEach((r) => {
+        if (r.status === "rejected") console.error("TMS lookup failed:", r.reason);
+      });
     } catch (e: any) {
       console.error("Error loading TMS data:", e);
     } finally {
@@ -144,9 +206,7 @@ export const TripTicketPage: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    loadData();
-  }, []);
+ useEffect(() => { loadData(); }, [user?.company_code]);
 
   // Filtered trips for listing
   const filteredTrips = useMemo(() => {
@@ -178,32 +238,53 @@ export const TripTicketPage: React.FC = () => {
   const cancelledCount = useMemo(() => trips.filter((t) => t.CANCELLED === "Y").length, [trips]);
 
   // Open New Form
-  const openNew = () => {
-    const defaultDriver = drivers.length > 0 ? drivers[0].EMP_ID : "";
-    const defaultVehicle = vehicles.length > 0 ? vehicles[0].VEHICLE_NO : "";
-    const defaultStartPoint = locations.length > 0 ? locations[0].POINT_CODE : "";
-    const defaultEndPoint = locations.length > 1 ? locations[1].POINT_CODE : defaultStartPoint;
+  // const openNew = () => {
+  //   const defaultDriver = drivers.length > 0 ? drivers[0].EMP_ID : "";
+  //   const defaultVehicle = vehicles.length > 0 ? vehicles[0].VEHICLE_NO : "";
+  //   const defaultStartPoint = locations.length > 0 ? locations[0].POINT_CODE : "";
+  //   const defaultEndPoint = locations.length > 1 ? locations[1].POINT_CODE : defaultStartPoint;
 
+  //   setForm({
+  //     ...initialFormState,
+  //     emp_id: defaultDriver,
+  //     vehicle_code: defaultVehicle,
+  //     start_point: defaultStartPoint,
+  //     end_point: defaultEndPoint,
+  //     items: [
+  //       {
+  //         serial_no: 1,
+  //         container_no: "",
+  //         container_size: "40",
+  //         container_type: "STANDARD",
+  //         seal_no: "",
+  //         start_point: defaultStartPoint,
+  //         end_point: defaultEndPoint,
+  //         cust_code: "",
+  //         order_no: "",
+  //         remarks: ""
+  //       }
+  //     ]
+  //   });
+  //   setViewMode("editor");
+  // };
+
+    const openNew = () => {
     setForm({
       ...initialFormState,
-      emp_id: defaultDriver,
-      vehicle_code: defaultVehicle,
-      start_point: defaultStartPoint,
-      end_point: defaultEndPoint,
       items: [
         {
           serial_no: 1,
           container_no: "",
-          container_size: "40 FT",
+          container_size: 40,
           container_type: "STANDARD",
           seal_no: "",
-          start_point: defaultStartPoint,
-          end_point: defaultEndPoint,
+          start_point: "",
+          end_point: "",
           cust_code: "",
           order_no: "",
-          remarks: ""
-        }
-      ]
+          remarks: "",
+        },
+      ],
     });
     setViewMode("editor");
   };
@@ -220,7 +301,7 @@ export const TripTicketPage: React.FC = () => {
           doc_type: h.DOC_TYPE || "TT",
           doc_no: h.DOC_NO || trip.DOC_NO,
           doc_date: h.DOC_DATE ? h.DOC_DATE.substring(0, 10) : trip.DOC_DATE?.substring(0, 10) || "",
-          classification: h.CLASSIFICATION || trip.CLASSIFICATION || "NORMAL",
+          classification: h.CLASSIFICATION || trip.CLASSIFICATION || "LOCAL",
           start_point: h.START_POINT || trip.START_POINT || "",
           end_point: h.END_POINT || trip.END_POINT || "",
           start_date: h.START_DATE ? h.START_DATE.substring(0, 10) : trip.START_DATE?.substring(0, 10) || "",
@@ -246,7 +327,7 @@ export const TripTicketPage: React.FC = () => {
             {
               serial_no: 1,
               container_no: trip.CONTAINER_NO || "",
-              container_size: "40 FT",
+              container_size: "40",
               container_type: "STANDARD",
               seal_no: "",
               start_point: trip.START_POINT || "",
@@ -272,7 +353,7 @@ export const TripTicketPage: React.FC = () => {
             {
               serial_no: 1,
               container_no: trip.CONTAINER_NO || "",
-              container_size: "40 FT",
+              container_size: "40",
               container_type: "STANDARD",
               seal_no: "",
               start_point: trip.START_POINT || "",
@@ -315,7 +396,7 @@ export const TripTicketPage: React.FC = () => {
         {
           serial_no: nextSno,
           container_no: "",
-          container_size: "40 FT",
+          container_size: "40",
           container_type: "STANDARD",
           seal_no: "",
           start_point: prev.start_point || "",
@@ -384,24 +465,65 @@ export const TripTicketPage: React.FC = () => {
   };
 
   // Confirm Trip
+  // const handleConfirmSubmit = async (e: React.FormEvent) => {
+  //   e.preventDefault();
+  //   const docNo = confirmModal?.DOC_NO || form.doc_no;
+  //   if (!docNo) return;
+  //   try {
+  //     const res = await tmsApi.confirmTripTicket(docNo, confirmData);
+  //     if (res.success) {
+  //       setNotice({ type: "success", message: `Trip Ticket TT-${docNo} completed and confirmed!` });
+  //       setConfirmModal(null);
+  //       await loadData();
+  //       if (viewMode === "editor") setViewMode("list");
+  //     } else {
+  //       setNotice({ type: "error", message: res.message });
+  //     }
+  //   } catch (e: any) {
+  //     setNotice({ type: "error", message: e.message });
+  //   }
+  // };
+
   const handleConfirmSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const docNo = confirmModal?.DOC_NO || form.doc_no;
-    if (!docNo) return;
-    try {
-      const res = await tmsApi.confirmTripTicket(docNo, confirmData);
-      if (res.success) {
-        setNotice({ type: "success", message: `Trip Ticket TT-${docNo} completed and confirmed!` });
-        setConfirmModal(null);
-        await loadData();
-        if (viewMode === "editor") setViewMode("list");
-      } else {
-        setNotice({ type: "error", message: res.message });
-      }
-    } catch (e: any) {
-      setNotice({ type: "error", message: e.message });
+  e.preventDefault();
+    const startReading = Number(
+    confirmModal?.START_METER_READING ?? (confirmModal as any)?.start_meter_reading ?? 0,
+  );
+
+  const docNo = confirmModal?.DOC_NO || form.doc_no;
+  if (!docNo) return;
+
+  // Validate End Meter Reading
+ // if (Number(confirmData.end_meter_reading) <=Number(confirmModal?.START_METER_READING || 0) ) {
+
+      if (Number(confirmData.end_meter_reading) <= startReading) {
+    setNotice({
+      type: "error",
+      message: "End meter must be greater than start meter.",
+    });
+    return;
+  }
+
+  try {
+    const res = await tmsApi.confirmTripTicket(docNo, confirmData);
+
+    if (res.success) {
+      setNotice({
+        type: "success",
+        message: `Trip Ticket TT-${docNo} completed and confirmed!`,
+      });
+
+      setConfirmModal(null);
+      await loadData();
+
+      if (viewMode === "editor") setViewMode("list");
+    } else {
+      setNotice({ type: "error", message: res.message });
     }
-  };
+  } catch (e: any) {
+    setNotice({ type: "error", message: e.message });
+  }
+};
 
   // Cancel Trip
   const handleCancelSubmit = async (e: React.FormEvent) => {
@@ -474,13 +596,18 @@ export const TripTicketPage: React.FC = () => {
         accessorKey: "START_POINT",
         header: "ROUTE (FROM -> TO)",
         size: 200,
-        cell: ({ row }) => (
-          <div className="font-medium text-xs">
-            <span className="text-slate-800 font-semibold">{row.original.START_POINT || "Origin"}</span>
-            <span className="text-slate-400 mx-1">&rarr;</span>
-            <span className="text-[#00378C] font-semibold">{row.original.END_POINT || "Destination"}</span>
-          </div>
-        ),
+        cell: ({ row }) => {
+          const from = row.original.START_POINT;
+          const to = row.original.END_POINT;
+          if (!from && !to) return <span className="text-slate-400">—</span>;
+          return (
+            <div className="font-medium text-xs">
+              <span className="text-slate-800 font-semibold">{from || "—"}</span>
+              <span className="text-slate-400 mx-1">&rarr;</span>
+              <span className="text-[#00378C] font-semibold">{to || "—"}</span>
+            </div>
+          );
+        },
       },
       {
         accessorKey: "START_METER_READING",
@@ -500,11 +627,14 @@ export const TripTicketPage: React.FC = () => {
         accessorKey: "TOTAL_KM",
         header: "TOTAL KM",
         size: 110,
-        cell: ({ getValue }) => {
-          const km = Number(getValue() || 0);
+        cell: ({ row }) => {
+          const s = Number(row.original.START_METER_READING || 0);
+          const e = Number(row.original.END_METER_READING || 0);
+          const km = Number(row.original.TOTAL_KM || 0) || (e > s ? e - s : 0);
+          if (km <= 0) return <span className="block text-right text-slate-400">—</span>;
           return (
             <span className="inline-block px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-800 font-bold font-mono text-right w-full">
-              {km > 0 ? `${km.toLocaleString()} KM` : "0 KM"}
+              {km.toLocaleString()} KM
             </span>
           );
         },
@@ -578,9 +708,9 @@ export const TripTicketPage: React.FC = () => {
                     onClick={() => {
                       setConfirmModal(t);
                       setConfirmData({
-                        end_meter_reading: (t.START_METER_READING || 0) + 150,
+                        end_meter_reading: 0,
                         confirm_date: new Date().toISOString().substring(0, 10),
-                        confirm_remarks: "Trip completed",
+                        confirm_remarks: "",
                       });
                     }}
                     className="px-2 py-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition inline-flex items-center gap-1"
@@ -631,42 +761,38 @@ export const TripTicketPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setStatusTab("ALL")}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                    statusTab === "ALL" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                  }`}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition ${statusTab === "ALL" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600 hover:text-slate-900"
+                    }`}
                 >
                   All ({trips.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setStatusTab("ACTIVE")}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                    statusTab === "ACTIVE"
+                  className={`px-2.5 py-1 rounded-md font-semibold transition ${statusTab === "ACTIVE"
                       ? "bg-amber-500 text-white shadow-2xs"
                       : "text-amber-700 hover:text-amber-900"
-                  }`}
+                    }`}
                 >
                   Active ({activeCount})
                 </button>
                 <button
                   type="button"
                   onClick={() => setStatusTab("COMPLETED")}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                    statusTab === "COMPLETED"
+                  className={`px-2.5 py-1 rounded-md font-semibold transition ${statusTab === "COMPLETED"
                       ? "bg-emerald-600 text-white shadow-2xs"
                       : "text-emerald-700 hover:text-emerald-900"
-                  }`}
+                    }`}
                 >
                   Completed ({completedCount})
                 </button>
                 <button
                   type="button"
                   onClick={() => setStatusTab("CANCELLED")}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                    statusTab === "CANCELLED"
+                  className={`px-2.5 py-1 rounded-md font-semibold transition ${statusTab === "CANCELLED"
                       ? "bg-rose-600 text-white shadow-2xs"
                       : "text-rose-700 hover:text-rose-900"
-                  }`}
+                    }`}
                 >
                   Cancelled ({cancelledCount})
                 </button>
@@ -684,7 +810,7 @@ export const TripTicketPage: React.FC = () => {
               <FinanceListActionsMenu
                 fyPeriod=""
                 fyPeriods={[]}
-                onFyPeriodChange={() => {}}
+                onFyPeriodChange={() => { }}
                 onExport={() =>
                   exportToCsv(
                     filteredTrips,
@@ -766,11 +892,17 @@ export const TripTicketPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setConfirmModal(form as any);
+                    // setConfirmData({
+                    //   end_meter_reading: form.end_meter_reading || (form.start_meter_reading + 100),
+                    //   confirm_date: new Date().toISOString().substring(0, 10),
+                    //   confirm_remarks: "Completed trip"
+                    // });
+
                     setConfirmData({
-                      end_meter_reading: form.end_meter_reading || (form.start_meter_reading + 100),
-                      confirm_date: new Date().toISOString().substring(0, 10),
-                      confirm_remarks: "Completed trip"
-                    });
+  end_meter_reading: form.end_meter_reading || 0,
+  confirm_date: new Date().toISOString().substring(0, 10),
+  confirm_remarks: "",
+});
                   }}
                   className="rounded-full px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
                 >
@@ -811,7 +943,7 @@ export const TripTicketPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setViewMode("list")}
-                className="rounded-full border border-slate-300 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold px-3 py-1 transition"
+                className="rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold px-3 py-1 transition"
               >
                 Close
               </button>
@@ -1213,9 +1345,7 @@ export const TripTicketPage: React.FC = () => {
                           >
                             <option value="20 FT">20 FT</option>
                             <option value="40 FT">40 FT</option>
-                            <option value="45 FT">45 FT</option>
-                            <option value="LCL">LCL</option>
-                            <option value="BULK">BULK</option>
+                            <option value="45 FT">45 FT</option>                          
                           </select>
                         </td>
 
@@ -1231,6 +1361,11 @@ export const TripTicketPage: React.FC = () => {
                             <option value="REFER">REFER</option>
                             <option value="OPEN TOP">OPEN TOP</option>
                             <option value="FLAT RACK">FLAT RACK</option>
+                             <option value="HIGHCUBE">HIGH CUBE REF</option>           
+                               <option value="HIGHCUBE">MAIN DECK PAL</option>
+                                <option value="HIGHCUBE">LOWER DECK PAL</option>
+                                 <option value="HIGHCUBE">LD-2</option>
+                                  <option value="HIGHCUBE">LD-3</option>
                           </select>
                         </td>
 
@@ -1380,7 +1515,13 @@ export const TripTicketPage: React.FC = () => {
                 />
                 <span className="text-[10px] text-slate-500 mt-0.5 block">
                   Start reading was:{" "}
-                  <strong>{Number(confirmModal.START_METER_READING || 0).toLocaleString()} KM</strong>
+                  {/* <strong>{Number(confirmModal.START_METER_READING || 0).toLocaleString()} KM</strong> */}
+                  <strong>
+  {Number(
+    confirmModal.START_METER_READING ?? (confirmModal as any).start_meter_reading ?? 0,
+  ).toLocaleString()}{" "}
+  KM
+</strong>
                 </span>
               </div>
 

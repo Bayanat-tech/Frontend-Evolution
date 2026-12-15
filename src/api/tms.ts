@@ -67,7 +67,7 @@ export interface TMSTripTicketDetail {
   CONTAINER_NO?: string;
   container_no?: string;
   CONTAINER_SIZE?: string;
-  container_size?: string;
+  container_size?: string | number;
   CONTAINER_TYPE?: string;
   container_type?: string;
   SEAL_NO?: string;

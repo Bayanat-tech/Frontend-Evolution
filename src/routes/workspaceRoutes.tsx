@@ -430,7 +430,31 @@ const tmsRoutes: WorkspaceRoute[] = [
     element: () => <WmsBillingActPage />,
   },
 
-
+{
+  name: "TMS Department Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "department"),
+  element: () => <WmsSimpleMasterPage key="tms-department" config={wmsSimpleMasterConfigs.department} />,
+},
+{
+  name: "TMS Salesman Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "salesman"),
+  element: () => <WmsSimpleMasterPage key="tms-salesman" config={wmsSimpleMasterConfigs.salesman} />,
+},
+{
+  name: "TMS UOC Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "uoc"),
+  element: () => <WmsSimpleMasterPage key="tms-uoc" config={wmsSimpleMasterConfigs.uoc} />,
+},
+{
+  name: "TMS MOC Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "moc"),
+  element: () => <WmsSimpleMasterPage key="tms-moc" config={wmsSimpleMasterConfigs.moc} />,
+},
+{
+  name: "TMS MOC2 Master",
+  match: ({ pathname }) => isTmsMasterRoute(pathname, "moc2"),
+  element: () => <WmsSimpleMasterPage key="tms-moc2" config={wmsSimpleMasterConfigs.moc2} />,
+},
 
 
 
