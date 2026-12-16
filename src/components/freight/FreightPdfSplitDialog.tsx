@@ -24,15 +24,15 @@ type Props = {
 };
 
 const DEFAULT_DOC_TYPES = [
-  { doc_nr: "DOC-01", doc_type: "Commercial Invoice", aliases: ["COMMERCIAL_INVOICE", "INVOICE"] },
-  { doc_nr: "DOC-02", doc_type: "Packing List", aliases: ["PACKING_LIST", "PACKLIST"] },
-  { doc_nr: "DOC-03", doc_type: "Bill of Lading / Airway Bill", aliases: ["BILL_OF_LADING", "BL", "AWB"] },
-  { doc_nr: "DOC-04", doc_type: "Certificate of Origin", aliases: ["CERTIFICATE_OF_ORIGIN", "COO"] },
-  { doc_nr: "DOC-05", doc_type: "Ministry Import Permit", aliases: ["PERMIT", "PRO_PERMITS"] },
-  { doc_nr: "DOC-06", doc_type: "Customs Bayan Declaration", aliases: ["BAYAN", "CUSTOMS_BAYAN"] },
-  { doc_nr: "DOC-07", doc_type: "Delivery Order (DO)", aliases: ["DO", "SHIPPING_LINE_DO"] },
-  { doc_nr: "DOC-08", doc_type: "Port Police / CCRO Pass", aliases: ["CCRO"] },
-  { doc_nr: "DOC-09", doc_type: "DC Receiving Inspection", aliases: ["DC_OFFLOAD", "DC"] },
+  { doc_nr: "CI", doc_type: "Commercial Invoice", aliases: ["COMMERCIAL_INVOICE", "INVOICE"] },
+  { doc_nr: "PL", doc_type: "Packing List", aliases: ["PACKING_LIST", "PACKLIST"] },
+  { doc_nr: "BL", doc_type: "Bill of Lading / Airway Bill", aliases: ["BILL_OF_LADING", "BL", "AWB"] },
+  { doc_nr: "COO", doc_type: "Certificate of Origin", aliases: ["CERTIFICATE_OF_ORIGIN", "COO"] },
+  { doc_nr: "PRM", doc_type: "Ministry Import Permit", aliases: ["PERMIT", "PRO_PERMITS"] },
+  { doc_nr: "BYN", doc_type: "Customs Bayan Declaration", aliases: ["BAYAN", "CUSTOMS_BAYAN"] },
+  { doc_nr: "DO", doc_type: "Delivery Order (DO)", aliases: ["DO", "SHIPPING_LINE_DO"] },
+  { doc_nr: "CCRO", doc_type: "Port Police / CCRO Pass", aliases: ["CCRO"] },
+  { doc_nr: "DCR", doc_type: "DC Receiving Inspection", aliases: ["DC_OFFLOAD", "DC"] },
   { doc_nr: "MISC", doc_type: "Miscellaneous / Other", aliases: ["MISC", "MISCELLANEOUS"] },
 ];
 

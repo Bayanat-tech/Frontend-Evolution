@@ -4,6 +4,7 @@ import {
   forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
   type ReactNode,
 } from "react";
+import { api } from "../../../api/client";
 import { getDynamicLookup, type LookupRow } from "../../../api/lookups";
 import hrSalaryAdvDedServiceInstance from "../../../api/hr/upsertHrSalaryAdvDed";
 import { useToast } from "../../../components/ui/AlertToast";
@@ -250,15 +251,9 @@ const mapDetailRows = (rows: any[]): AbsentMemoDetailRow[] =>
     cancel: String(row?.cancel_status ?? row?.CANCEL_STATUS ?? (row?.deduct_from_leave === "Y" ? "Yes" : "No")),
   }));
 
-// NOTE: change these two helpers if your AuthContext user uses different keys.
-// (Check with: console.log("auth user:", user))
-const getUserName = (user?: any): string =>
-  normalizeValue(user?.name ?? user?.full_name ?? user?.username ?? "");
-const getUserDesignation = (user?: any): string =>
-  normalizeValue(user?.designation ?? user?.desg_name ?? "");
-
-// `user` is passed only in "add" mode, so old memos never get the login user's name by accident.
-const getInitialFormValues = (rowData?: any, user?: any): AbsentMemoFormState => ({
+// Initial form values come only from the saved row. In add mode the From / Signatory
+// fields start empty and are filled from the HR Manager lookup (see useEffect below).
+const getInitialFormValues = (rowData?: any): AbsentMemoFormState => ({
   docNo: normalizeValue(rowData?.docNo ?? rowData?.doc_no),
   docType: toDocTypeCode(rowData?.docType ?? rowData?.doc_type),
   docDate: toApiDateInput(rowData?.docDate ?? rowData?.doc_date) || new Date().toISOString().slice(0, 10),
@@ -270,14 +265,10 @@ const getInitialFormValues = (rowData?: any, user?: any): AbsentMemoFormState =>
   remarks1: normalizeValue(rowData?.remarks1 ?? rowData?.remarks_1),
   remarks2: normalizeValue(rowData?.remarks2 ?? rowData?.remarks_2),
 
-  nameFrom:
-    normalizeValue(rowData?.nameFrom ?? rowData?.name_from) || getUserName(user),
-  addrFrom:
-    normalizeValue(rowData?.addrFrom ?? rowData?.addr_from) || "",
-  signatoryName:
-    normalizeValue(rowData?.signatoryName ?? rowData?.signatory_name) || getUserName(user),
-  signatoryPosition:
-    normalizeValue(rowData?.signatoryPosition ?? rowData?.signatory_position) || getUserDesignation(user),
+  nameFrom: normalizeValue(rowData?.nameFrom ?? rowData?.name_from),
+  addrFrom: normalizeValue(rowData?.addrFrom ?? rowData?.addr_from),
+  signatoryName: normalizeValue(rowData?.signatoryName ?? rowData?.signatory_name),
+  signatoryPosition: normalizeValue(rowData?.signatoryPosition ?? rowData?.signatory_position),
 });
 
 /* ─────────────────────────────────────────────────────────────
@@ -296,23 +287,50 @@ const AddAbsentMemoPage = forwardRef<AbsentMemoFormHandle, Props>(function AddAb
   const toastRef = useRef(toast);
   toastRef.current = toast;
 
-  const [form, setForm] = useState<AbsentMemoFormState>(() =>
-    getInitialFormValues(existingData, isEdit ? undefined : user),
-  );
+  const [form, setForm] = useState<AbsentMemoFormState>(() => getInitialFormValues(existingData));
   const [detailRows, setDetailRows] = useState<AbsentMemoDetailRow[]>([]);
   const [showHeader, setShowHeader] = useState(true);
   const [employeeName, setEmployeeName] = useState("");
 
-  // If the user object loads after the form is created (add mode only), fill the blanks.
+  // Add mode: pre-fill From / Signatory with the HR Manager from HR_DUTY_IN_CHARGE.
+  //   Name From / Signatory Name       ← emp_name
+  //   Addr From / Signatory Position   ← designation (HR Manager)
+  // `prev.x || value` keeps anything the user has already typed. Edit mode is skipped
+  // so saved memos keep their stored values.
   useEffect(() => {
-    if (isEdit || !user) return;
-    setForm((prev) => ({
-      ...prev,
-      nameFrom: prev.nameFrom || getUserName(user),
-      signatoryName: prev.signatoryName || getUserName(user),
-      signatoryPosition: prev.signatoryPosition || getUserDesignation(user),
-    }));
-  }, [user, isEdit]);
+    if (isEdit || !user?.company_code) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        // escape quotes defensively since the SQL is built as a string
+        const company = String(user.company_code).replace(/'/g, "''");
+        const res = await api.post("/api/wms/inbound/executeRawSql", {
+          raw_sql: `SELECT ASSIGNED_USER, USER_DESIGNATION FROM HR_DUTY_IN_CHARGE WHERE COMPANY_CODE = '${company}' AND UPPER(TRIM(USER_DESIGNATION)) = 'HR MANAGER' AND ROWNUM = 1`,
+        });
+        const rows = Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [];
+        const hr = (rows[0] ?? null) as Record<string, unknown> | null;
+        if (!hr || cancelled) return;
+
+        const name = normalizeValue(hr.ASSIGNED_USER ?? hr.assigned_user);
+        const desig = normalizeValue(hr.user_designation ?? hr.USER_DESIGNATION);
+
+        setForm((prev) => ({
+          ...prev,
+          nameFrom: prev.nameFrom || name,
+          addrFrom: prev.addrFrom || desig,
+          signatoryName: prev.signatoryName || name,
+          signatoryPosition: prev.signatoryPosition || desig,
+        }));
+      } catch (error) {
+        console.error("HR manager lookup failed:", error);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isEdit, user?.loginid, user?.company_code]);
 
   // Caches the in-flight/resolved *promise* per employee, so several rows
   // asking for the same employee share a single request.

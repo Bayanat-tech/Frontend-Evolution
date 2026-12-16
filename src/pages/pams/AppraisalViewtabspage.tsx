@@ -44,7 +44,7 @@ interface DocInfo {
   rejectBy: string;
   nextActionByName: string;
 }
-
+const COMMENT_EXEMPT_IDS = ["2018030473", "2021060535", "2010080001"];
 const BTN_BLUE = "rounded-full bg-blue-600 text-white shadow-md disabled:opacity-60 px-1.5 py-0.5 text-[11px] gap-1";
 const scrollTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
@@ -59,24 +59,17 @@ function num(val: unknown): number {
 function normAction(val: unknown): string {
   return text(val).toUpperCase().replace(/[\s_]/g, "");
 }
-
-function calcFinalRating(
-  taskTotal: number, charTotal: number, goalTotal: number, skillTotal: number,
-  cfg?: WeightageConfig
-): number | null {
+const TASK_PCT = 70;
+const CHAR_PCT = 30;
+function calcFinalRating(taskTotal: number, charTotal: number): number | null {
   const parts = [
-    { score: Number(taskTotal || 0), pct: Number(cfg?.taskPct) || 0 },
-    { score: Number(charTotal || 0), pct: Number(cfg?.charPct) || 0 },
-    { score: Number(goalTotal || 0), pct: Number(cfg?.goalPct) || 0 },
-    { score: Number(skillTotal || 0), pct: Number(cfg?.skillPct) || 0 },
+    { score: Number(taskTotal || 0), pct: TASK_PCT },
+    { score: Number(charTotal || 0), pct: CHAR_PCT },
   ].filter((p) => p.score > 0);
 
   if (parts.length === 0) return null;
   const totalWt = parts.reduce((a, p) => a + p.pct, 0);
-  const raw = totalWt > 0
-    ? parts.reduce((a, p) => a + p.score * p.pct, 0) / totalWt
-    : parts.reduce((a, p) => a + p.score, 0) / parts.length;
-  return Math.round(raw);
+  return Math.round(parts.reduce((a, p) => a + p.score * p.pct, 0) / totalWt);
 }
 
 function getRatingMeta(rating: number): { label: string; numColor: string; labelColor: string } {
@@ -306,11 +299,8 @@ const AppraisalViewTabsPage: React.FC = () => {
   const [sentBackReason, setSentBackReason] = useState("");
   const [sentBackLevels, setSentBackLevels] = useState<SentBackLevel[]>([]);
   const [sentBackLoading, setSentBackLoading] = useState(false);
-
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
-
-  // Spinner ke liye: kaun sa action chal raha hai. Buttons disable nahi hote.
   const [savingAction, setSavingAction] = useState<ActionKey | null>(null);
   const busyRef = useRef(false);
 
@@ -332,13 +322,9 @@ const AppraisalViewTabsPage: React.FC = () => {
   const [showLogDialog, setShowLogDialog] = useState(false);
   const [userFlowLevel, setUserFlowLevel] = useState<number>(0);
   const APPROVER_IDS = ["2018030473", "2010090086", "2010080001", "2021060535"];
-  const [weightageConfig, setWeightageConfig] = useState<WeightageConfig>({
-    taskPct: 70,
-    charPct: 10,
-    goalPct: 10,
-    skillPct: 10,
-    isHrDefined: false,
-  });
+  const [weightageConfig] = useState<WeightageConfig>({
+  taskPct: 70, charPct: 30, goalPct: 0, skillPct: 0, isHrDefined: false,
+});
 
   const taskRowsRef = useRef<Row[]>([]);
   const charRowsRef = useRef<Row[]>([]);
@@ -366,7 +352,7 @@ const AppraisalViewTabsPage: React.FC = () => {
     showActionButtons && !isFinalized && isApprover && isMyTurn;
   const showSaveSubmitButtons =
     showActionButtons && !isFinalized && !showApproveRejectButtons && !APPROVER_IDS.includes(loginKey) && isMyTurn;
-  const finalRating = calcFinalRating(taskTotal, characterTotal, goalTotal, skillTotal, weightageConfig);
+  const finalRating = calcFinalRating(taskTotal, characterTotal);
   const showFinalRating = finalRating !== null;
   const showSendBack = flowLevel > 0;
 
@@ -391,17 +377,12 @@ const AppraisalViewTabsPage: React.FC = () => {
       if (!prefetchedRow) setLoading(true); else setBackgroundRefreshing(true);
       try {
         const fallbackPeriod = prefetchedRow ? text(prefetchedRow.PERIOD_NUMBER) : "";
-        const [flowRes, commentRes, historyRes] = await Promise.all([
-          pamsSelect({ parameter: "get_appraisal_flow_level", loginid, code1: docNo }),
-          pamsSelect({ parameter: "appraisal_comments", loginid, code1: docNo }),
-          pamsSelect({ parameter: "get_appraisal_flow_with_name", loginid, code1: docNo }),
-        ]);
+       const [flowRes, historyRes] = await Promise.all([
+  pamsSelect({ parameter: "get_appraisal_flow_level", loginid, code1: docNo }),
+  pamsSelect({ parameter: "get_appraisal_flow_with_name", loginid, code1: docNo }),
+]);
         const docPeriod = text(flowRes[0]?.PERIOD_NUMBER) || fallbackPeriod;
         setPeriodNumber(docPeriod);
-
-        const weightageRes = await pamsSelect({
-          parameter: "Trn_weightage", loginid, code1: companyCode, code2: docPeriod,
-        });
 
         let currentFlowLevel = 0, nextActionByLocal = "";
         if (flowRes.length > 0) {
@@ -426,18 +407,6 @@ const AppraisalViewTabsPage: React.FC = () => {
           }));
         }
 
-        if (weightageRes.length > 0) {
-          const w = weightageRes[0] as Row;
-          const taskPct = num(w.TASK_WEIGHTAGE);
-          const charPct = num(w.CHARACTER_WEIGHTAGE);
-          const goalPct = num(w.GOAL_WEIGHTAGE);
-          const skillPct = num(w.SKILL_WEIGHTAGE);
-          const sum = taskPct + charPct + goalPct + skillPct;
-          if (sum > 0) {
-            setWeightageConfig({ taskPct, charPct, goalPct, skillPct, isHrDefined: true });
-          }
-        }
-
         const isMyTurnLocal = nextActionByLocal === loginid.trim().toUpperCase();
         if (isMyTurnLocal) setUserFlowLevel(0);
         else {
@@ -446,15 +415,6 @@ const AppraisalViewTabsPage: React.FC = () => {
             (h) => text(h.ACTION_BY).trim().toUpperCase() === loginid.trim().toUpperCase()
           );
           setUserFlowLevel(myAction ? num(myAction.FLOW_LEVEL) : currentFlowLevel);
-        }
-
-        if (commentRes.length > 0) {
-          appraiserCommentRef.current = {
-  text: text(commentRes[0].APPRAISER_COMMENTS),
-};
-appraiseeCommentRef.current = {
-  text: text(commentRes[0].APPRAISEE_COMMENTS),
-};
         }
       } catch { /* silent */ }
       finally { setLoading(false); setBackgroundRefreshing(false); }
@@ -512,12 +472,15 @@ appraiseeCommentRef.current = { text: appraiseeComment };
       console.error("Failed to load comments for validation:", error);
     }
 
-    if (isEmployee) {
-      if (!appraiseeComment) missing.push("Comments — Appraisee comment is required");
-    } else {
-      if (!appraiserComment) missing.push("Comments — Appraiser comment is required");
-    }
-    return missing;
+    const isCommentExempt = COMMENT_EXEMPT_IDS.includes(loginid.trim());
+if (!isCommentExempt) {
+  if (isEmployee) {
+    if (!appraiseeComment) missing.push("Comments — Appraisee comment is required");
+  } else {
+    if (!appraiserComment) missing.push("Comments — Appraiser comment is required");
+  }
+}
+return missing;
   };
 
     const saveComment = async (type: "APPRAISER" | "APPRAISEE", commentText: string) => {
@@ -526,13 +489,13 @@ appraiseeCommentRef.current = { text: appraiseeComment };
       loginid,
       val1s1: docNo,
       val1s2: employeeCode,
-      val1s3: "0", // unused, backend ise nahi padhta
+      val1s3: "0", 
       val1s4: type,
       val1s5: commentText,
     });
   };
 
-  // Asli kaam (busy guard ke bahar). Error throw karta hai, caller handle karta hai.
+
   const runAction = async (action: "D" | "S" | "A" | "R", reason = "") => {
     if (action === "D" || action === "S" || action === "A") {
       const allRows = [
@@ -595,25 +558,32 @@ appraiseeCommentRef.current = { text: appraiseeComment };
     }
   };
 
-  // Submit: pehle validation, phir submit
-  const handleSubmitClick = async () => {
-    if (isReadOnly) return;
-    if (!beginBusy("S")) return;
-    setNotice(null);
-    try {
-      const missing = await validateBeforeSubmit();
-      if (missing.length > 0) {
-        setNotice({ type: "warning", message: "Please fill before submitting: " + missing.join(" | ") });
-        return;
-      }
-      await runAction("S");
-    } catch (error) {
-      console.error("Submit validation error:", error);
-      setNotice({ type: "error", message: "Unable to validate appraisal comments. Please try again." });
-    } finally {
-      endBusy();
+  const handleValidatedAction = async (action: "S" | "A") => {
+  if (isReadOnly) return;
+  if (!beginBusy(action)) return;
+  setNotice(null);
+  try {
+    const missing = await validateBeforeSubmit();
+    if (missing.length > 0) {
+      setNotice({
+        type: "warning",
+        message:
+          `Please fill before ${action === "S" ? "submitting" : "approving"}: ` +
+          missing.join(" | "),
+      });
+      return;
     }
-  };
+    await runAction(action);
+  } catch (error) {
+    console.error("Validated action error:", error);
+    setNotice({
+      type: "error",
+      message: error instanceof Error ? error.message : "Something went wrong. Please try again.",
+    });
+  } finally {
+    endBusy();
+  }
+};
 
   const openRejectDialog = () => {
     setRejectReason("");
@@ -814,7 +784,7 @@ const handleAppraiseeCommentChange = useCallback((val: string) => {
                   type="button"
                   className={BTN_BLUE}
                   style={ACTION_BTN}
-                  onClick={() => { scrollTop(); void handleSubmitClick(); }}
+                 onClick={() => { scrollTop(); void handleValidatedAction("S"); }}
                 >
                   {savingAction === "S"
                     ? <Loader2 size={ICON_SIZE} className="animate-spin" />
@@ -841,7 +811,7 @@ const handleAppraiseeCommentChange = useCallback((val: string) => {
                   type="button"
                   className={BTN_BLUE}
                   style={ACTION_BTN}
-                  onClick={() => { scrollTop(); void handleAction("A"); }}
+                  onClick={() => { scrollTop(); void handleValidatedAction("A"); }}
                 >
                   {savingAction === "A"
                     ? <Loader2 size={ICON_SIZE} className="animate-spin" />

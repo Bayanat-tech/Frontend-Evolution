@@ -22,6 +22,7 @@ import { FreightDashboardPanel, FreightFilterBar } from "./FreightDashboardPanel
 import { FreightTrackerDashboardPanel } from "./FreightTrackerDashboardPanel";
 import { FreightProQueuePage } from "./FreightProQueuePage";
 import { FreightDcStationPage } from "./FreightDcStationPage";
+import { FreightCustomerPortalPage } from "./FreightCustomerPortalPage";
 import { FreightNotificationDrawer } from "./FreightNotificationDrawer";
 import { FreightTrackerSettingsDialog } from "./FreightTrackerSettingsDialog";
 import { Settings } from "lucide-react";
@@ -69,7 +70,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
   const loginId = String(userRecord.loginid || userRecord.user_id || "admin");
 
   const [activeView, setActiveView] = useState<"dashboard" | "control-center">("dashboard");
-  const [dashboardTab, setDashboardTab] = useState<"tracker" | "pro-queue" | "dc-station" | "commercial">("tracker");
+  const [dashboardTab, setDashboardTab] = useState<"customer-portal" | "tracker" | "pro-queue" | "dc-station" | "commercial">("tracker");
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -138,24 +139,25 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
         )}
       </div>
       {activeView === "dashboard" && (
-          <div className="flex items-center gap-3">
-            <FreightNotificationDrawer />
-            {canManageSettings && (
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                title="Milestone Notifications & Mail Admin Settings"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-all dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
-              >
-                <Settings size={14} className="text-slate-500" />
-                <span>Mail & Alert Admin</span>
-              </button>
-            )}
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
             <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-medium dark:border-slate-800 dark:bg-slate-800">
+              {allowedDashTabs.includes("customer-portal") && (
+                <button
+                  type="button"
+                  className={`rounded-md px-2.5 py-1 transition whitespace-nowrap ${
+                    dashboardTab === "customer-portal"
+                      ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
+                  }`}
+                  onClick={() => setDashboardTab("customer-portal")}
+                >
+                  Customer Portal
+                </button>
+              )}
               {allowedDashTabs.includes("tracker") && (
                 <button
                   type="button"
-                  className={`rounded-md px-3 py-1 transition ${
+                  className={`rounded-md px-2.5 py-1 transition whitespace-nowrap ${
                     dashboardTab === "tracker"
                       ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -168,7 +170,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
               {allowedDashTabs.includes("pro-queue") && (
                 <button
                   type="button"
-                  className={`rounded-md px-3 py-1 transition ${
+                  className={`rounded-md px-2.5 py-1 transition whitespace-nowrap ${
                     dashboardTab === "pro-queue"
                       ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -181,7 +183,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
               {allowedDashTabs.includes("dc-station") && (
                 <button
                   type="button"
-                  className={`rounded-md px-3 py-1 transition ${
+                  className={`rounded-md px-2.5 py-1 transition whitespace-nowrap ${
                     dashboardTab === "dc-station"
                       ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -194,7 +196,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
               {allowedDashTabs.includes("commercial") && (
                 <button
                   type="button"
-                  className={`rounded-md px-3 py-1 transition ${
+                  className={`rounded-md px-2.5 py-1 transition whitespace-nowrap ${
                     dashboardTab === "commercial"
                       ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -208,11 +210,25 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
             {dashboardTab === "commercial" && allowedDashTabs.includes("commercial") && (
               <FreightFilterBar year={year} month={month} onYear={setYear} onMonth={setMonth} onRefresh={() => setRefreshKey(k => k + 1)} />
             )}
+            <FreightNotificationDrawer />
+            {canManageSettings && (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                title="Milestone Notifications & Mail Admin Settings"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-all dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap"
+              >
+                <Settings size={14} className="text-slate-500" />
+                <span>Mail & Alert Admin</span>
+              </button>
+            )}
           </div>
         )}
       </div>
       {activeView === "dashboard" ? (
-        dashboardTab === "tracker" ? (
+        dashboardTab === "customer-portal" ? (
+          <FreightCustomerPortalPage />
+        ) : dashboardTab === "tracker" ? (
           <FreightTrackerDashboardPanel />
         ) : dashboardTab === "pro-queue" ? (
           <FreightProQueuePage />

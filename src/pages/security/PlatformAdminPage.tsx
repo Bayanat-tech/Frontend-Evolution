@@ -36,6 +36,7 @@ import {
   friendlyLabels,
 } from "./platformForm.config";
 import "./platform-admin.css";
+import "./platform-console-polish.css";
 
 type Row = Record<string, any>;
 const inactiveCompanyRow=(row:Row)=>[row.STATUS,row.ACTIVE_FLAG,row.IS_ACTIVE].some(value=>['N','I','INACTIVE','DISABLED','0'].includes(String(value??'').trim().toUpperCase()));

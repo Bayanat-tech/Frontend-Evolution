@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -31,6 +31,7 @@ import {
   ShieldCheck,
   Ship,
   Sparkles,
+  Trash2,
   Truck,
   Unlock,
   Upload,
@@ -129,6 +130,7 @@ export interface TrkShipmentHeader {
   JOB_NO: string;
   BL_NUMBER?: string | null;
   DOC_REF?: string | null;
+  JOB_FLAG?: string | null;
   INVOICE_NUMBER?: string | null;
   FLOW_CODE: string;
   TOTAL_LEVELS: number;
@@ -178,12 +180,13 @@ export interface TrkTask {
 }
 
 export interface TrkContainer {
+  CONTAINER_ID?: string | null;
   CONTAINER_NO?: string;
   CONTAINER_NUMBER?: string;
   CONTN_TYPE?: string | null;
   CONTAINER_TYPE?: string | null;
   SEAL_NO?: string | null;
-  STATUS: "PENDING" | "ASSIGNED" | "IN_TRANSIT" | "BREAKDOWN" | "AT_DC" | "OFFLOADED" | "RETURNED";
+  STATUS: "PENDING" | "ASSIGNED" | "IN_TRANSIT" | "PULLED_OUT" | "ARRIVED" | "BREAKDOWN" | "AT_DC" | "OFFLOADED" | "RETURNED";
   TRUCK_PLATE?: string | null;
   TRUCK_PLATE_NUMBER?: string | null;
   DRIVER_NAME?: string | null;
@@ -290,7 +293,7 @@ export function FreightJobTrackingTab({
   const [initializing, setInitializing] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [activeLevel, setActiveLevel] = useState<number>(1);
-  const [bottomTab, setBottomTab] = useState<"containers" | "audit" | "docs">("containers");
+  const [bottomTab, setBottomTab] = useState<"containers" | "audit">("containers");
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // Navigation & Config
@@ -367,6 +370,44 @@ export function FreightJobTrackingTab({
   const [customsStatus, setCustomsStatus] = useState("PENDING");
   const [doValidityDate, setDoValidityDate] = useState("");
   const [dcRemark, setDcRemark] = useState("");
+  const draftLoadedRef = useRef<string>("");
+  const draftKey = jobNo ? `trk_draft_${companyCode}_${jobNo}` : "";
+
+  // Persist unsaved stage field edits across workspace tab switches / refreshes
+  useEffect(() => {
+    if (!draftKey || draftLoadedRef.current !== draftKey) return;
+    try {
+      sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          isDry,
+          isImportant,
+          plannedPullOut,
+          permitRef,
+          permitNotRequired,
+          bayanNo,
+          bayanDate,
+          customsStatus,
+          doValidityDate,
+          dcRemark,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    draftKey,
+    isDry,
+    isImportant,
+    plannedPullOut,
+    permitRef,
+    permitNotRequired,
+    bayanNo,
+    bayanDate,
+    customsStatus,
+    doValidityDate,
+    dcRemark,
+  ]);
 
   // Stage-Gated Document Verification Modal
   const [docWarningModalOpen, setDocWarningModalOpen] = useState(false);
@@ -374,11 +415,15 @@ export function FreightJobTrackingTab({
 
   // Assign Truck Modal
   const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [selectedContainerId, setSelectedContainerId] = useState("");
   const [selectedContainerNo, setSelectedContainerNo] = useState("");
+  const [isAddingContainer, setIsAddingContainer] = useState(false);
   const [assignTruckPlate, setAssignTruckPlate] = useState("");
   const [assignDriverName, setAssignDriverName] = useState("");
   const [assignDriverPhone, setAssignDriverPhone] = useState("");
   const [assignEta, setAssignEta] = useState("");
+  const [assignStatus, setAssignStatus] = useState<"PENDING" | "PULLED_OUT" | "OFFLOADED">("PULLED_OUT");
+  const [assignOffloadedAt, setAssignOffloadedAt] = useState("");
 
   // Copy helper
   const copyToClipboard = (text: string, fieldName: string) => {
@@ -462,18 +507,28 @@ export function FreightJobTrackingTab({
         setEvents(eList || []);
         if (st) setStats(st);
 
-        // Pre-fill editable fields
+        // Pre-fill editable fields (preserving any unsaved draft in sessionStorage for this job)
         if (hdr) {
-          setIsDry(hdr.IS_DRY === "Y");
-          setIsImportant(hdr.IS_IMPORTANT === "Y");
-          setPlannedPullOut(normalizeDateValue(hdr.PLANNED_PULL_OUT));
-          setPermitRef(hdr.PERMIT_REF || "");
-          setPermitNotRequired(hdr.PERMIT_NOT_REQUIRED === "Y");
-          setBayanNo(hdr.BAYAN_NO || "");
-          setBayanDate(normalizeDateValue(hdr.BAYAN_DATE));
-          setCustomsStatus(hdr.CUSTOMS_RELEASE_STATUS || "PENDING");
-          setDoValidityDate(normalizeDateValue(hdr.DO_VALIDITY_DATE));
-          setDcRemark(hdr.DC_REMARK || "");
+          let savedDraft: Record<string, any> | null = null;
+          if (draftKey) {
+            try {
+              const raw = sessionStorage.getItem(draftKey);
+              if (raw) savedDraft = JSON.parse(raw);
+            } catch {
+              savedDraft = null;
+            }
+          }
+          setIsDry(savedDraft?.isDry ?? (hdr.IS_DRY === "Y"));
+          setIsImportant(savedDraft?.isImportant ?? (hdr.IS_IMPORTANT === "Y"));
+          setPlannedPullOut(savedDraft?.plannedPullOut || normalizeDateValue(hdr.PLANNED_PULL_OUT || (hdr as any).PLANNED_PULL_OUT_DATE || (hdr as any).PULL_OUT_DATE));
+          setPermitRef(savedDraft?.permitRef || hdr.PERMIT_REF || "");
+          setPermitNotRequired(savedDraft?.permitNotRequired ?? (hdr.PERMIT_NOT_REQUIRED === "Y"));
+          setBayanNo(savedDraft?.bayanNo || hdr.BAYAN_NO || (hdr as any).EXPORT_BAYAN_NO || "");
+          setBayanDate(savedDraft?.bayanDate || normalizeDateValue(hdr.BAYAN_DATE));
+          setCustomsStatus(savedDraft?.customsStatus || hdr.CUSTOMS_RELEASE_STATUS || "PENDING");
+          setDoValidityDate(savedDraft?.doValidityDate || normalizeDateValue(hdr.DO_VALIDITY_DATE));
+          setDcRemark(savedDraft?.dcRemark || hdr.DC_REMARK || "");
+          draftLoadedRef.current = draftKey;
 
           // Default active level to current pending level if available (only if user doesn't have an explicit assigned stage)
           if (hdr.CURRENT_LEVEL && !userAssigned) {
@@ -482,25 +537,77 @@ export function FreightJobTrackingTab({
         }
       }
 
-      // 3. Fetch Job Documents Checklist
-      try {
-        const docsRes = await api.post<{ success?: boolean; data?: LookupRow[] }>("/api/freight/job-documents/list", {
-          company_code: companyCode,
-          prin_code: prinCode,
-          job_no: jobNo,
-        });
-        if (docsRes.data?.data) {
-          setJobDocs(docsRes.data.data);
-        }
-      } catch {
-        // Non-blocking document lookup
-      }
+      // 3. Fetch Job Documents Checklist + Uploaded Attachments
+      await refreshDocsOnly();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Failed to load tracking data");
     } finally {
       setLoading(false);
     }
   }, [companyCode, prinCode, jobNo, loginId, toast]);
+
+  const refreshDocsOnly = useCallback(async () => {
+    if (!jobNo) return;
+    try {
+      const [docsRes, attRes] = await Promise.allSettled([
+        api.post<{ success?: boolean; data?: LookupRow[] }>("/api/freight/job-documents/list", {
+          company_code: companyCode,
+          prin_code: prinCode,
+          job_no: jobNo,
+        }),
+        api.post<{ success?: boolean; data?: LookupRow[] }>("/api/freight/attachments/list", {
+          company_code: companyCode,
+          prin_code: prinCode,
+          job_no: jobNo,
+        }),
+      ]);
+
+      const baseDocs: LookupRow[] =
+        docsRes.status === "fulfilled" && Array.isArray(docsRes.value.data?.data)
+          ? docsRes.value.data.data
+          : [];
+      const attachments: LookupRow[] =
+        attRes.status === "fulfilled" && Array.isArray(attRes.value.data?.data)
+          ? attRes.value.data.data
+          : [];
+
+      if (attachments.length === 0) {
+        setJobDocs(baseDocs);
+        return;
+      }
+
+      // Merge uploaded attachments into jobDocs by DOC_NR or semantic document alias so checklist & Documents tab match
+      const merged = [...baseDocs];
+      for (const att of attachments) {
+        const attNr = String(att.DOC_NR || att.doc_nr || "").trim().toUpperCase();
+        const attPath = String(att.AWS_FILE_LOCN || att.aws_file_locn || att.DOC_PATH || att.doc_path || "");
+        const attName = String(att.USER_FILE_NAME || att.user_file_name || att.ORG_FILE_NAME || att.org_file_name || attNr || "Uploaded Document");
+        const existingIdx = attNr
+          ? merged.findIndex((d) => matchesDocCode(d, attNr))
+          : -1;
+        if (existingIdx >= 0) {
+          merged[existingIdx] = {
+            ...merged[existingIdx],
+            COLLECTED: "Y",
+            DOC_PATH: merged[existingIdx].DOC_PATH || attPath,
+            AWS_FILE_LOCN: merged[existingIdx].AWS_FILE_LOCN || attPath,
+          };
+        } else {
+          merged.push({
+            DOC_NR: attNr || `ATT-${att.SR_NO || att.sr_no || merged.length + 1}`,
+            DOCUMENT_TYPE: attName,
+            COLLECTED: "Y",
+            DOC_PATH: attPath,
+            AWS_FILE_LOCN: attPath,
+            REMARKS: attName,
+          });
+        }
+      }
+      setJobDocs(merged);
+    } catch {
+      // Non-blocking document lookup
+    }
+  }, [companyCode, prinCode, jobNo]);
 
   useEffect(() => {
     void loadTracker();
@@ -563,57 +670,37 @@ export function FreightJobTrackingTab({
     const bypass = forceBypass === true;
     if (!currentTab) return;
 
-    // Stage-Gated Mandatory Document Compliance Check (Enterprise Freight ERP Standard)
+    // Sequential workflow gate: block if any earlier stage is ON_HOLD or incomplete
+    const blockingPrev = currentTask
+      ? tasks.find((t) => Number(t.FLOW_LEVEL) < Number(currentTask.FLOW_LEVEL) && t.STATUS !== "COMPLETED")
+      : undefined;
+    if (blockingPrev) {
+      toast.error(
+        `Cannot complete ${currentTab.title}: previous stage '${blockingPrev.TASK_TYPE}' (Level ${blockingPrev.FLOW_LEVEL}) is ${blockingPrev.STATUS}.`
+      );
+      return;
+    }
+
+    // Stage-Gated Mandatory Document Compliance Check (driven by Admin Stage Docs Config)
     if (!bypass) {
-      if (currentTab.task_type === "FFD_REVIEW") {
-        const missingFfd = [
-          { code: "CI", name: "Commercial Invoice" },
-          { code: "PL", name: "Packing List" },
-          { code: "BL", name: "Bill of Lading / Transfer Document" },
-        ].find((reqDoc) => !standardDocs.some((d) => d.code === reqDoc.code && d.collected));
-        if (missingFfd) {
-          setMissingDocNotice({ docName: missingFfd.name, docCode: missingFfd.code });
-          setDocWarningModalOpen(true);
-          return;
-        }
-      } else if (currentTab.task_type === "PRO_PERMITS" && !permitNotRequired && !isDry) {
-        const hasPermitDoc = standardDocs.some(d => d.code === "PRM" && d.collected);
-        if (!hasPermitDoc && !permitRef) {
-          setMissingDocNotice({ docName: "Ministry Import Permit Certificate", docCode: "PRM" });
-          setDocWarningModalOpen(true);
-          return;
-        }
-      } else if (currentTab.task_type === "CUSTOMS_BAYAN") {
-        const hasBayanDoc = standardDocs.some(d => d.code === "BYN" && d.collected);
-        if (!hasBayanDoc && !bayanNo) {
-          setMissingDocNotice({ docName: "Customs Bayan Declaration Entry", docCode: "BYN" });
-          setDocWarningModalOpen(true);
-          return;
-        }
-      } else if (currentTab.task_type === "SHIPPING_LINE_DO") {
-        const hasDoDoc = standardDocs.some(d => d.code === "DO" && d.collected);
-        if (!hasDoDoc && !doValidityDate) {
-          setMissingDocNotice({ docName: "Original Shipping Line Delivery Order (DO)", docCode: "DO" });
-          setDocWarningModalOpen(true);
-          return;
-        }
-      } else if (currentTab.task_type === "CCRO") {
-        const hasCcroDoc = standardDocs.some(d => d.code === "CCRO" && d.collected);
-        if (!hasCcroDoc && containers.length > 0) {
-          setMissingDocNotice({ docName: "Port Police / CCRO Gate Pass", docCode: "CCRO" });
-          setDocWarningModalOpen(true);
-          return;
-        }
-      } else if (currentTab.task_type === "TRANSPORT") {
+      const reqDocsForSubmit = getRequiredDocsForStage(
+        currentTab.task_type,
+        isDry,
+        permitNotRequired,
+        containers.length,
+        (navConfig as any)?.stage_docs_config
+      );
+      const missingReq = reqDocsForSubmit.find(
+        (reqDoc) => !standardDocs.some((d) => d.code === reqDoc.code && d.collected)
+      );
+      if (missingReq) {
+        setMissingDocNotice({ docName: missingReq.name, docCode: missingReq.code });
+        setDocWarningModalOpen(true);
+        return;
+      }
+      if (currentTab.task_type === "TRANSPORT") {
         if (containers.length > 0 && containers.every((c) => !c.TRUCK_PLATE && !c.TRUCK_PLATE_NUMBER)) {
           toast.warning("Please assign a truck & driver to at least one container before completing Transport Dispatch.");
-          return;
-        }
-      } else if (currentTab.task_type === "DC_OFFLOAD") {
-        const hasDcrDoc = standardDocs.some(d => d.code === "DCR" && d.collected);
-        if (!hasDcrDoc && !dcRemark.trim()) {
-          setMissingDocNotice({ docName: "DC Receiving Inspection Report", docCode: "DCR" });
-          setDocWarningModalOpen(true);
           return;
         }
       }
@@ -665,8 +752,11 @@ export function FreightJobTrackingTab({
 
       if (res.data?.success) {
         toast.success(res.data.message || `Stage ${currentTab.title} completed!`);
+        if (draftKey) {
+          try { sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
+        }
         if (res.data.is_completed) {
-          toast.success("🎉 All stages completed! Entire Freight Job closed successfully!");
+          toast.success("🎉 All operational stages completed! Handed over to Finance.");
         }
         await loadTracker();
         // Advance to next level if available
@@ -747,65 +837,91 @@ export function FreightJobTrackingTab({
     }
   };
 
-  // ── DC Container Offload Stamp ─────────────────────────────────────────────
-
-  const handleContainerOffload = async (contnNo: string) => {
-    setUpdating(true);
-    try {
-      const res = await api.post<{ success: boolean; message: string }>(
-        "/api/freight/tracker/container-offload",
-        {
-          company_code: companyCode,
-          prin_code: prinCode,
-          job_no: jobNo,
-          container_number: contnNo,
-          dc_remark: dcRemark || "Offloaded at DC gate",
-          user_id: loginId,
-        }
-      );
-
-      if (res.data?.success) {
-        toast.success(`Container ${contnNo} offloaded & PowerBuilder synced!`);
-        await loadTracker();
-      }
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to offload container");
-    } finally {
-      setUpdating(false);
-    }
-  };
-
   // ── Truck Assignment for Container ─────────────────────────────────────────
 
   const handleSaveTruckAssignment = async () => {
-    if (!selectedContainerNo || !assignTruckPlate) {
-      toast.warning("Truck Plate number is required");
+    const cleanContainerNo = selectedContainerNo.trim();
+    if (!cleanContainerNo || !assignTruckPlate.trim()) {
+      toast.warning("Container / Waybill Ref and Truck Plate number are required");
       return;
     }
     setUpdating(true);
     try {
-      const res = await api.post<{ success: boolean; message: string }>("/api/freight/tracker/dc/container-update", {
+      const res = await api.post<{ success: boolean; message: string }>("/api/freight/tracker/dc-station/update-container", {
         company_code: companyCode,
         prin_code: prinCode,
         job_no: jobNo,
-        container_no: selectedContainerNo,
-        status: "PULLED_OUT",
-        truck_plate: assignTruckPlate,
-        driver_name: assignDriverName,
-        driver_phone: assignDriverPhone,
+        container_id: selectedContainerId || undefined,
+        container_no: cleanContainerNo,
+        status: assignStatus,
+        truck_plate: assignTruckPlate.trim(),
+        truck_plate_number: assignTruckPlate.trim(),
+        driver_name: assignDriverName.trim(),
+        driver_phone: assignDriverPhone.trim(),
         expected_arrival: assignEta || undefined,
+        offloaded_at: assignOffloadedAt || undefined,
         user_id: loginId,
       });
 
       if (res.data?.success) {
-        toast.success(`Truck ${assignTruckPlate} assigned to container ${selectedContainerNo}`);
+        toast.success(`Truck ${assignTruckPlate} assigned to ${cleanContainerNo}`);
         setAssignModalOpen(false);
+        setIsAddingContainer(false);
+        setSelectedContainerId("");
         await loadTracker();
       } else {
         toast.error(res.data?.message || "Failed to assign truck");
       }
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Failed to assign truck");
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleDeleteChecklistDoc = async (docCode: string, docName: string) => {
+    if (!jobNo || readOnly) return;
+    if (!window.confirm(`Remove attached document(s) for ${docName}?`)) return;
+    setUpdating(true);
+    try {
+      const attRes = await api.post<{ success?: boolean; data?: LookupRow[] }>("/api/freight/attachments/list", {
+        company_code: companyCode,
+        prin_code: prinCode,
+        job_no: jobNo,
+      });
+      const allAtts = Array.isArray(attRes.data?.data) ? attRes.data.data : [];
+      const matching = allAtts.filter((att) => matchesDocCode(att, docCode));
+
+      for (const att of matching) {
+        await api.post("/api/freight/attachments/delete", {
+          company_code: att.COMPANY_CODE || companyCode,
+          prin_code: att.PRIN_CODE || prinCode,
+          job_no: att.JOB_NO || jobNo,
+          context: att.CONTEXT || "DOC",
+          doc_nr: att.DOC_NR || docCode,
+          sr_no: att.SR_NO ?? att.sr_no,
+          user_id: loginId,
+        });
+      }
+
+      // If no attachment rows existed (e.g. marked collected directly on TF_JOB_DOCUMENTS), reset via delete/save
+      if (matching.length === 0) {
+        const docRow = jobDocs.find((jd) => matchesDocCode(jd, docCode));
+        if (docRow) {
+          await api.post("/api/freight/job-documents/save", {
+            company_code: companyCode,
+            prin_code: prinCode,
+            job_no: jobNo,
+            user_id: loginId,
+            docs: [{ ...docRow, COLLECTED: "N", DOC_PATH: null, DOC_RECEIVED_DT: null, DOC_RECEIVED_BY: null }],
+          });
+        }
+      }
+
+      toast.success(`Removed attachment(s) for ${docName}`);
+      await refreshDocsOnly();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || `Failed to remove ${docName}`);
     } finally {
       setUpdating(false);
     }
@@ -825,34 +941,47 @@ export function FreightJobTrackingTab({
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   }, [doValidityDate, header?.DO_VALIDITY_DATE]);
 
-  // Standard Documents list for checklist
-  const standardDocs = useMemo(() => {
+  const stageDocsConfig = (navConfig as any)?.stage_docs_config as Record<string, string[]> | undefined;
+
+  // Standard Documents list for checklist + any additional uploaded files
+  const { standardDocs, otherAttachedDocs } = useMemo(() => {
+    const hasConfiguredStageDocs = Boolean(stageDocsConfig && Object.keys(stageDocsConfig).length > 0);
+    const configuredAllRequired = hasConfiguredStageDocs
+      ? new Set(
+          Object.entries(stageDocsConfig!).flatMap(([tt]) =>
+            getRequiredDocsForStage(tt, isDry, permitNotRequired, containers.length, stageDocsConfig).map((d) => d.code)
+          )
+        )
+      : null;
+
     const defaultList = [
-      { code: "CI", name: "Commercial Invoice", mandatory: true },
-      { code: "PL", name: "Packing List", mandatory: true },
-      { code: "BL", name: "Bill of Lading / Transfer Document", mandatory: true },
-      { code: "COO", name: "Certificate of Origin", mandatory: false },
-      { code: "PRM", name: "Ministry Import Permit", mandatory: !isDry },
-      { code: "BYN", name: "Customs Bayan Declaration", mandatory: true },
-      { code: "DO", name: "Delivery Order (DO)", mandatory: true },
-      { code: "CCRO", name: "Port Police / CCRO Pass", mandatory: true },
-      { code: "DCR", name: "DC Receiving Inspection", mandatory: true },
+      { code: "CI", name: "Commercial Invoice", mandatory: configuredAllRequired ? configuredAllRequired.has("CI") : true },
+      { code: "PL", name: "Packing List", mandatory: configuredAllRequired ? configuredAllRequired.has("PL") : true },
+      { code: "BL", name: "Bill of Lading / Transfer Document", mandatory: configuredAllRequired ? configuredAllRequired.has("BL") : true },
+      { code: "COO", name: "Certificate of Origin", mandatory: configuredAllRequired ? configuredAllRequired.has("COO") : false },
+      { code: "HALAL", name: "Halal Certificate", mandatory: configuredAllRequired ? configuredAllRequired.has("HALAL") : false },
+      { code: "PRM", name: "Ministry Import Permit", mandatory: configuredAllRequired ? configuredAllRequired.has("PRM") : (!isDry && !permitNotRequired) },
+      { code: "BYN", name: "Customs Bayan Declaration", mandatory: configuredAllRequired ? configuredAllRequired.has("BYN") : true },
+      { code: "DO", name: "Delivery Order (DO)", mandatory: configuredAllRequired ? configuredAllRequired.has("DO") : true },
+      { code: "CCRO", name: "Port Police / CCRO Pass", mandatory: configuredAllRequired ? configuredAllRequired.has("CCRO") : true },
+      { code: "DCR", name: "DC Receiving Inspection", mandatory: configuredAllRequired ? configuredAllRequired.has("DCR") : true },
     ];
 
-    return defaultList.map((doc) => {
-      const match = jobDocs.find((jd) => {
-        const nr = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || "").toUpperCase();
-        const type = String(jd.DOCUMENT_TYPE || jd.DOC_DESC || jd.DOC_NAME || jd.doc_name || "").toUpperCase();
-        if (doc.code === "BL" && (nr === "BL" || nr === "DOC01" || type.includes("SOURCE") || type.includes("TRANSFER") || type.includes("BILL") || type.includes("LADING"))) {
-          return true;
-        }
-        if (doc.code === "BYN" && (nr === "BYN" || type.includes("BAYAN") || type.includes("CUSTOMS"))) return true;
-        if (doc.code === "DO" && (nr === "DO" || type.includes("DELIVERY ORDER"))) return true;
-        if (doc.code === "PRM" && (nr === "PRM" || type.includes("PERMIT") || type.includes("MINISTRY"))) return true;
-        if (doc.code === "CCRO" && (nr === "CCRO" || type.includes("CCRO") || type.includes("POLICE"))) return true;
-        if (nr === doc.code || type.includes(doc.code)) return true;
-        return false;
+    const matchedIndices = new Set<number>();
+
+    const std = defaultList.map((doc) => {
+      const matchingIndices: number[] = [];
+      jobDocs.forEach((jd, idx) => {
+        if (matchesDocCode(jd, doc.code)) matchingIndices.push(idx);
       });
+      matchingIndices.forEach((idx) => matchedIndices.add(idx));
+
+      const collectedIdx = matchingIndices.find((idx) => {
+        const jd = jobDocs[idx];
+        const p = String(jd.DOC_PATH || jd.doc_path || jd.AWS_FILE_LOCN || jd.aws_file_locn || "");
+        return String(jd.COLLECTED || jd.collected || "") === "Y" || Boolean(p);
+      });
+      const match = collectedIdx !== undefined ? jobDocs[collectedIdx] : (matchingIndices.length ? jobDocs[matchingIndices[0]] : undefined);
 
       const docPath = match ? String(match.DOC_PATH || match.doc_path || match.AWS_FILE_LOCN || match.aws_file_locn || "") : "";
       const isCollected = match ? (String(match.COLLECTED || match.collected || "") === "Y" || Boolean(docPath)) : false;
@@ -864,7 +993,32 @@ export function FreightJobTrackingTab({
         path: docPath,
       };
     });
-  }, [jobDocs, isDry]);
+
+    const extras = jobDocs
+      .map((jd, idx) => ({ jd, idx }))
+      .filter(({ jd, idx }) => {
+        if (matchedIndices.has(idx)) return false;
+        const nr = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || "").toUpperCase().trim();
+        if (["CI", "PL", "BL", "DOC01", "COO", "HALAL", "PRM", "HC", "BYN", "DO", "CCRO", "DCR", "DN"].includes(nr)) {
+          return false;
+        }
+        const desc = String(jd.DOC_DESC || jd.DOCUMENT_TYPE || jd.DOC_NAME || "").trim();
+        const path = String(jd.DOC_PATH || jd.doc_path || jd.AWS_FILE_LOCN || jd.aws_file_locn || "");
+        const collected = String(jd.COLLECTED || jd.collected || "") === "Y" || Boolean(path);
+        const isNumericDefault = /^\d{4,5}$/.test(nr);
+        return collected || (Boolean(desc) && !isNumericDefault);
+      })
+      .map(({ jd, idx }) => {
+        const code = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || `DOC-${idx + 1}`);
+        const name = String(jd.DOC_DESC || jd.DOCUMENT_TYPE || jd.DOC_NAME || jd.doc_name || code);
+        const path = String(jd.DOC_PATH || jd.doc_path || jd.AWS_FILE_LOCN || jd.aws_file_locn || "");
+        const collected = String(jd.COLLECTED || jd.collected || "") === "Y" || Boolean(path);
+        const ref = String(jd.REMARKS || jd.remarks || jd.DOC_REF || jd.doc_ref || "");
+        return { code, name, path, collected, ref };
+      });
+
+    return { standardDocs: std, otherAttachedDocs: extras };
+  }, [jobDocs, isDry, permitNotRequired, containers.length, stageDocsConfig]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -944,11 +1098,11 @@ export function FreightJobTrackingTab({
                   </button>
 
                   <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-white/20 text-white backdrop-blur-xs">
-                    {header?.JOB_TYPE === "IMP"
-                      ? "Import"
-                      : header?.JOB_TYPE === "EXP"
+                    {header?.JOB_FLAG === "C" || header?.JOB_TYPE === "CFS"
+                      ? "CFS Transfer"
+                      : header?.JOB_TYPE === "EXP" || header?.JOB_TYPE === "SE" || header?.JOB_TYPE === "AE"
                       ? "Export"
-                      : "CFS Transfer"}
+                      : "Import"}
                   </span>
 
                   {header?.IS_DRY === "Y" && (
@@ -1064,19 +1218,6 @@ export function FreightJobTrackingTab({
                     <span className="hidden sm:inline">Mail Admin</span>
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttachmentContextDocNr("");
-                    setAttachmentOpen(true);
-                  }}
-                  title="Attach or inspect shipment files"
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white/20 hover:bg-white/30 text-white transition cursor-pointer"
-                >
-                  <Paperclip size={14} />
-                  <span>Docs ({jobDocs.length})</span>
-                </button>
               </div>
             </div>
           </div>
@@ -1345,7 +1486,7 @@ export function FreightJobTrackingTab({
                       type="text"
                       value={header?.BL_NUMBER || header?.DOC_REF || ""}
                       disabled
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-mono font-bold"
+                      className="w-full h-[40px] text-xs px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-mono font-bold"
                     />
                   </div>
 
@@ -1366,7 +1507,7 @@ export function FreightJobTrackingTab({
                       type="button"
                       onClick={() => !currentTab.isReadOnly && currentTask?.STATUS !== "COMPLETED" && setIsDry(!isDry)}
                       disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                      className={`w-full flex items-center justify-between p-2 rounded-xl border transition text-left cursor-pointer ${
+                      className={`w-full h-[40px] flex items-center justify-between px-3 rounded-xl border transition text-left cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed ${
                         isDry
                           ? "bg-amber-50/70 border-amber-300 text-amber-900"
                           : "bg-blue-50/50 border-blue-200 text-blue-900"
@@ -1388,7 +1529,7 @@ export function FreightJobTrackingTab({
                       type="button"
                       onClick={() => !currentTab.isReadOnly && currentTask?.STATUS !== "COMPLETED" && setIsImportant(!isImportant)}
                       disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                      className={`w-full flex items-center justify-between p-2 rounded-xl border transition text-left cursor-pointer ${
+                      className={`w-full h-[40px] flex items-center justify-between px-3 rounded-xl border transition text-left cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed ${
                         isImportant
                           ? "bg-rose-50 border-rose-300 text-rose-800"
                           : "bg-slate-50 border-slate-200 text-slate-600"
@@ -1408,7 +1549,7 @@ export function FreightJobTrackingTab({
 
               {/* Level 2: PRO Permits */}
               {currentTab.task_type === "PRO_PERMITS" && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Permit Reference Number</label>
                     <input
@@ -1417,32 +1558,45 @@ export function FreightJobTrackingTab({
                       value={permitRef}
                       onChange={(e) => setPermitRef(e.target.value)}
                       disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED" || permitNotRequired}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono"
+                      className="w-full h-[40px] text-xs px-3 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-[#00378C]/20 focus:border-[#00378C] disabled:bg-slate-50 disabled:text-slate-400"
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Exemption Status</label>
-                    <div className="pt-2">
-                      <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={permitNotRequired}
-                          onChange={(e) => setPermitNotRequired(e.target.checked)}
-                          disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                          className="rounded text-[#00378C]"
-                        />
-                        <span>Permit Not Required for this Shipment</span>
-                      </label>
+                    <div className="w-full h-[40px] p-1 rounded-xl border border-slate-200 bg-slate-100/80 grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
+                        onClick={() => setPermitNotRequired(false)}
+                        className={`rounded-lg text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed ${
+                          !permitNotRequired
+                            ? "bg-white text-[#00378C] shadow-2xs border border-slate-200/80"
+                            : "text-slate-500 hover:text-slate-700"
+                        }`}
+                      >
+                        Permit Required
+                      </button>
+                      <button
+                        type="button"
+                        disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
+                        onClick={() => setPermitNotRequired(true)}
+                        className={`rounded-lg text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed ${
+                          permitNotRequired
+                            ? "bg-amber-500 text-white shadow-2xs"
+                            : "text-slate-500 hover:text-slate-700"
+                        }`}
+                      >
+                        Not Required
+                      </button>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Ministry Health Inspection</label>
-                    <div className="flex items-center gap-2 pt-1.5">
-                      <span className="text-xs px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                        ✓ MOAF Health Verified
-                      </span>
+                    <div className="w-full h-[40px] flex items-center gap-2 px-3 rounded-xl bg-emerald-50/80 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+                      <CheckCircle2 size={14} className="shrink-0" />
+                      <span>MOAF Health Verified</span>
                     </div>
                   </div>
                 </div>
@@ -1450,7 +1604,7 @@ export function FreightJobTrackingTab({
 
               {/* Level 3: Customs Bayan */}
               {currentTab.task_type === "CUSTOMS_BAYAN" && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Customs Bayan Declaration No</label>
                     <input
@@ -1459,7 +1613,7 @@ export function FreightJobTrackingTab({
                       value={bayanNo}
                       onChange={(e) => setBayanNo(e.target.value)}
                       disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono"
+                      className="w-full h-[40px] text-xs px-3 rounded-xl border border-slate-200 bg-white text-slate-800 font-mono focus:outline-none focus:ring-2 focus:ring-[#00378C]/20 focus:border-[#00378C] disabled:bg-slate-50 disabled:text-slate-400"
                     />
                   </div>
 
@@ -1480,7 +1634,7 @@ export function FreightJobTrackingTab({
                       value={customsStatus}
                       onChange={(e) => setCustomsStatus(e.target.value)}
                       disabled={currentTab.isReadOnly || currentTask?.STATUS === "COMPLETED"}
-                      className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800"
+                      className="w-full h-[40px] text-xs px-3 rounded-xl border border-slate-200 bg-white text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#00378C]/20 focus:border-[#00378C] disabled:bg-slate-50 disabled:text-slate-400"
                     >
                       <option value="NONE">None</option>
                       <option value="PENDING">Pending Customs Duty</option>
@@ -1492,7 +1646,7 @@ export function FreightJobTrackingTab({
 
               {/* Level 4: Delivery Order (DO) */}
               {currentTab.task_type === "SHIPPING_LINE_DO" && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">
                       DO Validity Date <span className="text-rose-500 font-bold">*</span>
@@ -1512,34 +1666,35 @@ export function FreightJobTrackingTab({
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Current Countdown</label>
-                    <div className="pt-1">
-                      {doValidityDays !== null ? (
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold ${
-                            doValidityDays < 0
-                              ? "bg-red-50 text-red-700 border-red-200"
-                              : doValidityDays <= 3
-                              ? "bg-amber-50 text-amber-700 border-amber-200"
-                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          }`}
-                        >
-                          <Clock size={13} />
+                    {doValidityDays !== null ? (
+                      <div
+                        className={`w-full h-[40px] flex items-center gap-2 px-3 rounded-xl border text-xs font-semibold ${
+                          doValidityDays < 0
+                            ? "bg-red-50 text-red-700 border-red-200"
+                            : doValidityDays <= 3
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        }`}
+                      >
+                        <Clock size={14} className="shrink-0" />
+                        <span>
                           {doValidityDays < 0
                             ? `${Math.abs(doValidityDays)} Days Overdue`
                             : `${doValidityDays} Days Remaining`}
                         </span>
-                      ) : (
-                        <span className="text-xs text-slate-400 italic">Date not yet set</span>
-                      )}
-                    </div>
+                      </div>
+                    ) : (
+                      <div className="w-full h-[40px] flex items-center px-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-400 italic">
+                        Date not yet set
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Revalidation Status</label>
-                    <div className="pt-1">
-                      <span className="text-xs px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-medium">
-                        Valid with Shipping Line
-                      </span>
+                    <div className="w-full h-[40px] flex items-center gap-2 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold">
+                      <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                      <span>Valid with Shipping Line</span>
                     </div>
                   </div>
                 </div>
@@ -1547,31 +1702,28 @@ export function FreightJobTrackingTab({
 
               {/* Level 5: CCRO / Port Police */}
               {currentTab.task_type === "CCRO" && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Port Police Seal Clearance</label>
-                    <div className="flex items-center gap-2 pt-1.5">
-                      <span className="text-xs px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                        ✓ Seals Inspected & Passed
-                      </span>
+                    <div className="w-full h-[40px] flex items-center gap-2 px-3 rounded-xl bg-emerald-50/80 text-emerald-700 border border-emerald-200 text-xs font-semibold">
+                      <CheckCircle2 size={14} className="shrink-0" />
+                      <span>Seals Inspected & Passed</span>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Gate Pass Stamped</label>
-                    <div className="flex items-center gap-2 pt-1.5">
-                      <span className="text-xs px-3 py-1.5 rounded-xl bg-blue-50 text-[#00378C] border border-blue-200 font-semibold">
-                        ✓ Customs Gate Pass Approved
-                      </span>
+                    <div className="w-full h-[40px] flex items-center gap-2 px-3 rounded-xl bg-blue-50/80 text-[#00378C] border border-blue-200 text-xs font-semibold">
+                      <CheckCircle2 size={14} className="shrink-0" />
+                      <span>Customs Gate Pass Approved</span>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Containers Ready for Dispatch</label>
-                    <div className="pt-1.5">
-                      <span className="text-xs px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 font-medium">
-                        {containers.length} Containers Stamped
-                      </span>
+                    <div className="w-full h-[40px] flex items-center gap-2 px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 text-xs font-semibold">
+                      <Truck size={14} className="text-slate-500 shrink-0" />
+                      <span>{containers.length} Containers Stamped</span>
                     </div>
                   </div>
                 </div>
@@ -1584,6 +1736,27 @@ export function FreightJobTrackingTab({
                     <p className="text-xs font-semibold text-slate-700 m-0">
                       Container Truck Allocation ({containers.length} total)
                     </p>
+                    {!currentTab.isReadOnly && currentTask?.STATUS !== "COMPLETED" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsAddingContainer(true);
+                          setSelectedContainerId("");
+                          setSelectedContainerNo(header?.BL_NUMBER ? `${header.BL_NUMBER}-1` : `TRK-${containers.length + 1}`);
+                          setAssignTruckPlate("");
+                          setAssignDriverName("");
+                          setAssignDriverPhone("");
+                          setAssignEta("");
+                          setAssignStatus("PULLED_OUT");
+                          setAssignOffloadedAt("");
+                          setAssignModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#00378C] hover:bg-[#002d72] text-white text-xs font-semibold cursor-pointer shadow-xs transition"
+                      >
+                        <Truck size={13} />
+                        <span>+ Add / Assign Truck</span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
@@ -1602,7 +1775,15 @@ export function FreightJobTrackingTab({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {containers.map((c, idx) => {
+                        {containers.length === 0 ? (
+                          <tr>
+                            <td colSpan={9} className="p-6 text-center text-slate-500 text-xs">
+                              No containers recorded for this shipment yet. Click{" "}
+                              <strong>+ Add / Assign Truck</strong> above to allocate a truck &amp; driver.
+                            </td>
+                          </tr>
+                        ) : (
+                          containers.map((c, idx) => {
                       const containerNo = c.CONTAINER_NO || c.CONTAINER_NUMBER || "—";
                       const truckPlate = c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER || "—";
                       const sizeType = c.CONTN_TYPE || c.CONTAINER_TYPE || "40HC";
@@ -1626,7 +1807,7 @@ export function FreightJobTrackingTab({
                               className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${
                                 c.STATUS === "OFFLOADED" || c.STATUS === "RETURNED"
                                   ? "bg-emerald-100 text-emerald-800"
-                                  : c.STATUS === "ASSIGNED" || c.STATUS === "IN_TRANSIT"
+                                  : c.STATUS === "ASSIGNED" || c.STATUS === "IN_TRANSIT" || c.STATUS === "PULLED_OUT"
                                   ? "bg-blue-100 text-blue-800"
                                   : "bg-amber-100 text-amber-800"
                               }`}
@@ -1643,10 +1824,14 @@ export function FreightJobTrackingTab({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setIsAddingContainer(false);
+                                  setSelectedContainerId(String(c.CONTAINER_ID || ""));
                                   setSelectedContainerNo(containerNo);
                                   setAssignTruckPlate(truckPlate === "—" ? "" : truckPlate);
                                   setAssignDriverName(c.DRIVER_NAME || "");
                                   setAssignDriverPhone(c.DRIVER_PHONE || "");
+                                  setAssignStatus((c.STATUS === "OFFLOADED" || c.STATUS === "PENDING" ? c.STATUS : "PULLED_OUT") as any);
+                                  setAssignOffloadedAt(c.OFFLOADED_AT ? String(c.OFFLOADED_AT).slice(0, 16) : "");
                                   setAssignModalOpen(true);
                                 }}
                                 className="px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] text-[11px] font-semibold cursor-pointer transition border border-blue-200 shadow-2xs"
@@ -1659,7 +1844,8 @@ export function FreightJobTrackingTab({
                           </td>
                         </tr>
                       );
-                    })}
+                    })
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -1680,55 +1866,54 @@ export function FreightJobTrackingTab({
                       className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-800"
                     />
                   </div>
-
-                  {/* Offload Buttons per container */}
-                  <div className="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
-                    <label className="text-xs font-semibold text-slate-700">
-                      Offload Stamp Action (Syncs PowerBuilder TF_CONTAINER_DET)
-                    </label>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                      {containers.map((c, cIdx) => {
-                        const isOffloaded = c.STATUS === "OFFLOADED" || c.STATUS === "RETURNED";
-                        const cNumber = c.CONTAINER_NO || c.CONTAINER_NUMBER || `Container #${cIdx + 1}`;
-                        return (
-                          <div
-                            key={c.CONTAINER_NO || c.CONTAINER_NUMBER || String(cIdx)}
-                            className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-slate-50 shadow-2xs"
-                          >
-                            <div>
-                              <p className="text-xs font-bold text-slate-900 m-0 font-mono">
-                                {cNumber}
-                              </p>
-                              <p className="text-[11px] text-slate-500 m-0 mt-0.5">
-                                {isOffloaded
-                                  ? `✓ Offloaded ${formatTrackingDate(c.OFFLOADED_AT)}`
-                                  : "Pending Offload"}
-                              </p>
-                            </div>
-                            {!isOffloaded && !currentTab.isReadOnly && (
-                              <button
-                                type="button"
-                                onClick={() => handleContainerOffload(c.CONTAINER_NO || c.CONTAINER_NUMBER || "")}
-                                disabled={updating}
-                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer shadow-xs transition"
-                              >
-                                Stamp Offloaded
-                              </button>
-                            )}
-                            {isOffloaded && (
-                              <span className="text-xs font-bold text-emerald-700 flex items-center gap-1">
-                                <CheckCircle2 size={14} /> Offloaded
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
                 </div>
               )}
 
               {/* ── Action Buttons Footer ── */}
+              {/* Compulsory Stage Documents Banner */}
+              {(() => {
+                const reqDocs = getRequiredDocsForStage(
+                  currentTab.task_type,
+                  isDry,
+                  permitNotRequired,
+                  containers.length,
+                  (navConfig as any)?.stage_docs_config
+                );
+                if (reqDocs.length === 0) return null;
+                return (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-2.5 text-xs">
+                    <span className="font-bold text-slate-600 uppercase tracking-wider text-[10px]">
+                      Stage Compulsory Docs:
+                    </span>
+                    {reqDocs.map((reqDoc) => {
+                      const done = standardDocs.some((d) => d.code === reqDoc.code && d.collected);
+                      return done ? (
+                        <span
+                          key={reqDoc.code}
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800"
+                        >
+                          <Check size={11} strokeWidth={3} />
+                          {reqDoc.name}
+                        </span>
+                      ) : (
+                        <button
+                          key={reqDoc.code}
+                          type="button"
+                          onClick={() => {
+                            setAttachmentContextDocNr(reqDoc.code);
+                            setAttachmentOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full bg-amber-100 hover:bg-amber-200 border border-amber-300 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 cursor-pointer transition"
+                        >
+                          <Paperclip size={11} />
+                          Upload {reqDoc.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
               <div className="flex flex-wrap items-center justify-between pt-5 mt-5 border-t border-slate-100 gap-3">
                 {/* Left: Hold & Release Actions */}
                 <div className="flex items-center gap-2">
@@ -1759,21 +1944,52 @@ export function FreightJobTrackingTab({
 
                 {/* Right: Advance Stage */}
                 <div className="flex items-center gap-2">
-                  {!currentTab.isReadOnly && currentTask?.STATUS !== "COMPLETED" && (
-                    <button
-                      type="button"
-                      onClick={() => void handleCompleteTask(false)}
-                      disabled={updating}
-                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#00378C] to-blue-700 hover:from-[#002d72] hover:to-blue-800 text-white text-xs font-bold cursor-pointer shadow-sm disabled:opacity-50 transition"
-                    >
-                      {updating ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                      <span>
-                        {currentTab.flow_level === (navConfig?.last_level || 7)
-                          ? "Complete Final Stage & Handover to Finance 🎉"
-                          : `Complete ${currentTab.title} & Proceed ➔`}
-                      </span>
-                    </button>
-                  )}
+                  {(() => {
+                    const blockingPrev = currentTask
+                      ? tasks.find((t) => Number(t.FLOW_LEVEL) < Number(currentTask.FLOW_LEVEL) && t.STATUS !== "COMPLETED")
+                      : undefined;
+                    const reqDocsForStage = getRequiredDocsForStage(
+                      currentTab.task_type,
+                      isDry,
+                      permitNotRequired,
+                      containers.length,
+                      (navConfig as any)?.stage_docs_config
+                    );
+                    const missingDocsForStage = reqDocsForStage.filter(
+                      (reqDoc) => !standardDocs.some((d) => d.code === reqDoc.code && d.collected)
+                    );
+                    if (!currentTab.isReadOnly && currentTask?.STATUS !== "COMPLETED") {
+                      return (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {blockingPrev && (
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-xl border border-amber-200">
+                              <AlertTriangle size={13} />
+                              Waiting for {blockingPrev.TASK_TYPE} ({blockingPrev.STATUS})
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void handleCompleteTask(false)}
+                            disabled={updating || Boolean(blockingPrev) || missingDocsForStage.length > 0}
+                            title={
+                              missingDocsForStage.length > 0
+                                ? `Upload compulsory docs first: ${missingDocsForStage.map((d) => d.name).join(", ")}`
+                                : undefined
+                            }
+                            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#00378C] to-blue-700 hover:from-[#002d72] hover:to-blue-800 text-white text-xs font-bold cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition"
+                          >
+                            {updating ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                            <span>
+                              {currentTab.flow_level === (navConfig?.last_level || 7)
+                                ? "Complete Final Stage & Handover to Finance 🎉"
+                                : `Complete ${currentTab.title} & Proceed ➔`}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
                   {currentTask?.STATUS === "COMPLETED" && (
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-4 py-2 rounded-xl border border-emerald-200">
                       <CheckCircle2 size={15} /> Stage Completed by {currentTask.COMPLETED_BY || "Admin"}
@@ -1823,19 +2039,6 @@ export function FreightJobTrackingTab({
               >
                 <Clock size={14} />
                 <span>Audit Trail & Event Timeline ({events.length})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setBottomTab("docs")}
-                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-                  bottomTab === "docs"
-                    ? "border-[#00378C] text-[#00378C] bg-white rounded-t-xl"
-                    : "border-transparent text-slate-500 hover:text-slate-700"
-                }`}
-              >
-                <FileText size={14} />
-                <span>Attached Shipment Docs ({jobDocs.length})</span>
               </button>
             </div>
 
@@ -1890,10 +2093,14 @@ export function FreightJobTrackingTab({
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    setIsAddingContainer(false);
+                                    setSelectedContainerId(String(c.CONTAINER_ID || ""));
                                     setSelectedContainerNo(c.CONTAINER_NO || c.CONTAINER_NUMBER || "");
                                     setAssignTruckPlate(c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER || "");
                                     setAssignDriverName(c.DRIVER_NAME || "");
                                     setAssignDriverPhone(c.DRIVER_PHONE || "");
+                                    setAssignStatus((c.STATUS === "OFFLOADED" || c.STATUS === "PENDING" ? c.STATUS : "PULLED_OUT") as any);
+                                    setAssignOffloadedAt(c.OFFLOADED_AT ? String(c.OFFLOADED_AT).slice(0, 16) : "");
                                     setAssignModalOpen(true);
                                   }}
                                   className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer transition"
@@ -1943,110 +2150,6 @@ export function FreightJobTrackingTab({
                 )}
               </div>
             )}
-
-            {/* Tab 3: Attached Shipment Docs */}
-            {bottomTab === "docs" && (
-              <div className="p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <p className="text-xs font-semibold text-slate-700 m-0">
-                    Official Documents & Uploaded Certificates
-                  </p>
-                  {!readOnly && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAttachmentContextDocNr("");
-                        setAttachmentOpen(true);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#00378C] text-white text-xs font-semibold hover:bg-[#002d72] cursor-pointer transition shadow-2xs"
-                    >
-                      + Upload / Attach File
-                    </button>
-                  )}
-                </div>
-
-                {jobDocs.length === 0 ? (
-                  <p className="text-xs text-slate-400 italic p-6 text-center">
-                    No documents found for this job. Use the upload button above to attach files.
-                  </p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs text-left border-collapse">
-                      <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
-                        <tr>
-                          <th className="p-2.5">Code</th>
-                          <th className="p-2.5">Document Title</th>
-                          <th className="p-2.5">Reference No</th>
-                          <th className="p-2.5">Mandatory</th>
-                          <th className="p-2.5">Collected</th>
-                          <th className="p-2.5">Received Date</th>
-                          <th className="p-2.5 text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-slate-700">
-                        {jobDocs.map((doc, idx) => {
-                          const docCode = String(doc.DOC_NR || doc.DOC_CODE || doc.doc_code || doc.doc_nr || "—");
-                          const docTitle = String(doc.DOCUMENT_TYPE || doc.DOC_DESC || doc.DOC_NAME || doc.doc_name || "Shipment Document");
-                          const docPath = String(doc.DOC_PATH || doc.doc_path || doc.AWS_FILE_LOCN || doc.aws_file_locn || "");
-                          const isCollected = String(doc.COLLECTED || doc.collected || "") === "Y" || Boolean(docPath);
-                          const rawRecv = doc.DOC_RECEIVED_DT || doc.RECEIVE_DATE || doc.receive_date;
-                          const recvDate = rawRecv ? formatTrackingDate(String(rawRecv)) : "—";
-                          return (
-                            <tr key={idx} className="hover:bg-slate-50/70 transition">
-                              <td className="p-3 font-bold font-mono text-[#00378C] text-xs">{docCode}</td>
-                              <td className="p-3 font-semibold text-slate-800 text-xs">{docTitle}</td>
-                              <td className="p-3 font-mono text-slate-600 text-xs truncate max-w-xs">{String(doc.REMARKS || doc.remarks || doc.DOC_REF || "—")}</td>
-                              <td className="p-3">
-                                {String(doc.MANDATORY || doc.mandatory || "") === "Y" ? (
-                                  <span className="text-rose-600 font-bold bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded text-[10px]">Yes</span>
-                                ) : (
-                                  <span className="text-slate-400 text-xs">Optional</span>
-                                )}
-                              </td>
-                              <td className="p-3">
-                                {isCollected ? (
-                                  <span className="text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-[10.5px]">✓ Collected</span>
-                                ) : (
-                                  <span className="text-amber-700 font-medium bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-[10.5px]">Pending</span>
-                                )}
-                              </td>
-                              <td className="p-3 text-slate-600 text-xs">{recvDate}</td>
-                              <td className="p-3 text-right">
-                                <div className="flex items-center justify-end gap-1.5">
-                                  {docPath ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => openDocViewer(docTitle, docPath)}
-                                      className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold cursor-pointer transition border border-emerald-200 flex items-center gap-1 shadow-2xs"
-                                    >
-                                      <Eye size={12} />
-                                      <span>Preview</span>
-                                    </button>
-                                  ) : null}
-                                  {!readOnly && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setAttachmentContextDocNr(docCode === "—" ? "" : docCode);
-                                        setAttachmentOpen(true);
-                                      }}
-                                      className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] text-[11px] font-semibold cursor-pointer transition border border-blue-200 flex items-center gap-1"
-                                    >
-                                      <Paperclip size={12} />
-                                      <span>{docPath ? "Re-upload" : "Attach"}</span>
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
@@ -2079,7 +2182,7 @@ export function FreightJobTrackingTab({
                     }}
                     className="text-[11px] font-semibold text-[#00378C] hover:underline cursor-pointer"
                   >
-                    + Upload
+                    All Files
                   </button>
                 )}
               </div>
@@ -2128,15 +2231,71 @@ export function FreightJobTrackingTab({
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     {doc.collected && doc.path ? (
-                      <button
-                        type="button"
-                        onClick={() => openDocViewer(doc.name, doc.path)}
-                        title="View / Preview PDF document"
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold cursor-pointer transition shadow-2xs"
-                      >
-                        <Eye size={12} />
-                        <span>View</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openDocViewer(doc.name, doc.path)}
+                          title="View / Preview PDF document"
+                          className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold cursor-pointer transition shadow-2xs"
+                        >
+                          <Eye size={12} />
+                          <span>View</span>
+                        </button>
+                        {!readOnly && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttachmentContextDocNr(doc.code);
+                                setAttachmentOpen(true);
+                              }}
+                              title="Replace / Re-upload document"
+                              className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer transition"
+                            >
+                              <Paperclip size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteChecklistDoc(doc.code, doc.name)}
+                              disabled={updating}
+                              title="Remove attached document"
+                              className="p-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer transition border border-red-200/80 disabled:opacity-50"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </>
+                        )}
+                      </>
+                    ) : doc.collected ? (
+                      <>
+                        <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          ✓ Collected
+                        </span>
+                        {!readOnly && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttachmentContextDocNr(doc.code);
+                                setAttachmentOpen(true);
+                              }}
+                              title="Attach PDF file"
+                              className="p-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] cursor-pointer transition border border-blue-200"
+                            >
+                              <Paperclip size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteChecklistDoc(doc.code, doc.name)}
+                              disabled={updating}
+                              title="Remove collected status"
+                              className="p-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer transition border border-red-200/80 disabled:opacity-50"
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </>
+                        )}
+                      </>
                     ) : !readOnly ? (
                       <button
                         type="button"
@@ -2155,22 +2314,80 @@ export function FreightJobTrackingTab({
                     )}
                   </div>
                 </div>
-              ))}</div>
+              ))}
+
+              {otherAttachedDocs.length > 0 && (
+                <div className="pt-2 mt-2 border-t border-slate-100 space-y-1.5">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 px-0.5">
+                    Additional Attached Docs ({otherAttachedDocs.length})
+                  </div>
+                  {otherAttachedDocs.map((extra, idx) => (
+                    <div
+                      key={`${extra.code}-${idx}`}
+                      className={`flex items-center justify-between p-2 rounded-xl border text-xs ${
+                        extra.collected
+                          ? "bg-emerald-50/40 border-emerald-200/80"
+                          : "bg-slate-50/60 border-slate-200/80"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1 pr-2">
+                        <div className="truncate font-semibold text-slate-800 text-[11.5px]">{extra.name}</div>
+                        <div className="text-[10px] font-mono text-slate-500 truncate">
+                          {extra.code}{extra.ref ? ` • ${extra.ref}` : ""}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {extra.path ? (
+                          <button
+                            type="button"
+                            onClick={() => openDocViewer(extra.name, extra.path)}
+                            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold cursor-pointer transition"
+                          >
+                            <Eye size={11} />
+                            <span>View</span>
+                          </button>
+                        ) : extra.collected ? (
+                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                            ✓ Collected
+                          </span>
+                        ) : null}
+                        {!readOnly && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttachmentContextDocNr(extra.code);
+                                setAttachmentOpen(true);
+                              }}
+                              title="Attach / Re-upload"
+                              className="p-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#00378C] cursor-pointer transition border border-blue-200"
+                            >
+                              <Paperclip size={11} />
+                            </button>
+                            {(extra.collected || extra.path) && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteChecklistDoc(extra.code, extra.name)}
+                                disabled={updating}
+                                title="Remove attached document"
+                                className="p-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 cursor-pointer transition border border-red-200/80 disabled:opacity-50"
+                              >
+                                <Trash2 size={11} />
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
               <span className="text-slate-500 text-[11px]">
                 {standardDocs.filter((d) => d.collected).length} of {standardDocs.length} Collected
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setAttachmentContextDocNr("");
-                  setAttachmentOpen(true);
-                }}
-                className="text-[11px] font-bold text-[#00378C] hover:underline cursor-pointer"
-              >
-                Open Full Hub ➔
-              </button>
             </div>
           </div>
         </div>
@@ -2195,6 +2412,18 @@ export function FreightJobTrackingTab({
             </div>
 
             <div className="space-y-3 mt-4 text-xs">
+              {isAddingContainer && (
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Container / Waybill Reference *</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. MSKU1234567"
+                    value={selectedContainerNo}
+                    onChange={(e) => setSelectedContainerNo(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
+                  />
+                </div>
+              )}
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">External Entity</label>
                 <select
@@ -2336,6 +2565,18 @@ export function FreightJobTrackingTab({
             </div>
 
             <div className="space-y-3 mt-4 text-xs">
+              {isAddingContainer && (
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Container / Waybill Reference *</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. MSKU1234567"
+                    value={selectedContainerNo}
+                    onChange={(e) => setSelectedContainerNo(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
+                  />
+                </div>
+              )}
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">Truck Plate Number *</label>
                 <input
@@ -2370,13 +2611,37 @@ export function FreightJobTrackingTab({
               </div>
 
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">Expected Arrival (ETA) to DC</label>
-                <FreightDateTimePicker
-                  className="freight-calendar-field"
-                  value={assignEta}
-                  onChange={(val) => setAssignEta(val)}
-                  placeholder="DD/MM/YYYY"
-                />
+                <label className="font-semibold text-slate-700 block mb-1">Container Status</label>
+                <select
+                  value={assignStatus}
+                  onChange={(e) => setAssignStatus(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+                >
+                  <option value="PENDING">PENDING</option>
+                  <option value="PULLED_OUT">PULLED_OUT (In Transit)</option>
+                  <option value="OFFLOADED">OFFLOADED (Delivered at DC)</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Expected Arrival (ETA) to DC</label>
+                  <FreightDateTimePicker
+                    className="freight-calendar-field"
+                    value={assignEta}
+                    onChange={(val) => setAssignEta(val)}
+                    placeholder="DD/MM/YYYY"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-700 block mb-1">Offloaded At (Date / Time)</label>
+                  <FreightDateTimePicker
+                    className="freight-calendar-field"
+                    value={assignOffloadedAt}
+                    onChange={(val) => setAssignOffloadedAt(val)}
+                    placeholder="DD/MM/YYYY"
+                  />
+                </div>
               </div>
             </div>
 
@@ -2411,7 +2676,7 @@ export function FreightJobTrackingTab({
         userId={loginId}
         jobDocs={jobDocs}
         onSplitSuccess={() => {
-          void loadTracker();
+          void refreshDocsOnly();
         }}
       />
 
@@ -2420,16 +2685,19 @@ export function FreightJobTrackingTab({
         open={attachmentOpen}
         onClose={() => {
           setAttachmentOpen(false);
-          void loadTracker();
+          void refreshDocsOnly();
         }}
-        title={`Tracking Documents - Job ${jobNo}`}
+        title={attachmentContextDocNr ? `Document (${attachmentContextDocNr}) - Job ${jobNo}` : `Tracking Documents - Job ${jobNo}`}
         companyCode={companyCode}
         prinCode={prinCode}
         jobNo={jobNo}
         docNr={attachmentContextDocNr}
-        context="JOB"
+        context={attachmentContextDocNr ? "DOC" : "JOB"}
         loginId={loginId}
         readOnly={readOnly}
+        onUploaded={() => {
+          void refreshDocsOnly();
+        }}
       />
 
       {/* ── Stage-Gated Document Verification Warning Modal ── */}
@@ -2457,7 +2725,7 @@ export function FreightJobTrackingTab({
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-2">
                 <AlertTriangle size={16} className="shrink-0 text-amber-700" />
                 <span>
-                  Would you like to attach the document now, or confirm and proceed anyway?
+                  Please attach this required document before advancing this stage.
                 </span>
               </div>
             </div>
@@ -2474,18 +2742,13 @@ export function FreightJobTrackingTab({
               >
                 + Attach Document Now
               </button>
-              {navConfig?.user_team === "ADMIN" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDocWarningModalOpen(false);
-                    void handleCompleteTask(true);
-                  }}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer transition"
-                >
-                  Admin Bypass & Complete
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setDocWarningModalOpen(false)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer transition"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
@@ -2562,4 +2825,98 @@ export function FreightJobTrackingTab({
       )}
     </div>
   );
+}
+
+function matchesDocCode(jd: LookupRow, docCode: string): boolean {
+  const code = String(docCode || "").toUpperCase().trim();
+  if (!code) return false;
+  const nr = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || "").toUpperCase().trim();
+  const knownShortCodes = new Set([
+    "CI", "DOC-01",
+    "PL", "DOC-02",
+    "BL", "DOC01", "DOC-03",
+    "COO", "DOC-04",
+    "PRM", "HC", "DOC-05",
+    "BYN", "DOC-06",
+    "DO", "DOC-07",
+    "CCRO", "DOC-08",
+    "DCR", "DN", "DOC-09",
+    "HALAL",
+  ]);
+  if (knownShortCodes.has(nr)) {
+    if (code === "CI") return nr === "CI" || nr === "DOC-01";
+    if (code === "PL") return nr === "PL" || nr === "DOC-02";
+    if (code === "BL") return nr === "BL" || nr === "DOC01" || nr === "DOC-03";
+    if (code === "COO") return nr === "COO" || nr === "DOC-04";
+    if (code === "PRM") return nr === "PRM" || nr === "HC" || nr === "DOC-05";
+    if (code === "BYN") return nr === "BYN" || nr === "DOC-06";
+    if (code === "DO") return nr === "DO" || nr === "DOC-07";
+    if (code === "CCRO") return nr === "CCRO" || nr === "DOC-08";
+    if (code === "DCR") return nr === "DCR" || nr === "DN" || nr === "DOC-09";
+    return nr === code;
+  }
+  const type = String(jd.DOCUMENT_TYPE || jd.DOC_DESC || jd.DOC_NAME || jd.doc_name || "").toUpperCase().trim();
+  if (code === "CI") return nr === "00018" || nr === "00002" || type.includes("COMMERCIAL");
+  if (code === "PL") return nr === "00017" || nr === "00001" || type.includes("PACKING");
+  if (code === "BL") return nr === "00020" || nr === "00024" || nr === "00004" || nr === "00008" || type.includes("TRANSFER") || type.includes("BILL") || type.includes("LADING") || type.includes("AWB") || type.includes("WAYBILL");
+  if (code === "COO") return nr === "00019" || nr === "00003" || type.includes("ORIGIN");
+  if (code === "HALAL") return type.includes("HALAL");
+  if (code === "PRM") return type.includes("PERMIT") || type.includes("MINISTRY") || type.includes("MOAF") || type.includes("HEALTH");
+  if (code === "BYN") return nr === "00062" || nr === "00060" || type.includes("BAYAN") || type.includes("CUSTOM") || type.includes("CLEARANCE");
+  if (code === "DO") return nr === "00057" || nr === "00055" || type.includes("DELIVERY ORDER");
+  if (code === "CCRO") return type.includes("CCRO") || type.includes("POLICE") || type.includes("GATE PASS");
+  if (code === "DCR") return type.includes("DC RECEIV") || type.includes("INSPECTION") || type.includes("DELIVERY NOTE");
+  return nr === code || type.includes(code);
+}
+
+const DOC_CODE_LABELS: Record<string, string> = {
+  CI: "Commercial Invoice",
+  PL: "Packing List",
+  BL: "Bill of Lading",
+  COO: "Certificate of Origin",
+  HALAL: "Halal Certificate",
+  PRM: "Ministry Import Permit",
+  BYN: "Customs Bayan Declaration",
+  DO: "Delivery Order (DO)",
+  CCRO: "Port Police / CCRO Pass",
+  DCR: "DC Receiving Inspection",
+};
+
+function getRequiredDocsForStage(
+  taskType: string | undefined,
+  isDry: boolean,
+  permitNotRequired: boolean,
+  containerCount: number,
+  stageDocsConfig?: Record<string, string[]>
+): Array<{ code: string; name: string }> {
+  const tt = String(taskType || "").toUpperCase();
+  if (stageDocsConfig && Array.isArray(stageDocsConfig[tt])) {
+    return stageDocsConfig[tt]
+      .filter((code) => !(code === "PRM" && (isDry || permitNotRequired)))
+      .filter((code) => !(code === "CCRO" && containerCount === 0))
+      .map((code) => ({ code, name: DOC_CODE_LABELS[code] || code }));
+  }
+  if (tt === "FFD_REVIEW") {
+    return [
+      { code: "CI", name: "Commercial Invoice" },
+      { code: "PL", name: "Packing List" },
+      { code: "BL", name: "Bill of Lading" },
+    ];
+  }
+  if ((tt === "PRO_PERMITS" || tt === "PERMIT") && !isDry && !permitNotRequired) {
+    return [{ code: "PRM", name: "Ministry Import Permit" }];
+  }
+  if (tt === "CUSTOMS_BAYAN" || tt === "BAYAN") {
+    return [{ code: "BYN", name: "Customs Bayan Declaration" }];
+  }
+  if (tt === "SHIPPING_LINE_DO" || tt === "DO") {
+    return [{ code: "DO", name: "Delivery Order (DO)" }];
+  }
+  if (tt === "CCRO" && containerCount > 0) {
+    return [{ code: "CCRO", name: "Port Police / CCRO Pass" }];
+  }
+  if (tt === "DC_OFFLOAD" || tt === "DC") {
+    return [{ code: "DCR", name: "DC Receiving Inspection" }];
+  }
+  return [];
 }

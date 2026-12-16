@@ -49,29 +49,19 @@ function text(val: unknown): string {
 
 const norm = (v: unknown) => text(v).trim().toUpperCase();
 
-function calcFinalRating(
-  taskTotal: number,
-  charTotal: number,
-  goalTotal: number,
-  skillTotal: number,
-  cfg?: WeightageConfig
-): number | null {
+const TASK_PCT = 70;
+const CHAR_PCT = 30;
+
+function calcFinalRating(taskTotal: number, charTotal: number): number | null {
   const parts = [
-    { score: Number(taskTotal || 0), pct: Number(cfg?.taskPct) || 0 },
-    { score: Number(charTotal || 0), pct: Number(cfg?.charPct) || 0 },
-    { score: Number(goalTotal || 0), pct: Number(cfg?.goalPct) || 0 },
-    { score: Number(skillTotal || 0), pct: Number(cfg?.skillPct) || 0 },
+    { score: Number(taskTotal || 0), pct: TASK_PCT },
+    { score: Number(charTotal || 0), pct: CHAR_PCT },
   ].filter((p) => p.score > 0);
 
   if (parts.length === 0) return null;
 
   const totalWt = parts.reduce((a, p) => a + p.pct, 0);
-  const raw =
-    totalWt > 0
-      ? parts.reduce((a, p) => a + p.score * p.pct, 0) / totalWt
-      : parts.reduce((a, p) => a + p.score, 0) / parts.length;
-
-  return Math.round(raw);
+  return Math.round(parts.reduce((a, p) => a + p.score * p.pct, 0) / totalWt);
 }
 
 const fmtScore = (v: unknown) => (Number(v || 0) > 0 ? Number(v).toFixed(2) : "N/A");
@@ -335,8 +325,7 @@ const AppraiserCommentsTab: React.FC<Props> = ({
     (r) => norm(r.COMMENT_TYPE) === "APPRAISEE" && String(r.FLOW_LEVEL) === "0"
   );
 
-  // Textarea ke upar ka naam: pehle saved row, phir view se logged-in user ka naam,
-  // phir user object, aur aakhir mein loginid
+
   const selfName =
     text(myAppraiserRow?.COMMENT_BY_NAME) ||
     currentUserName ||
@@ -346,9 +335,6 @@ const AppraiserCommentsTab: React.FC<Props> = ({
   const finalRating = calcFinalRating(
     taskTotal,
     characterTotal,
-    goalTotal,
-    skillTotal,
-    weightageConfig
   );
 
   if (loading) return <div style={S.spinner}>Loading comments...</div>;
@@ -357,22 +343,23 @@ const AppraiserCommentsTab: React.FC<Props> = ({
     <div>
       <div style={S.scoreRow}>
         <div style={S.scoreBox("#1976d2")}>
-          <div style={S.scoreLabel}>Task Score ({weightageConfig?.taskPct ?? 0}%)</div>
+          <div style={S.scoreLabel}>Task Score (70%)</div>
           <div style={S.scoreValue("#1976d2")}>{fmtScore(taskTotal)}</div>
         </div>
 
         <div style={S.scoreBox("#9c27b0")}>
-          <div style={S.scoreLabel}>Character Score ({weightageConfig?.charPct ?? 0}%)</div>
+          <div style={S.scoreLabel}>Character Score (30%)</div>
           <div style={S.scoreValue("#9c27b0")}>{fmtScore(characterTotal)}</div>
         </div>
 
+
         <div style={S.scoreBox("#ef6c00")}>
-          <div style={S.scoreLabel}>Goal Score ({weightageConfig?.goalPct ?? 0}%)</div>
+          <div style={S.scoreLabel}>Goal Score</div>
           <div style={S.scoreValue("#ef6c00")}>{fmtScore(goalTotal)}</div>
         </div>
 
         <div style={S.scoreBox("#00897b")}>
-          <div style={S.scoreLabel}>Skill Score ({weightageConfig?.skillPct ?? 0}%)</div>
+          <div style={S.scoreLabel}>Skill Score </div>
           <div style={S.scoreValue("#00897b")}>{fmtScore(skillTotal)}</div>
         </div>
 

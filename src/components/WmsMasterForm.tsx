@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { getDynamicLookup, getLookupValue } from "../api/lookups";
+import { freightSelect } from "../api/freight";
 import { LookupField } from "./ui/LookupField";
 import { Input } from "./ui/Input";
 import { Textarea } from "./ui/Textarea";
@@ -259,7 +260,17 @@ export function WmsMasterForm({
         params.code1 = countryVal;
       }
 
-      const results = await getDynamicLookup(params as any);
+      const results =
+        field.dropdownParam === "DROP_DOWN_PRINCIPAL" || field.dropdownParam === "freight_principal"
+          ? await freightSelect({
+              parameter: "freight_principal",
+              code1: String(companyCode || "BSG"),
+              code2: "NULL",
+              code3: "NULL",
+              code4: "NULL",
+              number1: 1000,
+            })
+          : await getDynamicLookup(params as any);
       const labelKey = field.dropdownLabelKey || "label";
       const valueKey = field.dropdownValueKey || "value";
       const separator = field.dropdownDisplaySeparator || " - ";
