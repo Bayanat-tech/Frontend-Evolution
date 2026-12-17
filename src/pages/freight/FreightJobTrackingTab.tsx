@@ -942,6 +942,31 @@ export function FreightJobTrackingTab({
   }, [doValidityDate, header?.DO_VALIDITY_DATE]);
 
   const stageDocsConfig = (navConfig as any)?.stage_docs_config as Record<string, string[]> | undefined;
+  const isAdminUser = String(navConfig?.user_team || "").toUpperCase() === "ADMIN";
+
+  const editableDocCodes = useMemo(() => {
+    if (isAdminUser) return null; // Admin can modify all documents
+    const editableTabs = (navConfig?.activeTabs || []).filter((t) => t.canEdit);
+    const set = new Set<string>();
+    for (const tab of editableTabs) {
+      const req = getRequiredDocsForStage(tab.task_type, isDry, permitNotRequired, containers.length, stageDocsConfig);
+      for (const d of req) set.add(d.code);
+      if (String(tab.task_type).toUpperCase() === "FFD_REVIEW") {
+        set.add("COO");
+        set.add("HALAL");
+      }
+    }
+    return set;
+  }, [isAdminUser, navConfig?.activeTabs, isDry, permitNotRequired, containers.length, stageDocsConfig]);
+
+  const canModifyDoc = useCallback(
+    (docCode: string) => {
+      if (readOnly) return false;
+      if (isAdminUser || !editableDocCodes) return true;
+      return editableDocCodes.has(String(docCode || "").toUpperCase().trim());
+    },
+    [readOnly, isAdminUser, editableDocCodes]
+  );
 
   // Standard Documents list for checklist + any additional uploaded files
   const { standardDocs, otherAttachedDocs } = useMemo(() => {
@@ -2241,7 +2266,7 @@ export function FreightJobTrackingTab({
                           <Eye size={12} />
                           <span>View</span>
                         </button>
-                        {!readOnly && (
+                        {canModifyDoc(doc.code) && (
                           <>
                             <button
                               type="button"
@@ -2271,7 +2296,7 @@ export function FreightJobTrackingTab({
                         <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                           ✓ Collected
                         </span>
-                        {!readOnly && (
+                        {canModifyDoc(doc.code) && (
                           <>
                             <button
                               type="button"
@@ -2296,7 +2321,7 @@ export function FreightJobTrackingTab({
                           </>
                         )}
                       </>
-                    ) : !readOnly ? (
+                    ) : canModifyDoc(doc.code) ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -2351,7 +2376,7 @@ export function FreightJobTrackingTab({
                             ✓ Collected
                           </span>
                         ) : null}
-                        {!readOnly && (
+                        {canModifyDoc(extra.code) && (
                           <>
                             <button
                               type="button"
@@ -2694,7 +2719,8 @@ export function FreightJobTrackingTab({
         docNr={attachmentContextDocNr}
         context={attachmentContextDocNr ? "DOC" : "JOB"}
         loginId={loginId}
-        readOnly={readOnly}
+        isAdmin={isAdminUser}
+        readOnly={readOnly || (attachmentContextDocNr ? !canModifyDoc(attachmentContextDocNr) : false)}
         onUploaded={() => {
           void refreshDocsOnly();
         }}
