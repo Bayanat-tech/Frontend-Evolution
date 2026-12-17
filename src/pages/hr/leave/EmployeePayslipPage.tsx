@@ -36,7 +36,7 @@ export function EmployeePayslipPage() {
     setLoading(true);
 
     getDynamicLookup({
-      parameter: "EDUCATION_QUALIFICATION_ADDR_EMPLOYEE_LIST",
+      parameter: "EDUCATION_QUALIFICATION_PAYSLIP_EMP",
       loginid: user?.loginid ?? user?.username ?? loginId,
       code1: companyCode,
       code2: user?.loginid1 ?? user?.LOGINID1 ?? loginId, code3: "", code4: "",
