@@ -636,7 +636,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
                             )}
                             <div>
                               <span className="font-semibold text-slate-800 dark:text-slate-200">
-                                {formatStageLabel(t.TASK_TYPE, t.FLOW_LEVEL || idx + 1)}
+                                {t.TITLE || formatStageLabel(t.TASK_TYPE, t.FLOW_LEVEL || idx + 1)}
                               </span>
                               {t.HOLD_REASON && <div className="text-[11px] text-rose-600">{t.HOLD_REASON}</div>}
                             </div>

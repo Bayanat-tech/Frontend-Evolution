@@ -35,6 +35,7 @@ import { useAuth } from "../../state/AuthContext";
 
 export interface TrackerDashboardData {
   lastLevel?: number;
+  workflowStages?: Array<{level:number;taskType:string;label:string;subtitle:string;activeCount:number}>;
   levelCounts?: Record<number, number>;
   summary: {
     activeShipments: number;
@@ -184,8 +185,11 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
     doExpiringCount: 0,
   };
 
-  const activeLastLevel = data?.lastLevel || 7;
-  const activeLevelStages = TRACKER_LEVEL_STAGES.filter((s) => s.level <= activeLastLevel);
+  const activeLastLevel = data?.workflowStages?.length ?? data?.lastLevel ?? 0;
+  const activeLevelStages = (data?.workflowStages || []).map(stage => ({...stage,
+    icon: TRACKER_LEVEL_STAGES.find(item => item.taskType === stage.taskType)?.icon || FileCheck,
+    color: TRACKER_LEVEL_STAGES.find(item => item.taskType === stage.taskType)?.color || TRACKER_LEVEL_STAGES[0].color,
+  }));
   const levelCounts = data?.levelCounts || {};
 
   const stageCounts = data?.stageCounts || {
@@ -351,12 +355,12 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
             <Layers className="h-4 w-4 text-blue-600" />
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Live Stage Funnel</h2>
           </div>
-          <span className="text-xs text-slate-500">{activeLastLevel}-Stage Configured Milestone Flow</span>
+          <span className="text-xs text-slate-500">{activeLastLevel} Operational Stage Types</span>
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
           {activeLevelStages.map((stage) => {
-            const count = Number(levelCounts[stage.level] ?? 0);
+            const count = Number(stage.activeCount ?? 0);
             const Icon = stage.icon;
             return (
               <div

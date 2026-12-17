@@ -223,7 +223,7 @@ export function FreightJobPage({
   const [notice, setNotice] = useState<Notice>(null);
   const [auditJob, setAuditJob] = useState<LookupRow | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
-  const [canCreateJob, setCanCreateJob] = useState<boolean>(!readOnly);
+  const [canCreateJob, setCanCreateJob] = useState<boolean>(false);
 
   useEffect(() => {
     if (readOnly) {
@@ -232,7 +232,7 @@ export function FreightJobPage({
     }
     let cancelled = false;
     api
-      .post<{ success?: boolean; data?: { user_team?: string; allowed_workspace_tabs?: string[]; read_only_workspace_tabs?: string[] } }>(
+      .post<{ success?: boolean; data?: { can_create_job?: boolean; user_team?: string; allowed_workspace_tabs?: string[]; read_only_workspace_tabs?: string[] } }>(
         "/api/freight/tracker/user-nav",
         { company_code: companyCode, loginid: userId }
       )
@@ -242,7 +242,7 @@ export function FreightJobPage({
         const team = String(nav.user_team || "").toUpperCase();
         const allowed = Array.isArray(nav.allowed_workspace_tabs) ? nav.allowed_workspace_tabs : [];
         const ro = Array.isArray(nav.read_only_workspace_tabs) ? nav.read_only_workspace_tabs : [];
-        const canWriteJob = (team === "ADMIN" || team === "FFD") && allowed.includes("job") && !ro.includes("job");
+        const canWriteJob = nav.can_create_job === true && allowed.includes("job") && !ro.includes("job");
         setCanCreateJob(canWriteJob);
       })
       .catch(() => {

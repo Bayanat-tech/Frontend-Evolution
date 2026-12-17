@@ -109,6 +109,8 @@ export interface NavTabConfig {
   flow_level: number;
   tab_id: string;
   task_type: string;
+  form_template?: string;
+  required_fields?: string[];
   title: string;
   subtitle: string;
   icon: string;
@@ -642,6 +644,8 @@ export function FreightJobTrackingTab({
     return navConfig.activeTabs.find((t) => t.flow_level === activeLevel) || navConfig.activeTabs[0] || null;
   }, [navConfig, activeLevel]);
 
+  const currentFormTemplate = currentTab?.form_template || currentTab?.task_type;
+
   const currentTask = useMemo(() => {
     const targetLevel = currentTab?.flow_level ?? activeLevel;
     const targetType = currentTab?.task_type;
@@ -667,8 +671,8 @@ export function FreightJobTrackingTab({
   // ── Task Actions: Complete, Hold, Release ───────────────────────────────────
 
   const handleCompleteTask = async (forceBypass?: boolean | unknown) => {
-    const bypass = forceBypass === true;
-    if (!currentTab) return;
+    const bypass = false;
+    if (!currentTab || !currentTab.canEdit || readOnly) return;
 
     // Sequential workflow gate: block if any earlier stage is ON_HOLD or incomplete
     const blockingPrev = currentTask
@@ -698,9 +702,9 @@ export function FreightJobTrackingTab({
         setDocWarningModalOpen(true);
         return;
       }
-      if (currentTab.task_type === "TRANSPORT") {
-        if (containers.length > 0 && containers.every((c) => !c.TRUCK_PLATE && !c.TRUCK_PLATE_NUMBER)) {
-          toast.warning("Please assign a truck & driver to at least one container before completing Transport Dispatch.");
+      if (currentFormTemplate === "TRANSPORT") {
+        if (containers.length > 0 && containers.some((c) => !(c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER) || !c.DRIVER_NAME || !(c.DRIVER_PHONE || /Phone:\s*\S+/i.test((c as any).TRANSPORT_REMARK || "")) || !["PULLED_OUT", "IN_TRANSIT", "AT_DC", "ARRIVED", "OFFLOADED", "RETURNED"].includes(c.STATUS))) {
+          toast.warning("Every container needs a truck, driver, phone and pulled-out status before transport completion.");
           return;
         }
       }
@@ -718,30 +722,31 @@ export function FreightJobTrackingTab({
       };
 
       // Additional sync fields per level
-      if (currentTab.task_type === "FFD_REVIEW") {
+      if (currentFormTemplate === "FFD_REVIEW") {
         payload.is_dry = isDry ? "Y" : "N";
         payload.is_important = isImportant ? "Y" : "N";
         payload.planned_pull_out = plannedPullOut;
-      } else if (currentTab.task_type === "PRO_PERMITS") {
+      } else if (currentFormTemplate === "PRO_PERMITS") {
         payload.permit_ref = permitRef;
         payload.permit_not_required = permitNotRequired ? "Y" : "N";
-      } else if (currentTab.task_type === "CUSTOMS_BAYAN") {
+      } else if (currentFormTemplate === "CUSTOMS_BAYAN") {
         payload.bayan_no = bayanNo;
         payload.bayan_date = bayanDate;
         payload.customs_release_status = customsStatus;
-      } else if (currentTab.task_type === "SHIPPING_LINE_DO") {
-        if (!doValidityDate) {
+      } else if (currentFormTemplate === "SHIPPING_LINE_DO") {
+        if (!doValidityDate && (currentTab.required_fields?.includes("do_validity_date") ?? true)) {
           toast.warning("Please provide DO Validity Date before completing this stage");
           setUpdating(false);
           return;
         }
         payload.do_validity_date = doValidityDate;
-      } else if (currentTab.task_type === "TRANSPORT") {
-        if (containers.length > 0 && containers.every((c) => !c.TRUCK_PLATE && !c.TRUCK_PLATE_NUMBER)) {
-          toast.warning("Please assign a truck & driver to at least one container before completing Transport Dispatch.");
+      } else if (currentFormTemplate === "TRANSPORT") {
+        if (containers.length > 0 && containers.some((c) => !(c.TRUCK_PLATE || c.TRUCK_PLATE_NUMBER) || !c.DRIVER_NAME || !(c.DRIVER_PHONE || /Phone:\s*\S+/i.test((c as any).TRANSPORT_REMARK || "")) || !["PULLED_OUT", "IN_TRANSIT", "AT_DC", "ARRIVED", "OFFLOADED", "RETURNED"].includes(c.STATUS))) {
+          toast.warning("Every container needs a truck, driver, phone and pulled-out status before transport completion.");
+          setUpdating(false);
           return;
         }
-      } else if (currentTab.task_type === "DC_OFFLOAD") {
+      } else if (currentFormTemplate === "DC_OFFLOAD") {
         payload.dc_remark = dcRemark;
       }
 
@@ -760,7 +765,7 @@ export function FreightJobTrackingTab({
         }
         await loadTracker();
         // Advance to next level if available
-        if (activeLevel < (navConfig?.last_level || 7)) {
+        if (activeLevel < (navConfig?.last_level || navConfig?.activeTabs.length || 0)) {
           setActiveLevel(activeLevel + 1);
         }
       }
@@ -841,7 +846,7 @@ export function FreightJobTrackingTab({
 
   const handleSaveTruckAssignment = async () => {
     const cleanContainerNo = selectedContainerNo.trim();
-    if (!cleanContainerNo || !assignTruckPlate.trim()) {
+    if (!cleanContainerNo || (currentFormTemplate !== "DC_OFFLOAD" && !assignTruckPlate.trim())) {
       toast.warning("Container / Waybill Ref and Truck Plate number are required");
       return;
     }
@@ -854,11 +859,11 @@ export function FreightJobTrackingTab({
         container_id: selectedContainerId || undefined,
         container_no: cleanContainerNo,
         status: assignStatus,
-        truck_plate: assignTruckPlate.trim(),
-        truck_plate_number: assignTruckPlate.trim(),
-        driver_name: assignDriverName.trim(),
-        driver_phone: assignDriverPhone.trim(),
-        expected_arrival: assignEta || undefined,
+        truck_plate: currentFormTemplate === "DC_OFFLOAD" ? undefined : assignTruckPlate.trim(),
+        truck_plate_number: currentFormTemplate === "DC_OFFLOAD" ? undefined : assignTruckPlate.trim(),
+        driver_name: currentFormTemplate === "DC_OFFLOAD" ? undefined : assignDriverName.trim(),
+        driver_phone: currentFormTemplate === "DC_OFFLOAD" ? undefined : assignDriverPhone.trim(),
+        expected_arrival: currentFormTemplate === "DC_OFFLOAD" ? undefined : assignEta || undefined,
         offloaded_at: assignOffloadedAt || undefined,
         user_id: loginId,
       });
@@ -951,7 +956,7 @@ export function FreightJobTrackingTab({
     for (const tab of editableTabs) {
       const req = getRequiredDocsForStage(tab.task_type, isDry, permitNotRequired, containers.length, stageDocsConfig);
       for (const d of req) set.add(d.code);
-      if (String(tab.task_type).toUpperCase() === "FFD_REVIEW") {
+      if (String(tab.form_template || tab.task_type).toUpperCase() === "FFD_REVIEW") {
         set.add("COO");
         set.add("HALAL");
       }
@@ -1512,7 +1517,7 @@ export function FreightJobTrackingTab({
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="px-2.5 py-0.5 rounded-lg bg-[#00378C]/10 text-[#00378C] text-[11px] font-bold">
-                      LEVEL {currentTab.flow_level} OF {navConfig?.last_level || 7}
+                      LEVEL {currentTab.flow_level} OF {navConfig?.last_level || navConfig?.activeTabs.length || 0}
                     </span>
                     <h3 className="text-base font-bold text-slate-900 m-0">
                       {currentTab.title}
@@ -1611,7 +1616,7 @@ export function FreightJobTrackingTab({
               {/* ── Level-Specific Sub-Panels ── */}
 
               {/* Level 1: FFD Review */}
-              {currentTab.task_type === "FFD_REVIEW" && (
+              {currentFormTemplate === "FFD_REVIEW" && (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Master B/L / Doc Ref</label>
@@ -1681,7 +1686,7 @@ export function FreightJobTrackingTab({
               )}
 
               {/* Level 2: PRO Permits */}
-              {currentTab.task_type === "PRO_PERMITS" && (
+              {currentFormTemplate === "PRO_PERMITS" && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Permit Reference Number</label>
@@ -1736,7 +1741,7 @@ export function FreightJobTrackingTab({
               )}
 
               {/* Level 3: Customs Bayan */}
-              {currentTab.task_type === "CUSTOMS_BAYAN" && (
+              {currentFormTemplate === "CUSTOMS_BAYAN" && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Customs Bayan Declaration No</label>
@@ -1778,7 +1783,7 @@ export function FreightJobTrackingTab({
               )}
 
               {/* Level 4: Delivery Order (DO) */}
-              {currentTab.task_type === "SHIPPING_LINE_DO" && (
+              {currentFormTemplate === "SHIPPING_LINE_DO" && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <div className="whitespace-nowrap text-xs font-semibold text-slate-700">
@@ -1834,7 +1839,7 @@ export function FreightJobTrackingTab({
               )}
 
               {/* Level 5: CCRO / Port Police */}
-              {currentTab.task_type === "CCRO" && (
+              {currentFormTemplate === "CCRO" && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">Port Police Seal Clearance</label>
@@ -1863,7 +1868,7 @@ export function FreightJobTrackingTab({
               )}
 
               {/* Level 6: Transport Dispatch */}
-              {currentTab.task_type === "TRANSPORT" && (
+              {currentFormTemplate === "TRANSPORT" && (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-semibold text-slate-700 m-0">
@@ -1986,7 +1991,7 @@ export function FreightJobTrackingTab({
               )}
 
               {/* Level 7: DC Warehouse Offloading */}
-              {currentTab.task_type === "DC_OFFLOAD" && (
+              {currentFormTemplate === "DC_OFFLOAD" && (
                 <div className="space-y-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700">DC Warehouse Remarks / Condition</label>
@@ -2114,7 +2119,7 @@ export function FreightJobTrackingTab({
                           >
                             {updating ? <RefreshCw size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
                             <span>
-                              {currentTab.flow_level === (navConfig?.last_level || 7)
+                              {currentTab.flow_level === (navConfig?.last_level || navConfig?.activeTabs.length || 0)
                                 ? "Complete Final Stage & Handover to Finance 🎉"
                                 : `Complete ${currentTab.title} & Proceed ➔`}
                             </span>
@@ -2713,6 +2718,7 @@ export function FreightJobTrackingTab({
                   type="text"
                   placeholder="e.g. 1234-AA"
                   value={assignTruckPlate}
+                  disabled={currentFormTemplate === "DC_OFFLOAD"}
                   onChange={(e) => setAssignTruckPlate(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
                 />
@@ -2724,6 +2730,7 @@ export function FreightJobTrackingTab({
                   type="text"
                   placeholder="e.g. Ahmed Al-Balushi"
                   value={assignDriverName}
+                  disabled={currentFormTemplate === "DC_OFFLOAD"}
                   onChange={(e) => setAssignDriverName(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
                 />
@@ -2735,6 +2742,7 @@ export function FreightJobTrackingTab({
                   type="text"
                   placeholder="e.g. +968 9123 4567"
                   value={assignDriverPhone}
+                  disabled={currentFormTemplate === "DC_OFFLOAD"}
                   onChange={(e) => setAssignDriverPhone(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
                 />
@@ -2759,6 +2767,7 @@ export function FreightJobTrackingTab({
                   <FreightDateTimePicker
                     className="freight-calendar-field"
                     value={assignEta}
+                  disabled={currentFormTemplate === "DC_OFFLOAD"}
                     onChange={(val) => setAssignEta(val)}
                     placeholder="DD/MM/YYYY"
                   />
