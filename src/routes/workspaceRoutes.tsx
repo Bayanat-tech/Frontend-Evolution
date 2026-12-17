@@ -37,6 +37,7 @@ import { FreightEnquiryMainPage } from "../pages/freight/FreightEnquiryMainPage"
 import { FreightQuotationPage } from "../pages/freight/FreightQuotationPage";
 import { FreightWorkspacePage } from "../pages/freight/FreightWorkspacePage";
 import { FreightAirlineTariffPage } from "../pages/freight/FreightAirlineTariffPage";
+import { FreightWorkflowMastersPage } from "../pages/freight/FreightWorkflowMastersPage";
 import { FreightJobPage } from "../pages/freight/FreightJobPage";
 import { FreightPacklistPage } from "../pages/freight/FreightPacklistPage";
 import { FreightJobActivitiesPage } from "../pages/freight/FreightJobActivitiesPage";
@@ -1615,6 +1616,11 @@ const freightRoutes: WorkspaceRoute[] = [
     name: "Freight Airline Tariff Report",
     match: (context) => isFreightAirlineTariffReportRoute(context),
     element: () => <FreightAirlineTariffPage mode="report" />,
+  },
+  {
+    name: "Freight Workflow Masters",
+    match: (context) => isFreightWorkflowMastersRoute(context),
+    element: () => <FreightWorkflowMastersPage />,
   },
   {
     name: "Freight Airline Tariff",
@@ -3978,6 +3984,11 @@ function isFreightAirlineTariffRoute(context: WorkspaceRouteContext) {
   return compact.includes("freightfreightquotationairlinetarriff")
     || compact.includes("freightfreightquotationairlinetariff")
     || compact.includes("airlinetarriff");
+}
+
+function isFreightWorkflowMastersRoute(context: WorkspaceRouteContext) {
+  const compact = getGenericMatchText(context).replace(/[^a-z0-9]/g, "");
+  return compact.includes("freightmastersworkflow") || compact.includes("workflowmasters");
 }
 
 // function isFreightAirlineTariffReportRoute(context: WorkspaceRouteContext) {
