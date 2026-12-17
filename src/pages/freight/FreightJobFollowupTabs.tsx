@@ -325,7 +325,7 @@ export function FreightJobFollowupTab({
           userId={userId}
           jobDocs={rows.map((r) => ({
             DOC_NR: text(r, "doc_nr"),
-            DOCUMENT_TYPE: text(r, "document_type"),
+            DOCUMENT_TYPE: text(r, "doc_desc") || text(r, "document_type") || text(r, "doc_nr"),
             COLLECTED: text(r, "collected"),
             DOC_PATH: text(r, "doc_path") || null,
           }))}

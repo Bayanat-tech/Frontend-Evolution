@@ -1087,17 +1087,17 @@ export function FreightJobTrackingTab({
   }
 
   return (
-    <div className="freight-workspace-ui space-y-4">
+    <div className="freight-workspace-ui space-y-3">
       {/* ── 1. Executive Master Header Card ── */}
-      <div className="bg-gradient-to-r from-slate-900 via-[#071d49] to-[#00378C] text-white rounded-2xl p-5 shadow-lg border border-blue-950/40 relative overflow-hidden">
+      {/* <div className="bg-gradient-to-r from-slate-900 via-[#071d49] to-[#00378C] text-white rounded-2xl p-5 shadow-lg border border-blue-950/40 relative overflow-hidden"> */}
         {/* Subtle decorative glow */}
-        <div className="absolute -right-16 -top-16 w-60 h-60 bg-blue-400/10 rounded-full blur-3xl pointer-events-none" />
+        {/* <div className="absolute -right-16 -top-16 w-60 h-60 bg-blue-400/10 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute left-1/3 -bottom-16 w-56 h-56 bg-emerald-400/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4"> */}
             {/* Left: Job Identity Cluster */}
-            <div className="flex items-center gap-3.5">
+            {/* <div className="flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl bg-white/10 backdrop-blur-md text-cyan-300 ring-1 ring-white/20 flex items-center justify-center shrink-0 shadow-inner">
                 {header?.TRANSPORT_MODE === "A" ? (
                   <Plane size={24} />
@@ -1141,10 +1141,10 @@ export function FreightJobTrackingTab({
                       ★ VIP High Priority
                     </span>
                   )}
-                </div>
+                </div> */}
 
                 {/* Route & Customer Strip */}
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-1.5 text-xs text-slate-300">
+                {/* <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-1.5 text-xs text-slate-300">
                   <div className="flex items-center gap-1.5">
                     <span className="font-semibold text-white">Route:</span>
                     <span className="font-mono text-cyan-200">{header?.PORT_CODE || "ORIGIN"}</span>
@@ -1180,12 +1180,12 @@ export function FreightJobTrackingTab({
                   </div>
                 </div>
               </div>
-            </div>
+            </div> */}
 
             {/* Right: Progress & Status Badges */}
-            <div className="flex flex-wrap items-center gap-3">
+            {/* <div className="flex flex-wrap items-center gap-3"> */}
               {/* DO Countdown Pill */}
-              {doValidityDays !== null && (
+              {/* {doValidityDays !== null && (
                 <div
                   className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-bold backdrop-blur-md shadow-xs ${
                     doValidityDays < 0
@@ -1205,10 +1205,10 @@ export function FreightJobTrackingTab({
                       : `${doValidityDays}d Remaining`}
                   </span>
                 </div>
-              )}
+              )} */}
 
               {/* Overall Status Badge */}
-              <span
+              {/* <span
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider backdrop-blur-md ${
                   header?.OVERALL_STATUS === "COMPLETED"
                     ? "bg-emerald-500/30 text-emerald-200 border border-emerald-400/50"
@@ -1218,10 +1218,10 @@ export function FreightJobTrackingTab({
                 }`}
               >
                 {header?.OVERALL_STATUS || "IN_PROGRESS"}
-              </span>
+              </span> */}
 
               {/* Action Toolbar */}
-              <div className="flex items-center gap-1.5 bg-white/10 backdrop-blur-md p-1 rounded-xl border border-white/15">
+              {/* <div className="flex items-center gap-1.5 bg-white/10 backdrop-blur-md p-1 rounded-xl border border-white/15">
                 <button
                   type="button"
                   onClick={loadTracker}
@@ -1248,7 +1248,7 @@ export function FreightJobTrackingTab({
           </div>
 
           {/* Linear Progress Bar */}
-          <div className="mt-4 pt-3.5 border-t border-white/10">
+          {/* <div className="mt-4 pt-3.5 border-t border-white/10">
             <div className="flex items-center justify-between text-xs mb-1.5">
               <span className="font-semibold text-slate-200 flex items-center gap-1.5">
                 <span>Milestone Progress:</span>
@@ -1264,7 +1264,92 @@ export function FreightJobTrackingTab({
             </div>
           </div>
         </div>
-      </div>
+      </div> */}
+
+      {/* ── 1. Compact Summary Bar ── */}
+<div className="bg-gradient-to-r from-slate-900 via-[#071d49] to-[#00378C] rounded-xl px-4 py-2.5 shadow-md text-xs text-slate-300">
+  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+      <span className="px-2 py-0.5 rounded-md bg-white/20 text-white font-semibold">
+        {header?.JOB_FLAG === "C" || header?.JOB_TYPE === "CFS"
+          ? "CFS Transfer"
+          : header?.JOB_TYPE === "EXP" || header?.JOB_TYPE === "SE" || header?.JOB_TYPE === "AE"
+          ? "Export"
+          : "Import"}
+      </span>
+      {header?.IS_DRY === "Y" && <span className="px-2 py-0.5 rounded-md bg-slate-700 text-slate-100">Dry Cargo</span>}
+      {header?.IS_IMPORTANT === "Y" && <span className="px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 font-bold">★ VIP</span>}
+      <span className="font-mono font-semibold text-cyan-200">
+        {header?.PORT_CODE || "ORIGIN"} → {header?.DESTINATION_PORT || header?.DELIVERY_PLACE || "DESTINATION"}
+      </span>
+      {header?.DOC_REF && (
+        <span className="flex items-center gap-1">
+          B/L: <span className="font-mono font-semibold text-white">{header.DOC_REF}</span>
+          <button type="button" onClick={() => copyToClipboard(header.DOC_REF || "", "B/L Reference")} title="Copy B/L Number" className="p-0.5 hover:text-white cursor-pointer">
+            {copiedField === "B/L Reference" ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+          </button>
+        </span>
+      )}
+      <span className="truncate max-w-xs">
+        Customer: <span className="font-semibold text-white">{header?.CUST_NAME || header?.PRIN_NAME || "—"}</span>
+      </span>
+    </div>
+
+    {/* Segmented progress */}
+<div className="flex flex-1 items-center gap-2 min-w-[180px]">
+  <div className="flex flex-1 gap-1">
+    {[...tasks]
+      .sort((a, b) => a.FLOW_LEVEL - b.FLOW_LEVEL)
+      .map((t) => (
+        <div
+          key={t.FLOW_LEVEL}
+          title={`Level ${t.FLOW_LEVEL}: ${t.TASK_TYPE} (${t.STATUS})`}
+          className={`h-2 flex-1 rounded-full ${
+            t.STATUS === "COMPLETED" ? "bg-emerald-400" : t.STATUS === "ON_HOLD" ? "bg-amber-400" : "bg-slate-300"
+          }`}
+        />
+      ))}
+  </div>
+  <span className="font-bold text-white whitespace-nowrap">{stats.completedTasks}/{stats.totalTasks}</span>
+</div>
+
+    <div className="flex flex-wrap items-center gap-2">
+      {doValidityDays !== null && (
+        <span
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg border font-bold ${
+            doValidityDays < 0
+              ? "bg-rose-500/25 text-rose-200 border-rose-400/50"
+              : doValidityDays <= 3
+              ? "bg-amber-500/25 text-amber-200 border-amber-400/50"
+              : "bg-emerald-500/25 text-emerald-200 border-emerald-400/50"
+          }`}
+        >
+          <Clock size={12} />
+          DO: {doValidityDays < 0 ? `${Math.abs(doValidityDays)}d Overdue` : doValidityDays === 0 ? "Expires Today!" : `${doValidityDays}d Left`}
+        </span>
+      )}
+      <span
+        className={`px-2 py-1 rounded-lg font-bold uppercase ${
+          header?.OVERALL_STATUS === "COMPLETED"
+            ? "bg-emerald-500 text-white"
+            : header?.OVERALL_STATUS === "ON_HOLD"
+            ? "bg-amber-400 text-slate-950"
+            : "bg-blue-500/30 text-cyan-200"
+        }`}
+      >
+        {header?.OVERALL_STATUS || "IN_PROGRESS"}
+      </span>
+      <button type="button" onClick={loadTracker} disabled={loading} title="Refresh tracking data" className="p-1.5 rounded-lg border border-white/15 bg-white/10 text-white hover:bg-white/20 cursor-pointer">
+        <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+      </button>
+      {navConfig?.can_manage_settings && (
+        <button type="button" onClick={() => setSettingsOpen(true)} title="Mail & Alert Admin Settings" className="p-1.5 rounded-lg border border-white/15 bg-white/10 text-white hover:bg-white/20 cursor-pointer">
+          <Settings size={14} />
+        </button>
+      )}
+    </div>
+  </div>
+</div> 
 
       {/* ── 2. Hold Alert Banner (Visible when any task is ON_HOLD) ── */}
       {activeHoldTask && (
@@ -1329,53 +1414,35 @@ export function FreightJobTrackingTab({
                 }`}
               >
                 {/* Level Marker & Status Icon */}
-                <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
                   <span
-                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shadow-2xs ${
-                      isDone
-                        ? "bg-emerald-600 text-white"
-                        : isOnHold
-                        ? "bg-amber-500 text-white"
-                        : isCurrent
-                        ? "bg-[#00378C] text-white ring-2 ring-blue-300"
-                        : "bg-slate-100 text-slate-500"
-                    }`}
-                  >
-                    {isDone ? <Check size={13} strokeWidth={3} /> : isOnHold ? "!" : tab.flow_level}
-                  </span>
+  className={`w-5 h-5 shrink-0 rounded-full flex items-center justify-center text-[10px] font-bold ${
+    isDone ? "bg-emerald-600 text-white"
+      : isOnHold ? "bg-amber-500 text-white"
+      : isCurrent ? "bg-[#00378C] text-white"
+      : "bg-slate-100 text-slate-500"
+  }`}
+>
+  {isDone ? <Check size={11} strokeWidth={3} /> : isOnHold ? "!" : tab.flow_level}
+</span>
 
-                  <div className="flex items-center gap-1">
-                    {tab.isReadOnly && (
-                      <span title="Read-only access for your role">
-                        <Lock size={12} className="text-slate-400" />
-                      </span>
-                    )}
-                    <IconComponent
-                      size={16}
-                      className={
-                        isDone
-                          ? "text-emerald-600"
-                          : isOnHold
-                          ? "text-amber-500"
-                          : isCurrent
-                          ? "text-[#00378C]"
-                          : "text-slate-400"
-                      }
-                    />
-                  </div>
+<span title={tab.title} className={`text-xs font-bold truncate flex-1 ${isCurrent ? "text-[#00378C]" : "text-slate-800"}`}>
+  {tab.title}
+</span>
+
+{tab.isReadOnly && <Lock size={11} className="shrink-0 text-slate-400" />}
+<IconComponent
+  size={14}
+  className={`shrink-0 ${
+    isDone ? "text-emerald-600" : isOnHold ? "text-amber-500" : isCurrent ? "text-[#00378C]" : "text-slate-400"
+  }`}
+/>
+
                 </div>
-
                 {/* Title & Subtitle */}
-                <p
-                  className={`text-xs font-bold truncate m-0 leading-tight ${
-                    isCurrent ? "text-[#00378C]" : "text-slate-800"
-                  }`}
-                >
-                  {tab.title}
-                </p>
-                <p className="text-[10px] text-slate-500 truncate mt-0.5 m-0 font-medium">
+                {/* <p className="text-[10px] text-slate-500 truncate mt-0.5 m-0 font-medium">
                   {tab.subtitle}
-                </p>
+                </p> */}
               </button>
             );
           })}
@@ -1437,11 +1504,11 @@ export function FreightJobTrackingTab({
       {/* ── 4. Main 2-Column Workbench: Active Stage Form + Document Checklist Tray ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Column: Active Stage Workbench */}
-        <div className="lg:col-span-8 xl:col-span-9 space-y-4">
+        <div className="lg:col-span-8 xl:col-span-9 space-y-2">
           {currentTab && (
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 transition-all">
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 py-3 transition-all">
               {/* Workbench Header */}
-              <div className="flex flex-wrap items-center justify-between pb-4 mb-4 border-b border-slate-100 gap-3">
+              <div className="flex flex-wrap items-center justify-between pb-2 mb-2 border-b border-slate-100 gap-3">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="px-2.5 py-0.5 rounded-lg bg-[#00378C]/10 text-[#00378C] text-[11px] font-bold">
@@ -1456,10 +1523,51 @@ export function FreightJobTrackingTab({
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500 mt-1 m-0">
+                  {/* <p className="text-xs text-slate-500 mt-1 m-0">
                     {currentTab.description} &bull; <strong>Assigned Team:</strong>{" "}
                     <span className="text-slate-800 font-semibold">{currentTab.assignedRole || "Operational Team"}</span>
-                  </p>
+                  </p> */}
+
+                  {(() => {
+  const reqDocs = getRequiredDocsForStage(
+    currentTab.task_type,
+    isDry,
+    permitNotRequired,
+    containers.length,
+    stageDocsConfig
+  );
+  if (reqDocs.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1 mt-1">
+      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        Required docs:
+      </span>
+      {reqDocs.map((reqDoc) => {
+        const done = standardDocs.some((d) => d.code === reqDoc.code && d.collected);
+        return (
+          <button
+            key={reqDoc.code}
+            type="button"
+            disabled={done}
+            title={done ? "Uploaded" : `Upload ${reqDoc.name}`}
+            onClick={() => {
+              setAttachmentContextDocNr(reqDoc.code);
+              setAttachmentOpen(true);
+            }}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${
+              done
+                ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                : "bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100 cursor-pointer"
+            }`}
+          >
+            {done ? <Check size={10} strokeWidth={3} /> : <Paperclip size={10} />}
+            {reqDoc.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+})()}
                 </div>
 
                 {/* Status Chip & Stage Attachments */}
@@ -1673,9 +1781,9 @@ export function FreightJobTrackingTab({
               {currentTab.task_type === "SHIPPING_LINE_DO" && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700">
-                      DO Validity Date <span className="text-rose-500 font-bold">*</span>
-                    </label>
+                    <div className="whitespace-nowrap text-xs font-semibold text-slate-700">
+                     DO Validity Date <b className="text-rose-500">*</b>
+                    </div>
                     <FreightDatePicker
                       className="freight-calendar-field"
                       value={doValidityDate}
@@ -1896,7 +2004,7 @@ export function FreightJobTrackingTab({
 
               {/* ── Action Buttons Footer ── */}
               {/* Compulsory Stage Documents Banner */}
-              {(() => {
+              {/* {(() => {
                 const reqDocs = getRequiredDocsForStage(
                   currentTab.task_type,
                   isDry,
@@ -1937,9 +2045,9 @@ export function FreightJobTrackingTab({
                     })}
                   </div>
                 );
-              })()}
+              })()} */}
 
-              <div className="flex flex-wrap items-center justify-between pt-5 mt-5 border-t border-slate-100 gap-3">
+              <div className="flex flex-wrap items-center justify-between pt-2 mt-2 border-t border-slate-100 gap-3">
                 {/* Left: Hold & Release Actions */}
                 <div className="flex items-center gap-2">
                   {!currentTab.isReadOnly && currentTask?.STATUS !== "COMPLETED" && (
@@ -1995,7 +2103,8 @@ export function FreightJobTrackingTab({
                           <button
                             type="button"
                             onClick={() => void handleCompleteTask(false)}
-                            disabled={updating || Boolean(blockingPrev) || missingDocsForStage.length > 0}
+                            // disabled={updating || Boolean(blockingPrev) || missingDocsForStage.length > 0}
+                            disabled={updating || currentTask?.STATUS === "ON_HOLD" || Boolean(blockingPrev) || missingDocsForStage.length > 0}
                             title={
                               missingDocsForStage.length > 0
                                 ? `Upload compulsory docs first: ${missingDocsForStage.map((d) => d.name).join(", ")}`
@@ -2003,7 +2112,7 @@ export function FreightJobTrackingTab({
                             }
                             className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#00378C] to-blue-700 hover:from-[#002d72] hover:to-blue-800 text-white text-xs font-bold cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition"
                           >
-                            {updating ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                            {updating ? <RefreshCw size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
                             <span>
                               {currentTab.flow_level === (navConfig?.last_level || 7)
                                 ? "Complete Final Stage & Handover to Finance 🎉"
@@ -2212,10 +2321,6 @@ export function FreightJobTrackingTab({
                 )}
               </div>
             </div>
-
-            <p className="text-[11px] text-slate-500 m-0 leading-tight">
-              Standard import/export documents and clearance certificates required for this job:
-            </p>
 
             <div className="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
               {standardDocs.map((doc) => (
