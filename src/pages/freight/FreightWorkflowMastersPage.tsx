@@ -1,5 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
+  Zap,
   ArrowDown,
   ArrowUp,
   Check,
@@ -97,6 +99,10 @@ export const FreightWorkflowMastersPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<"roles" | "user-roles" | "stages" | "flow">("flow");
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
+  const [flowError, setFlowError] = useState("");
+  const [loadingFlow, setLoadingFlow] = useState(false);
+  const masterRequest = useRef(0);
+  const flowRequest = useRef(0);
 
   // Master 1: Roles
   const [roles, setRoles] = useState<RoleRow[]>([]);
@@ -131,6 +137,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
   const [savingFlow, setSavingFlow] = useState(false);
 
   const loadAllMasters = useCallback(async () => {
+    const request = ++masterRequest.current;
     setLoading(true);
     setApiError("");
     try {
@@ -140,6 +147,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
         api.post("/api/freight/tracker/masters/stages/list", { company_code: companyCode }),
       ]);
 
+      if (request !== masterRequest.current) return;
       const errors: string[] = [];
       const roleRows: RoleRow[] = rRes.status === "fulfilled" ? (rRes.value.data?.data || []) : [];
       if (rRes.status === "rejected") errors.push(rRes.reason?.response?.data?.message || rRes.reason?.message || "Roles Master failed");
@@ -157,40 +165,51 @@ export const FreightWorkflowMastersPage: React.FC = () => {
       setRoles(roleRows);
       setUsers(userRows);
       setStages(stageRows);
-      if (stageRows.length > 0 && !addStageCode) {
-        setAddStageCode(stageRows[0].STAGE_CODE);
-      }
-      if (userRows.length > 0 && !selectedUserId) {
-        setSelectedUserId(userRows[0].LOGINID);
-        setSelectedUserRoleIds(userRows[0].roles.map((r) => r.role_id));
-      }
+      setAddStageCode(current => stageRows.some(stage => stage.STAGE_CODE === current) ? current : stageRows[0]?.STAGE_CODE || "");
+      setSelectedUserId(current => userRows.some(user => user.LOGINID === current) ? current : userRows[0]?.LOGINID || "");
     } finally {
-      setLoading(false);
+      if (request === masterRequest.current) setLoading(false);
     }
   }, [companyCode]);
 
   const loadFlow = useCallback(async () => {
+    const request = ++flowRequest.current;
+    setLoadingFlow(true);
+    setFlowError("");
     try {
       const res = await api.post("/api/freight/tracker/masters/flow/get", {
         company_code: companyCode,
         job_type: flowJobType,
         transport_mode: flowMode,
       });
+      if (request !== flowRequest.current) return;
       const d = res.data?.data;
       setFlowConfigured(Boolean(d?.is_configured));
       setFlowSteps(Array.isArray(d?.steps) ? d.steps : []);
-    } catch {
+    } catch (error: any) {
+      if (request !== flowRequest.current) return;
+      setFlowConfigured(false);
       setFlowSteps([]);
+      setFlowError(error?.response?.data?.message || "Could not load the selected workflow. Refresh to try again.");
+    } finally {
+      if (request === flowRequest.current) setLoadingFlow(false);
     }
   }, [companyCode, flowJobType, flowMode]);
 
   useEffect(() => {
     void loadAllMasters();
+    return () => { masterRequest.current++; };
   }, [loadAllMasters]);
 
   useEffect(() => {
     void loadFlow();
+    return () => { flowRequest.current++; };
   }, [loadFlow]);
+
+  useEffect(() => {
+    const selected = users.find(user => user.LOGINID === selectedUserId);
+    setSelectedUserRoleIds(selected?.roles.map(role => role.role_id) || []);
+  }, [users, selectedUserId]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -368,6 +387,8 @@ export const FreightWorkflowMastersPage: React.FC = () => {
   };
 
   const handleSaveFlow = async () => {
+    if (loading || loadingFlow || apiError || flowError) return;
+    if (flowSteps.some(step => !step.assigned_role.trim())) { toast.warning("Assign a role to every stage before saving."); return; }
     if (flowSteps.length === 0) {
       toast.warning("Add at least 1 stage before saving.");
       return;
@@ -405,19 +426,19 @@ export const FreightWorkflowMastersPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4 p-4 max-w-[1500px] mx-auto">
+    <div className="w-full min-w-0 space-y-4 p-4 max-w-[1500px] mx-auto">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#00378C]/10 text-[#00378C]">
             <GitBranch size={18} />
           </span>
-          <div>
+          <div className="min-w-0 break-words">
             <h1 className="m-0 text-base font-extrabold text-[#00378C] dark:text-slate-100">
               Freight Dynamic Workflow Masters
             </h1>
             <p className="m-0 text-xs text-slate-500">
-              Company: <strong>{companyName} ({companyCode})</strong> â€¢ Configure Roles, Company Users, Process Stages & Custom Stage Sequences
+              Company: <strong>{companyName} ({companyCode})</strong> &bull; Configure Roles, Company Users, Process Stages & Custom Stage Sequences
             </p>
           </div>
         </div>
@@ -435,9 +456,9 @@ export const FreightWorkflowMastersPage: React.FC = () => {
         </button>
       </div>
 
-      {apiError && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
-          âš ï¸ {apiError} â€” Make sure the backend server is updated & running, and you are logged in as an Admin user for <strong>{companyCode}</strong>.
+      {(apiError || flowError) && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
+          <AlertTriangle size={16} className="shrink-0" aria-hidden="true" /> <span>{apiError || flowError} - Refresh to retry. If access is denied, contact the workflow administrator for <strong>{companyCode}</strong>.</span>
         </div>
       )}
 
@@ -446,7 +467,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
         {[
           { id: "flow" as const, label: "4. Flow & Role-Doc Linking", icon: GitBranch },
           { id: "roles" as const, label: `1. Roles Master (${roles.length})`, icon: Shield },
-          { id: "user-roles" as const, label: `2. User â†” Role Linking (${users.length})`, icon: UserCheck },
+          { id: "user-roles" as const, label: `2. User / Role Linking (${users.length})`, icon: UserCheck },
           { id: "stages" as const, label: `3. Process / Stage Master (${stages.length})`, icon: Layers },
         ].map((t) => {
           const Icon = t.icon;
@@ -480,13 +501,15 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               type="text"
               value={newRoleDesc}
               onChange={(e) => setNewRoleDesc(e.target.value)}
+              aria-label="Role name"
+              maxLength={50}
               placeholder="e.g. CLEARANCE_OFFICER, PORT_AGENT"
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs focus:border-[#00378C] focus:outline-none dark:border-slate-700 dark:bg-slate-800"
             />
             <div className="flex items-center gap-2">
               <button
                 type="submit"
-                disabled={savingRole || !newRoleDesc.trim()}
+                disabled={loading || savingRole || !newRoleDesc.trim()}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#00378C] px-4 py-2 text-xs font-bold text-white hover:bg-[#002d72] disabled:opacity-50 cursor-pointer"
               >
                 {savingRole ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
@@ -619,7 +642,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void handleSaveUserRoles()}
-                disabled={savingUserRoles || !selectedUserId}
+                disabled={loading || savingUserRoles || !selectedUserId}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#00378C] px-4 py-2 text-xs font-bold text-white hover:bg-[#002d72] disabled:opacity-50 cursor-pointer"
               >
                 {savingUserRoles ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
@@ -664,6 +687,8 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               <label className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Stage Code *</label>
               <input
                 type="text"
+                aria-label="Stage code"
+                maxLength={30}
                 value={stageForm.stage_code}
                 onChange={(e) => setStageForm((p) => ({ ...p, stage_code: e.target.value.toUpperCase() }))}
                 placeholder="e.g. LAB_INSPECTION"
@@ -674,6 +699,8 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               <label className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Title *</label>
               <input
                 type="text"
+                aria-label="Stage title"
+                maxLength={120}
                 value={stageForm.title}
                 onChange={(e) => setStageForm((p) => ({ ...p, title: e.target.value }))}
                 placeholder="e.g. Lab Inspection"
@@ -694,6 +721,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               <div>
                 <label className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Form Template</label>
                 <select
+                  aria-label="Form template"
                   value={stageForm.form_template}
                   onChange={(e) => setStageForm((p) => ({ ...p, form_template: e.target.value }))}
                   className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs"
@@ -792,6 +820,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     key={jt.code}
                     type="button"
                     onClick={() => setFlowJobType(jt.code)}
+                    disabled={savingFlow}
                     className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
                       flowJobType === jt.code ? "bg-[#00378C] text-white" : "text-slate-600 hover:bg-slate-100"
                     }`}
@@ -811,6 +840,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     key={tm.code}
                     type="button"
                     onClick={() => setFlowMode(tm.code)}
+                    disabled={savingFlow}
                     className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
                       flowMode === tm.code ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"
                     }`}
@@ -827,29 +857,33 @@ export const FreightWorkflowMastersPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
+                disabled={loading || loadingFlow || savingFlow}
                 onClick={() => applyQuickPreset("2-stage")}
-                className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
               >
-                âš¡ 2-Stage
+                <Zap size={12} aria-hidden="true" /> 2-Stage
               </button>
               <button
                 type="button"
+                disabled={loading || loadingFlow || savingFlow}
                 onClick={() => applyQuickPreset("4-stage")}
-                className="rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-[11px] font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-[11px] font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
               >
-                âš¡ 4-Stage
+                <Zap size={12} aria-hidden="true" /> 4-Stage
               </button>
               <button
                 type="button"
+                disabled={loading || loadingFlow || savingFlow}
                 onClick={() => applyQuickPreset("7-stage")}
-                className="rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
               >
-                âš¡ 7-Stage
+                <Zap size={12} aria-hidden="true" /> 7-Stage
               </button>
               <select
+                aria-label="Stage to add"
                 value={addStageCode}
                 onChange={(e) => setAddStageCode(e.target.value)}
-                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px]"
+                className="max-w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px]"
               >
                 {stages.map((s) => (
                   <option key={s.STAGE_CODE} value={s.STAGE_CODE}>
@@ -876,7 +910,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void handleSaveFlow()}
-                disabled={savingFlow || flowSteps.length === 0}
+                disabled={loading || loadingFlow || !!apiError || !!flowError || savingFlow || flowSteps.length === 0}
                 className="inline-flex items-center gap-1 rounded-lg bg-[#00378C] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#002d72] disabled:opacity-50 cursor-pointer"
               >
                 {savingFlow ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
@@ -890,7 +924,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
               No custom stages defined for <strong>{flowJobType} / {flowMode}</strong> yet (system uses default 7-stage fallback).
               <br />
-              Click a preset (<strong>âš¡ 2-Stage / 4-Stage / 7-Stage</strong>) or <strong>+ Add</strong> above.
+              Click a preset (<strong>2-Stage / 4-Stage / 7-Stage</strong>) or <strong>+ Add</strong> above.
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -911,7 +945,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1 flex-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1 flex-1">
                     {DOC_OPTIONS.map((doc) => {
                       const active = step.doc_codes.includes(doc.code);
                       return (
@@ -950,8 +984,9 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     })}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex max-w-full flex-wrap items-center gap-1.5">
                     <select
+                      aria-label={`Assigned role for ${step.title || step.stage_code}`}
                       value={step.assigned_role}
                       onChange={(e) => {
                         const val = e.target.value;
