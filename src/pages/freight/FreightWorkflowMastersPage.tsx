@@ -53,8 +53,15 @@ interface FlowStepItem {
   form_template?: string;
   assigned_role: string;
   doc_codes: string[];
+  required_fields?: string[];
   sla_hours: number;
 }
+
+const REQUIRED_FIELD_OPTIONS: Record<string, Array<[string,string]>> = {
+  FFD_REVIEW:[["planned_pull_out","Planned pull-out date"]], PRO_PERMITS:[["permit_ref","Permit reference (reefer)"]],
+  CUSTOMS_BAYAN:[["bayan_no","Bayan number"],["bayan_date","Bayan date"],["customs_release_status","Duty confirmed"]],
+  SHIPPING_LINE_DO:[["do_validity_date","DO validity date"]], DC_OFFLOAD:[["dc_remark","Warehouse remarks"]],
+};
 
 const DOC_OPTIONS = [
   { code: "CI", label: "Commercial Invoice" },
@@ -289,6 +296,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
   const handleAddStageToFlow = () => {
     const sc = addStageCode || stages[0]?.STAGE_CODE;
     if (!sc) return;
+    if (flowSteps.some(step => step.stage_code === sc)) { toast.error("This stage is already in the flow. Create a distinct stage code to reuse a form template."); return; }
     const st = stages.find((s) => s.STAGE_CODE === sc);
     setFlowSteps((prev) => [
       ...prev,
@@ -409,7 +417,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               Freight Dynamic Workflow Masters
             </h1>
             <p className="m-0 text-xs text-slate-500">
-              Company: <strong>{companyName} ({companyCode})</strong> • Configure Roles, Company Users, Process Stages & Custom Stage Sequences
+              Company: <strong>{companyName} ({companyCode})</strong> â€¢ Configure Roles, Company Users, Process Stages & Custom Stage Sequences
             </p>
           </div>
         </div>
@@ -429,7 +437,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
 
       {apiError && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">
-          ⚠️ {apiError} — Make sure the backend server is updated & running, and you are logged in as an Admin user for <strong>{companyCode}</strong>.
+          âš ï¸ {apiError} â€” Make sure the backend server is updated & running, and you are logged in as an Admin user for <strong>{companyCode}</strong>.
         </div>
       )}
 
@@ -438,7 +446,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
         {[
           { id: "flow" as const, label: "4. Flow & Role-Doc Linking", icon: GitBranch },
           { id: "roles" as const, label: `1. Roles Master (${roles.length})`, icon: Shield },
-          { id: "user-roles" as const, label: `2. User ↔ Role Linking (${users.length})`, icon: UserCheck },
+          { id: "user-roles" as const, label: `2. User â†” Role Linking (${users.length})`, icon: UserCheck },
           { id: "stages" as const, label: `3. Process / Stage Master (${stages.length})`, icon: Layers },
         ].map((t) => {
           const Icon = t.icon;
@@ -822,21 +830,21 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                 onClick={() => applyQuickPreset("2-stage")}
                 className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
               >
-                ⚡ 2-Stage
+                âš¡ 2-Stage
               </button>
               <button
                 type="button"
                 onClick={() => applyQuickPreset("4-stage")}
                 className="rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-[11px] font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
               >
-                ⚡ 4-Stage
+                âš¡ 4-Stage
               </button>
               <button
                 type="button"
                 onClick={() => applyQuickPreset("7-stage")}
                 className="rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
               >
-                ⚡ 7-Stage
+                âš¡ 7-Stage
               </button>
               <select
                 value={addStageCode}
@@ -877,11 +885,12 @@ export const FreightWorkflowMastersPage: React.FC = () => {
             </div>
           </div>
 
+          <p className="text-xs text-slate-500">Saved changes apply to new jobs. Existing jobs retain their assigned workflow. Select the fields and documents required to complete each stage.</p>
           {flowSteps.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
               No custom stages defined for <strong>{flowJobType} / {flowMode}</strong> yet (system uses default 7-stage fallback).
               <br />
-              Click a preset (<strong>⚡ 2-Stage / 4-Stage / 7-Stage</strong>) or <strong>+ Add</strong> above.
+              Click a preset (<strong>âš¡ 2-Stage / 4-Stage / 7-Stage</strong>) or <strong>+ Add</strong> above.
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -934,6 +943,13 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     })}
                   </div>
 
+                  <div className="flex flex-wrap gap-2 text-[11px]">
+                    {(REQUIRED_FIELD_OPTIONS[step.form_template || "GENERIC"] || []).map(([field,label]) => {
+                      const selected = step.required_fields ?? (REQUIRED_FIELD_OPTIONS[step.form_template || "GENERIC"] || []).map(([key])=>key);
+                      return <label key={field} className="inline-flex items-center gap-1"><input type="checkbox" checked={selected.includes(field)} onChange={event=>setFlowSteps(prev=>prev.map((item,i)=>i===idx?{...item,required_fields:event.target.checked?[...selected,field]:selected.filter(key=>key!==field)}:item))} />{label}</label>;
+                    })}
+                  </div>
+
                   <div className="flex items-center gap-1.5 shrink-0">
                     <select
                       value={step.assigned_role}
@@ -943,7 +959,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                       }}
                       className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold max-w-[160px]"
                     >
-                      <option value="">-- Any / Admin --</option>
+                      <option value="">-- Select assigned role --</option>
                       {roles.map((r) => (
                         <option key={r.ROLE_ID} value={r.ROLE_DESC}>
                           {r.ROLE_DESC}
