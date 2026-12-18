@@ -6,7 +6,8 @@ node_modules
 *.tsbuildinfo
 *.md
 /dist/
-/scripts/
+/scripts/*
+!/scripts/test-registration-verification.cjs
 playwright.config.ts
 /tests/
 /test-results/
