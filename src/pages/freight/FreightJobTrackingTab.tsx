@@ -574,22 +574,23 @@ export function FreightJobTrackingTab({
           : [];
 
       if (attachments.length === 0) {
-        setJobDocs(baseDocs);
+        setJobDocs(baseDocs.map(doc=>({...doc,FRT_COLLECTED:false})));
         return;
       }
 
       // Merge uploaded attachments into jobDocs by DOC_NR or semantic document alias so checklist & Documents tab match
-      const merged = [...baseDocs];
+      const merged = baseDocs.map(doc=>({...doc,FRT_COLLECTED:false})) as LookupRow[];
       for (const att of attachments) {
         const attNr = String(att.DOC_NR || att.doc_nr || "").trim().toUpperCase();
         const attPath = String(att.AWS_FILE_LOCN || att.aws_file_locn || att.DOC_PATH || att.doc_path || "");
         const attName = String(att.USER_FILE_NAME || att.user_file_name || att.ORG_FILE_NAME || att.org_file_name || attNr || "Uploaded Document");
         const existingIdx = attNr
-          ? merged.findIndex((d) => matchesDocCode(d, attNr))
+          ? merged.findIndex((d) => String(d.DOC_NR || d.doc_nr || "").trim().toUpperCase() === attNr)
           : -1;
         if (existingIdx >= 0) {
           merged[existingIdx] = {
             ...merged[existingIdx],
+            FRT_COLLECTED: true,
             COLLECTED: "Y",
             DOC_PATH: merged[existingIdx].DOC_PATH || attPath,
             AWS_FILE_LOCN: merged[existingIdx].AWS_FILE_LOCN || attPath,
@@ -598,6 +599,7 @@ export function FreightJobTrackingTab({
           merged.push({
             DOC_NR: attNr || `ATT-${att.SR_NO || att.sr_no || merged.length + 1}`,
             DOCUMENT_TYPE: attName,
+            FRT_COLLECTED: true,
             COLLECTED: "Y",
             DOC_PATH: attPath,
             AWS_FILE_LOCN: attPath,
@@ -895,7 +897,7 @@ export function FreightJobTrackingTab({
         job_no: jobNo,
       });
       const allAtts = Array.isArray(attRes.data?.data) ? attRes.data.data : [];
-      const matching = allAtts.filter((att) => matchesDocCode(att, docCode));
+      const matching = allAtts.filter((att) => exactDocuments ? String(att.DOC_NR || "").trim().toUpperCase() === docCode : matchesDocCode(att, docCode));
 
       for (const att of matching) {
         await api.post("/api/freight/attachments/delete", {
@@ -911,7 +913,7 @@ export function FreightJobTrackingTab({
 
       // If no attachment rows existed (e.g. marked collected directly on TF_JOB_DOCUMENTS), reset via delete/save
       if (matching.length === 0) {
-        const docRow = jobDocs.find((jd) => matchesDocCode(jd, docCode));
+        const docRow = jobDocs.find((jd) => exactDocuments ? String(jd.DOC_NR || "").trim().toUpperCase() === docCode : matchesDocCode(jd, docCode));
         if (docRow) {
           await api.post("/api/freight/job-documents/save", {
             company_code: companyCode,
@@ -946,6 +948,13 @@ export function FreightJobTrackingTab({
     return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   }, [doValidityDate, header?.DO_VALIDITY_DATE]);
 
+  const documentCatalog = ((navConfig as any)?.document_catalog || []) as Array<{DOC_NR:string;DOC_DESC:string;IS_ACTIVE:string;JOB_TYPE?:string;TRANSPORT_MODE?:string}>;
+  const documentNames = {...Object.fromEntries(documentCatalog.map(doc=>[doc.DOC_NR,doc.DOC_DESC])),...((navConfig as any)?.document_names || {})};
+  const exactDocuments = (navConfig as any)?.exact_documents === true;
+  function getRequiredDocsForStage(taskType:string|undefined,dry:boolean,exempt:boolean,count:number,config?:Record<string,string[]>){
+    if(exactDocuments && config && Array.isArray(config[String(taskType||'').toUpperCase()]))return config[String(taskType||'').toUpperCase()].map(code=>({code,name:documentNames[code]||code}));
+    return legacyRequiredDocsForStage(taskType,dry,exempt,count,config).map(doc=>({...doc,name:documentNames[doc.code]||doc.name}));
+  }
   const stageDocsConfig = (navConfig as any)?.stage_docs_config as Record<string, string[]> | undefined;
   const isAdminUser = String(navConfig?.user_team || "").toUpperCase() === "ADMIN";
 
@@ -984,7 +993,7 @@ export function FreightJobTrackingTab({
         )
       : null;
 
-    const defaultList = [
+    const legacyList = [
       { code: "CI", name: "Commercial Invoice", mandatory: configuredAllRequired ? configuredAllRequired.has("CI") : true },
       { code: "PL", name: "Packing List", mandatory: configuredAllRequired ? configuredAllRequired.has("PL") : true },
       { code: "BL", name: "Bill of Lading / Transfer Document", mandatory: configuredAllRequired ? configuredAllRequired.has("BL") : true },
@@ -997,12 +1006,16 @@ export function FreightJobTrackingTab({
       { code: "DCR", name: "DC Receiving Inspection", mandatory: configuredAllRequired ? configuredAllRequired.has("DCR") : true },
     ];
 
+    const catalogCodes = new Set(documentCatalog.filter(doc=>doc.IS_ACTIVE!=="N").map(doc=>doc.DOC_NR));
+    for(const code of configuredAllRequired || []) catalogCodes.add(code);
+    const defaultList = documentCatalog.length ? Array.from(catalogCodes).map(code=>({code,name:documentNames[code]||code,mandatory:configuredAllRequired?.has(code)||false})) : legacyList;
+
     const matchedIndices = new Set<number>();
 
     const std = defaultList.map((doc) => {
       const matchingIndices: number[] = [];
       jobDocs.forEach((jd, idx) => {
-        if (matchesDocCode(jd, doc.code)) matchingIndices.push(idx);
+        if (exactDocuments ? String(jd.DOC_NR || jd.doc_nr || "").trim().toUpperCase() === doc.code : matchesDocCode(jd, doc.code)) matchingIndices.push(idx);
       });
       matchingIndices.forEach((idx) => matchedIndices.add(idx));
 
@@ -1014,7 +1027,7 @@ export function FreightJobTrackingTab({
       const match = collectedIdx !== undefined ? jobDocs[collectedIdx] : (matchingIndices.length ? jobDocs[matchingIndices[0]] : undefined);
 
       const docPath = match ? String(match.DOC_PATH || match.doc_path || match.AWS_FILE_LOCN || match.aws_file_locn || "") : "";
-      const isCollected = match ? (String(match.COLLECTED || match.collected || "") === "Y" || Boolean(docPath)) : false;
+      const isCollected = exactDocuments ? match?.FRT_COLLECTED === true : match ? (String(match.COLLECTED || match.collected || "") === "Y" || Boolean(docPath)) : false;
 
       return {
         ...doc,
@@ -1029,7 +1042,7 @@ export function FreightJobTrackingTab({
       .filter(({ jd, idx }) => {
         if (matchedIndices.has(idx)) return false;
         const nr = String(jd.DOC_NR || jd.DOC_CODE || jd.doc_code || jd.doc_nr || "").toUpperCase().trim();
-        if (["CI", "PL", "BL", "DOC01", "COO", "HALAL", "PRM", "HC", "BYN", "DO", "CCRO", "DCR", "DN"].includes(nr)) {
+        if (!exactDocuments && ["CI", "PL", "BL", "DOC01", "COO", "HALAL", "PRM", "HC", "BYN", "DO", "CCRO", "DCR", "DN"].includes(nr)) {
           return false;
         }
         const desc = String(jd.DOC_DESC || jd.DOCUMENT_TYPE || jd.DOC_NAME || "").trim();
@@ -1048,7 +1061,7 @@ export function FreightJobTrackingTab({
       });
 
     return { standardDocs: std, otherAttachedDocs: extras };
-  }, [jobDocs, isDry, permitNotRequired, containers.length, stageDocsConfig]);
+  }, [jobDocs, isDry, permitNotRequired, containers.length, stageDocsConfig, navConfig]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -1060,7 +1073,7 @@ export function FreightJobTrackingTab({
         </div>
         <h3 className="text-lg font-bold text-slate-800">No Shipment Selected</h3>
         <p className="text-sm text-slate-500 max-w-sm mt-1">
-          Select or open a freight shipment file to view its live 7-level milestone tracker, container dispatch, and audit trail.
+          Select or open a freight shipment file to view its live milestone tracker, container dispatch, and audit trail.
         </p>
       </div>
     );
@@ -1076,7 +1089,7 @@ export function FreightJobTrackingTab({
         </div>
         <h3 className="text-xl font-bold text-slate-900">Live Tracking Ready to Initialize</h3>
         <p className="text-sm text-slate-600 max-w-md mt-2 leading-relaxed">
-          Job <strong>{jobNo}</strong> is ready for operational tracking. Launching tracking will activate all 7 levels according to your company workflow rules and send notifications to team CCs.
+          Job <strong>{jobNo}</strong> is ready for operational tracking. Launching tracking will activate the stages assigned by your company workflow and send notifications to team CCs.
         </p>
         <button
           type="button"
@@ -1085,7 +1098,7 @@ export function FreightJobTrackingTab({
           className="mt-6 inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#00378C] to-blue-700 hover:from-[#002d72] hover:to-blue-800 text-white text-sm font-semibold shadow-md shadow-blue-900/20 transition-all cursor-pointer disabled:opacity-50"
         >
           {initializing ? <RefreshCw size={17} className="animate-spin" /> : <ShieldCheck size={17} />}
-          <span>{initializing ? "Spawning 7-Level Tracking..." : "🚀 Initialize Live Milestones & Tracking"}</span>
+          <span>{initializing ? "Initializing tracking..." : "🚀 Initialize Live Milestones & Tracking"}</span>
         </button>
       </div>
     );
@@ -2813,7 +2826,7 @@ export function FreightJobTrackingTab({
         prinCode={prinCode}
         jobNo={jobNo}
         userId={loginId}
-        jobDocs={jobDocs}
+        jobDocs={[...standardDocs.map(doc=>({DOC_NR:doc.code,DOCUMENT_TYPE:doc.name,COLLECTED:doc.collected?"Y":"N",DOC_PATH:doc.path})),...otherAttachedDocs.map(doc=>({DOC_NR:doc.code,DOCUMENT_TYPE:doc.name,COLLECTED:doc.collected?"Y":"N",DOC_PATH:doc.path}))]}
         onSplitSuccess={() => {
           void refreshDocsOnly();
         }}
@@ -3022,7 +3035,7 @@ const DOC_CODE_LABELS: Record<string, string> = {
   DCR: "DC Receiving Inspection",
 };
 
-function getRequiredDocsForStage(
+function legacyRequiredDocsForStage(
   taskType: string | undefined,
   isDry: boolean,
   permitNotRequired: boolean,

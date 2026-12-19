@@ -125,18 +125,9 @@ export const FreightTrackerSettingsDialog: React.FC<{
   const [loadingStageDocs, setLoadingStageDocs] = useState(false);
   const [savingStageDocs, setSavingStageDocs] = useState(false);
 
-  const ALL_STAGE_DOC_OPTIONS = [
-    { code: "CI", label: "Commercial Invoice" },
-    { code: "PL", label: "Packing List" },
-    { code: "BL", label: "Bill of Lading / AWB" },
-    { code: "COO", label: "Certificate of Origin" },
-    { code: "HALAL", label: "Halal Certificate" },
-    { code: "PRM", label: "Ministry Import Permit" },
-    { code: "BYN", label: "Customs Bayan" },
-    { code: "DO", label: "Delivery Order (DO)" },
-    { code: "CCRO", label: "Port Police / CCRO" },
-    { code: "DCR", label: "DC Receiving / Delivery Note" },
-  ];
+  const [ALL_STAGE_DOC_OPTIONS,setDocumentOptions]=useState<Array<{code:string;label:string}>>([]);
+  useEffect(()=>{if(!open)return;let cancelled=false;api.post("/api/freight/tracker/masters/documents/list",{company_code:companyCode}).then(res=>{if(!cancelled)setDocumentOptions((res.data?.data||[]).filter((d:any)=>d.IS_ACTIVE!=="N").map((d:any)=>({code:d.DOC_NR,label:d.DOC_DESC})));}).catch(()=>{if(!cancelled)setDocumentOptions([]);});return()=>{cancelled=true;};},[open,companyCode]);
+
 
   const DEFAULT_STAGE_DOC_FALLBACK: Record<string, string[]> = {
     FFD_REVIEW: ["CI", "PL", "BL"],
@@ -381,9 +372,6 @@ export const FreightTrackerSettingsDialog: React.FC<{
                   {companyCode}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Configure dynamic workflow stages, assigned teams, automated CC alerts, and daily digests
-              </p>
             </div>
           </div>
           <button
@@ -469,9 +457,6 @@ export const FreightTrackerSettingsDialog: React.FC<{
                       <Sparkles className="h-3.5 w-3.5" />
                       Company Workflow Profile: {companyCode}
                     </h4>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                      Configure how many operational stages are enforced and which team executes each stage.
-                    </p>
                   </div>
 
                   {/* Flow Type selector */}
@@ -845,9 +830,6 @@ export const FreightTrackerSettingsDialog: React.FC<{
                     <h4 className="text-xs font-bold uppercase tracking-wider text-blue-900 dark:text-blue-300">
                       Compulsory Documents by Job Type & Mode
                     </h4>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                      Select Import/Export and Sea/Air/Road, then pick which documents are mandatory at each stage.
-                    </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800">
