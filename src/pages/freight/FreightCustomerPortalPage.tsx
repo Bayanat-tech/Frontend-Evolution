@@ -59,14 +59,6 @@ interface ContainerDraft {
   seal_no: string;
 }
 
-const CORE_CUSTOMER_DOCS: Array<{ code: string; title: string; mandatory: boolean }> = [
-  { code: "CI", title: "Commercial Invoice", mandatory: true },
-  { code: "PL", title: "Packing List", mandatory: true },
-  { code: "BL", title: "Bill of Lading / AWB", mandatory: true },
-  { code: "COO", title: "Certificate of Origin", mandatory: true },
-  { code: "HALAL", title: "Halal Certificate", mandatory: false },
-  { code: "HC", title: "Health / Phytosanitary Certificate", mandatory: false },
-];
 
 const STAGE_LABELS: Record<string, string> = {
   FFD_REVIEW: "FFD Review & B/L Verification",
@@ -139,9 +131,8 @@ export const FreightCustomerPortalPage: React.FC = () => {
   const [containers, setContainers] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [printingInvNo, setPrintingInvNo] = useState("");
-  const [docs, setDocs] = useState<ChecklistDoc[]>(
-    CORE_CUSTOMER_DOCS.map((d) => ({ ...d, uploaded: false, fileCount: 0 }))
-  );
+  const [docs,setDocs]=useState<ChecklistDoc[]>([]);
+  const [createDocuments,setCreateDocuments]=useState<Array<{code:string;title:string;mandatory:boolean}>>([]);
   const [detailLoading, setDetailLoading] = useState(false);
 
   const [attachOpen, setAttachOpen] = useState(false);
@@ -196,12 +187,12 @@ export const FreightCustomerPortalPage: React.FC = () => {
       setTasks([]);
       setContainers([]);
       setInvoices([]);
-      setDocs(CORE_CUSTOMER_DOCS.map((d) => ({ ...d, uploaded: false, fileCount: 0 })));
+      setDocs([]);
       return;
     }
     setDetailLoading(true);
     try {
-      const [trkRes, attRes, invRes] = await Promise.all([
+      const [trkRes, attRes, navRes, invRes] = await Promise.all([
         api.post("/api/freight/tracker/get", {
           company_code: job.COMPANY_CODE,
           prin_code: job.PRIN_CODE,
@@ -215,6 +206,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
           context: "",
           doc_nr: "",
         }).catch(() => ({ data: { data: [] } })),
+        api.post("/api/freight/tracker/user-nav",{company_code:job.COMPANY_CODE,prin_code:job.PRIN_CODE,job_no:job.JOB_NO,loginid:loginId}),
         api.post("/api/freight/tracker/customer-invoices", {
           company_code: job.COMPANY_CODE,
           prin_code: job.PRIN_CODE,
@@ -234,7 +226,8 @@ export const FreightCustomerPortalPage: React.FC = () => {
       }
 
       setDocs(
-        CORE_CUSTOMER_DOCS.map((d) => {
+        ((navRes.data?.data?.document_catalog||[]) as any[]).filter(d=>d.IS_ACTIVE!=="N" || Object.values(navRes.data?.data?.stage_docs_config||{}).some((codes:any)=>codes.includes(d.DOC_NR))).map((row:any) => {
+          const d={code:row.DOC_NR,title:navRes.data?.data?.document_names?.[row.DOC_NR]||row.DOC_DESC,mandatory:Object.values(navRes.data?.data?.stage_docs_config||{}).some((codes:any)=>codes.includes(row.DOC_NR))};
           const count = countByDoc.get(d.code) || 0;
           return { ...d, uploaded: count > 0, fileCount: count };
         })
@@ -251,6 +244,10 @@ export const FreightCustomerPortalPage: React.FC = () => {
   useEffect(() => {
     void loadJobDetail(selectedJob);
   }, [selectedJob, loadJobDetail]);
+
+  useEffect(()=>{let cancelled=false;const movement=form.job_type;const tm=movement.startsWith('A')?'A':['R','L'].includes(movement[0])?'R':'S';const jt=movement.endsWith('E')?'EXP':'IMP';
+    api.post("/api/freight/tracker/user-nav",{company_code:companyCode,loginid:loginId,job_type:jt,transport_mode:tm}).then(res=>{if(cancelled)return;const data=res.data?.data||{};const required=new Set<string>((Object.values(data.stage_docs_config||{}) as string[][]).flat());setCreateDocuments((data.document_catalog||[]).filter((d:any)=>d.IS_ACTIVE!=="N").map((d:any)=>({code:d.DOC_NR,title:d.DOC_DESC,mandatory:required.has(d.DOC_NR)})));}).catch(()=>{if(!cancelled)setCreateDocuments([]);});return()=>{cancelled=true;};
+  },[companyCode,loginId,form.job_type]);
 
   const filteredShipments = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -890,7 +887,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
               <div className="space-y-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">3. Attach Clearance Documents (PDF / Scans)</h4>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {CORE_CUSTOMER_DOCS.map((doc) => {
+                  {createDocuments.map((doc) => {
                     const picked = draftFiles[doc.code];
                     return (
                       <label

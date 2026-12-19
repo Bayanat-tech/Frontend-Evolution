@@ -125,18 +125,9 @@ export const FreightTrackerSettingsDialog: React.FC<{
   const [loadingStageDocs, setLoadingStageDocs] = useState(false);
   const [savingStageDocs, setSavingStageDocs] = useState(false);
 
-  const ALL_STAGE_DOC_OPTIONS = [
-    { code: "CI", label: "Commercial Invoice" },
-    { code: "PL", label: "Packing List" },
-    { code: "BL", label: "Bill of Lading / AWB" },
-    { code: "COO", label: "Certificate of Origin" },
-    { code: "HALAL", label: "Halal Certificate" },
-    { code: "PRM", label: "Ministry Import Permit" },
-    { code: "BYN", label: "Customs Bayan" },
-    { code: "DO", label: "Delivery Order (DO)" },
-    { code: "CCRO", label: "Port Police / CCRO" },
-    { code: "DCR", label: "DC Receiving / Delivery Note" },
-  ];
+  const [ALL_STAGE_DOC_OPTIONS,setDocumentOptions]=useState<Array<{code:string;label:string}>>([]);
+  useEffect(()=>{if(!open)return;let cancelled=false;api.post("/api/freight/tracker/masters/documents/list",{company_code:companyCode}).then(res=>{if(!cancelled)setDocumentOptions((res.data?.data||[]).filter((d:any)=>d.IS_ACTIVE!=="N").map((d:any)=>({code:d.DOC_NR,label:d.DOC_DESC})));}).catch(()=>{if(!cancelled)setDocumentOptions([]);});return()=>{cancelled=true;};},[open,companyCode]);
+
 
   const DEFAULT_STAGE_DOC_FALLBACK: Record<string, string[]> = {
     FFD_REVIEW: ["CI", "PL", "BL"],

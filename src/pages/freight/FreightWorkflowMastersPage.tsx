@@ -1,3 +1,4 @@
+import {FreightDocumentMasterPanel, type FreightDocumentType} from "./FreightDocumentMasterPanel";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -65,18 +66,6 @@ const REQUIRED_FIELD_OPTIONS: Record<string, Array<[string,string]>> = {
   SHIPPING_LINE_DO:[["do_validity_date","DO validity date"]], DC_OFFLOAD:[["dc_remark","Warehouse remarks"]],
 };
 
-const DOC_OPTIONS = [
-  { code: "CI", label: "Commercial Invoice" },
-  { code: "PL", label: "Packing List" },
-  { code: "BL", label: "Bill of Lading / AWB" },
-  { code: "COO", label: "Certificate of Origin" },
-  { code: "HALAL", label: "Halal Certificate" },
-  { code: "PRM", label: "Ministry Import Permit" },
-  { code: "BYN", label: "Customs Bayan" },
-  { code: "DO", label: "Delivery Order (DO)" },
-  { code: "CCRO", label: "Port Police / CCRO" },
-  { code: "DCR", label: "DC Receiving / Delivery Note" },
-];
 
 const FORM_TEMPLATES = [
   { code: "FFD_REVIEW", label: "FFD Review (B/L & Pull-out)" },
@@ -96,13 +85,16 @@ export const FreightWorkflowMastersPage: React.FC = () => {
   const companyCode = String(userRec.company_code || userRec.COMPANY_CODE || "BSG").trim();
   const companyName = String(userRec.company_name || userRec.COMPANY_NAME || companyCode);
 
-  const [activeTab, setActiveTab] = useState<"roles" | "user-roles" | "stages" | "flow">("flow");
+  const [activeTab, setActiveTab] = useState<"roles" | "user-roles" | "stages" | "documents" | "flow">("flow");
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
   const [flowError, setFlowError] = useState("");
   const [loadingFlow, setLoadingFlow] = useState(false);
   const masterRequest = useRef(0);
   const flowRequest = useRef(0);
+
+  const [documents,setDocuments]=useState<FreightDocumentType[]>([]);
+  const DOC_OPTIONS=documents.filter(doc=>doc.IS_ACTIVE!=="N").map(doc=>({code:doc.DOC_NR,label:doc.DOC_DESC}));
 
   // Master 1: Roles
   const [roles, setRoles] = useState<RoleRow[]>([]);
@@ -141,10 +133,11 @@ export const FreightWorkflowMastersPage: React.FC = () => {
     setLoading(true);
     setApiError("");
     try {
-      const [rRes, uRes, sRes] = await Promise.allSettled([
+      const [rRes, uRes, sRes, dRes] = await Promise.allSettled([
         api.post("/api/freight/tracker/masters/roles/list", { company_code: companyCode }),
         api.post("/api/freight/tracker/masters/user-roles/list", { company_code: companyCode }),
         api.post("/api/freight/tracker/masters/stages/list", { company_code: companyCode }),
+        api.post("/api/freight/tracker/masters/documents/list", { company_code: companyCode }),
       ]);
 
       if (request !== masterRequest.current) return;
@@ -162,6 +155,9 @@ export const FreightWorkflowMastersPage: React.FC = () => {
         setApiError(errors[0]);
       }
 
+      setDocuments(dRes.status === "fulfilled" ? dRes.value.data?.data || [] : []);
+      if(dRes.status === "rejected") errors.push(dRes.reason?.response?.data?.message || "Document Master failed");
+      if(errors.length) setApiError(errors.join(" | "));
       setRoles(roleRows);
       setUsers(userRows);
       setStages(stageRows);
@@ -379,7 +375,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
           subtitle: st?.SUBTITLE || "",
           form_template: st?.FORM_TEMPLATE || it.code,
           assigned_role: matchedRole,
-          doc_codes: it.docs,
+          doc_codes: it.docs.filter(code=>DOC_OPTIONS.some(doc=>doc.code===code)),
           sla_hours: st?.SLA_HOURS || 24,
         };
       })
@@ -465,10 +461,11 @@ export const FreightWorkflowMastersPage: React.FC = () => {
       {/* 4-Master Tabs */}
       <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100/70 p-1 text-xs font-semibold dark:border-slate-800 dark:bg-slate-800">
         {[
-          { id: "flow" as const, label: "4. Flow & Role-Doc Linking", icon: GitBranch },
           { id: "roles" as const, label: `1. Roles Master (${roles.length})`, icon: Shield },
           { id: "user-roles" as const, label: `2. User / Role Linking (${users.length})`, icon: UserCheck },
           { id: "stages" as const, label: `3. Process / Stage Master (${stages.length})`, icon: Layers },
+          { id: "documents" as const, label: `4. Document Master (${documents.length})`, icon: Layers },
+          { id: "flow" as const, label: "5. Flow & Role-Doc Linking", icon: GitBranch },
         ].map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
@@ -577,6 +574,8 @@ export const FreightWorkflowMastersPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {activeTab === "documents" && !loading && !apiError && <FreightDocumentMasterPanel companyCode={companyCode} documents={documents} onSaved={loadAllMasters} />}
 
       {/* TAB 2: USER <-> ROLE LINKING (ONLY COMPANY_CODE USERS) */}
       {activeTab === "user-roles" && (
@@ -945,7 +944,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex min-w-0 flex-wrap items-center gap-1 flex-1">
+                  <div className="flex min-w-0 max-h-44 overflow-y-auto flex-wrap items-center gap-1 flex-1">
                     {DOC_OPTIONS.map((doc) => {
                       const active = step.doc_codes.includes(doc.code);
                       return (
@@ -971,7 +970,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                           }`}
                         >
                           {active && <CheckCircle2 size={9} />}
-                          <span>{doc.code}</span>
+                          <span>{doc.label} ({doc.code})</span>
                         </button>
                       );
                     })}
