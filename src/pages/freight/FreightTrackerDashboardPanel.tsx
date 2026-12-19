@@ -226,9 +226,6 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
               Shipment Tracker Command Center
             </h1>
           </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Real-time multi-level operations: Customs Bayan, MOAF Permits, Shipping Line DOs & DC Offloading
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
