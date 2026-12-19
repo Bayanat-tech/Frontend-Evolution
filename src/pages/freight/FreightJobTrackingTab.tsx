@@ -46,7 +46,6 @@ import { useAuth } from "../../state/AuthContext";
 import type { FreightWorkspaceTarget } from "./FreightWorkspacePage";
 import { FreightAttachmentDialog } from "./FreightAttachmentDialog";
 import { FreightPdfSplitDialog } from "../../components/freight/FreightPdfSplitDialog";
-import { FreightTrackerSettingsDialog } from "./FreightTrackerSettingsDialog";
 import { FreightDatePicker, FreightDateTimePicker } from "../../components/freight/FreightDatePicker";
 
 // ── Date Formatting Helpers (ERP Standard DD/MM/YYYY) ────────────────────────
@@ -359,7 +358,6 @@ export function FreightJobTrackingTab({
   const [attachmentContextDocNr, setAttachmentContextDocNr] = useState("");
 
   // Mail & Admin Settings Dialog
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Editable Form Inputs per Level
   const [isDry, setIsDry] = useState(false);
@@ -1250,17 +1248,7 @@ export function FreightJobTrackingTab({
                   <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
                 </button>
 
-                {navConfig?.can_manage_settings && (
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen(true)}
-                    title="Mail & Alert Admin Settings (Team CCs & Daily Digest)"
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 hover:text-white hover:bg-white/15 transition cursor-pointer"
-                  >
-                    <Settings size={14} />
-                    <span className="hidden sm:inline">Mail Admin</span>
-                  </button>
-                )}
+
               </div>
             </div>
           </div>
@@ -1360,11 +1348,7 @@ export function FreightJobTrackingTab({
       <button type="button" onClick={loadTracker} disabled={loading} title="Refresh tracking data" className="p-1.5 rounded-lg border border-white/15 bg-white/10 text-white hover:bg-white/20 cursor-pointer">
         <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
       </button>
-      {navConfig?.can_manage_settings && (
-        <button type="button" onClick={() => setSettingsOpen(true)} title="Mail & Alert Admin Settings" className="p-1.5 rounded-lg border border-white/15 bg-white/10 text-white hover:bg-white/20 cursor-pointer">
-          <Settings size={14} />
-        </button>
-      )}
+
     </div>
   </div>
 </div> 
@@ -2970,12 +2954,7 @@ export function FreightJobTrackingTab({
         </div>
       )}
 
-      {navConfig?.can_manage_settings && (
-        <FreightTrackerSettingsDialog
-          open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
+
     </div>
   );
 }
