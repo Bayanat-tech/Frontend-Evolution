@@ -24,7 +24,6 @@ import { FreightProQueuePage } from "./FreightProQueuePage";
 import { FreightDcStationPage } from "./FreightDcStationPage";
 import { FreightCustomerPortalPage } from "./FreightCustomerPortalPage";
 import { FreightNotificationDrawer } from "./FreightNotificationDrawer";
-import { FreightTrackerSettingsDialog } from "./FreightTrackerSettingsDialog";
 import { Settings } from "lucide-react";
 
 type FreightProcess = "enquiry" | "rfq" | "quotation";
@@ -75,7 +74,6 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [navError,setNavError]=useState("");
   const [navRetry,setNavRetry]=useState(0);
   const [userNav, setUserNav] = useState<{
@@ -118,6 +116,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
   const canManageSettings = userNav?.can_manage_settings ?? false;
 
   if(!userNav)return <section className="p-6 text-sm" role={navError?"alert":"status"}>{navError || "Loading Freight permissions..."}{navError&&<button className="ml-3 underline" onClick={()=>setNavRetry(n=>n+1)}>Retry</button>}</section>;
+  if(!allowedDashTabs.length)return <section className="p-6 text-sm">No dashboard tabs are enabled for your assigned screens. Use an enabled screen from the menu.</section>;
   return (
     <section className="freight-workspace-home">
       <div className="freight-workspace-toolbar">
@@ -216,17 +215,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
               <FreightFilterBar year={year} month={month} onYear={setYear} onMonth={setMonth} onRefresh={() => setRefreshKey(k => k + 1)} />
             )}
             <FreightNotificationDrawer />
-            {canManageSettings && (
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                title="Milestone Notifications & Mail Admin Settings"
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-all dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer whitespace-nowrap"
-              >
-                <Settings size={14} className="text-slate-500" />
-                <span>Mail & Alert Admin</span>
-              </button>
-            )}
+
           </div>
         )}
       </div>
@@ -245,9 +234,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
       ) : (
         <FreightControlCenter target={target} />
       )}
-      {canManageSettings && (
-        <FreightTrackerSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      )}
+
     </section>
   );
 }
@@ -507,7 +494,7 @@ function FreightControlCenter({ target: _target }: { target?: FreightWorkspaceTa
           </table>
         </div>
       </div>
-    
+
     </section>
   );
 

@@ -1,3 +1,4 @@
+import {FreightMailSettingsPanel} from "./FreightMailSettingsPanel";
 import {FreightDocumentMasterPanel, type FreightDocumentType} from "./FreightDocumentMasterPanel";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -85,7 +86,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
   const companyCode = String(userRec.company_code || userRec.COMPANY_CODE || "BSG").trim();
   const companyName = String(userRec.company_name || userRec.COMPANY_NAME || companyCode);
 
-  const [activeTab, setActiveTab] = useState<"roles" | "user-roles" | "stages" | "documents" | "flow">("flow");
+  const [activeTab, setActiveTab] = useState<"roles" | "user-roles" | "stages" | "documents" | "flow" | "schedule" | "cc">("flow");
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState("");
   const [flowError, setFlowError] = useState("");
@@ -466,6 +467,8 @@ export const FreightWorkflowMastersPage: React.FC = () => {
           { id: "stages" as const, label: `3. Process / Stage Master (${stages.length})`, icon: Layers },
           { id: "documents" as const, label: `4. Document Master (${documents.filter(doc=>doc.IS_ACTIVE!=="N").length})`, icon: Layers },
           { id: "flow" as const, label: "5. Flow & Role-Doc Linking", icon: GitBranch },
+          { id: "schedule" as const, label: "6. Schedule", icon: Layers },
+          { id: "cc" as const, label: "7. CC Mail Settings", icon: Users },
         ].map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
@@ -574,6 +577,8 @@ export const FreightWorkflowMastersPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {(activeTab === "schedule" || activeTab === "cc") && !loading && !apiError && <FreightMailSettingsPanel companyCode={companyCode} kind={activeTab} roles={roles} stages={stages} />}
 
       {activeTab === "documents" && !loading && !apiError && <FreightDocumentMasterPanel companyCode={companyCode} documents={documents} onSaved={loadAllMasters} />}
 

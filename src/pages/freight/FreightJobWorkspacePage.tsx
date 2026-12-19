@@ -18,7 +18,6 @@ import { FreightJobFollowupTab } from "./FreightJobFollowupTabs";
 import { FreightJobTrackingTab } from "./FreightJobTrackingTab";
 import { FreightNotificationDrawer } from "./FreightNotificationDrawer";
 import { FreightJobFinancialAuditDialog } from "../../components/freight/FreightJobFinancialAuditDialog";
-import { FreightTrackerSettingsDialog } from "./FreightTrackerSettingsDialog";
 import { FreightSmartJobCreationDialog } from "../../components/freight/FreightSmartJobCreationDialog";
 
 type JobTab = "job" | "packlist" | "documents" | "activities" | "tracking" | "alerts" | "instructions" | "deposits";
@@ -86,8 +85,10 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
   const [message, setMessage] = useState("");
   const [auditJob, setAuditJob] = useState<LookupRow | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [smartDocOpen, setSmartDocOpen] = useState(false);
+  const [navLoading,setNavLoading]=useState(true);
+  const [navError,setNavError]=useState("");
+  const [navRetry,setNavRetry]=useState(0);
   const [userNav, setUserNav] = useState<{
     user_team?: string;
     user_role?: string;
@@ -102,6 +103,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
   useEffect(() => {
     let active = true;
     const fetchUserNav = async () => {
+      setNavLoading(true);setNavError("");setUserNav(null);
       try {
         const res = await api.post<{ success: boolean; data: any }>("/api/freight/tracker/user-nav", {
           company_code: companyCode,
@@ -112,25 +114,26 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
         if (active && res.data?.success && res.data?.data) {
           setUserNav(res.data.data);
         }
-      } catch (err) {
-        console.warn("Could not load user tracker nav:", err);
-      }
+      } catch (err:any) {
+        if(active)setNavError(err?.response?.data?.message || "Could not load Freight tab access.");
+      } finally {if(active)setNavLoading(false);}
     };
     void fetchUserNav();
     return () => {
       active = false;
     };
-  }, [companyCode, userRecord.loginid, userRecord.user_id, target?.direction, target?.mode]);
+  }, [companyCode, userRecord.loginid, userRecord.user_id, target?.direction, target?.mode,navRetry]);
 
   const visibleTabs = useMemo(() => {
     if (!userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.length === 0) {
-      return tabs;
+      return [];
     }
     return tabs.filter((t) => userNav.allowed_workspace_tabs!.includes(t.key));
   }, [userNav]);
 
+  const hasVisibleTabs=visibleTabs.length>0;
   const canCreateJob = userNav?.can_create_job === true && !!userNav?.allowed_workspace_tabs?.includes("job") && !userNav?.read_only_workspace_tabs?.includes("job");
-  const canSeeFinance = !userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.includes("activities");
+  const canSeeFinance = userNav?.allowed_workspace_tabs?.includes("activities") === true;
 
   const openFinancialAudit = (row: LookupRow) => {
     setAuditJob(row);
@@ -373,6 +376,10 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
     }
   }, [userNav, activeTab]);
 
+  if(navLoading)return <p className="p-4">Loading Freight access...</p>;
+  if(navError)return <div className="p-4" role="alert">{navError} <button onClick={()=>setNavRetry(value=>value+1)}>Retry</button></div>;
+  if(!hasVisibleTabs)return <p className="p-4">No tabs are enabled for this Freight screen. Contact your company administrator.</p>;
+
   if (mode === "list") {
     return (
       <section className="freight-workspace-ui freight-list-screen freight-job-list-screen grid gap-2">
@@ -418,17 +425,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
                 </button>
               )}
 
-              {userNav?.can_manage_settings && (
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary transition-all text-xs font-medium cursor-pointer text-foreground shadow-xs"
-                  title="Configure Company Workflow & Notification Settings"
-                >
-                  <Sliders size={14} className="text-blue-600 dark:text-blue-400" />
-                  <span>Workflow & Alerts</span>
-                </button>
-              )}
+
               {canCreateJob && (
                 <button
                   type="button"
@@ -463,13 +460,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
           }
         />
 
-        <FreightTrackerSettingsDialog
-          open={settingsOpen}
-          onClose={() => {
-            setSettingsOpen(false);
-            void loadRows();
-          }}
-        />
+
 
         <FreightSmartJobCreationDialog
           open={smartDocOpen}
@@ -570,7 +561,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
         </div>
       </div>
 
-      {activeTab === "job" && (
+      {activeTab === "job" && visibleTabs.some(tab=>tab.key==="job") && (
         <FreightJobPage
           target={target}
           initialJob={selectedJob}
@@ -581,7 +572,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
           onJobSaved={(job) => setSelectedJob(normalizeLookupRow(job))}
         />
       )}
-      {activeTab === "packlist" && (
+      {activeTab === "packlist" && visibleTabs.some(tab=>tab.key==="packlist") && (
         <FreightPacklistPage
           target={target}
           initialJob={selectedJob}
@@ -592,11 +583,11 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
           onEmbeddedList={returnToList}
         />
       )}
-      {activeTab === "alerts" && <FreightJobFollowupTab target={target} kind="alerts" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
-      {activeTab === "instructions" && <FreightJobFollowupTab target={target} kind="instructions" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
-      {activeTab === "deposits" && <FreightJobFollowupTab target={target} kind="deposits" initialJob={selectedJob} readOnly={selectedJobBillingReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
-      {activeTab === "activities" && <FreightJobActivitiesPage target={target} initialJob={selectedJob} startMode={selectedJob ? "editor" : "list"} screen="activities" readOnly={selectedJobBillingReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
-      {activeTab === "tracking" && (
+      {activeTab === "alerts" && visibleTabs.some(tab=>tab.key==="job") && <FreightJobFollowupTab target={target} kind="alerts" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
+      {activeTab === "instructions" && visibleTabs.some(tab=>tab.key==="job") && <FreightJobFollowupTab target={target} kind="instructions" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
+      {activeTab === "deposits" && visibleTabs.some(tab=>tab.key==="activities") && <FreightJobFollowupTab target={target} kind="deposits" initialJob={selectedJob} readOnly={selectedJobBillingReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
+      {activeTab === "activities" && visibleTabs.some(tab=>tab.key==="activities") && <FreightJobActivitiesPage target={target} initialJob={selectedJob} startMode={selectedJob ? "editor" : "list"} screen="activities" readOnly={selectedJobBillingReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
+      {activeTab === "tracking" && visibleTabs.some(tab=>tab.key==="tracking") && (
         <FreightJobTrackingTab
           target={target}
           initialJob={selectedJob}
