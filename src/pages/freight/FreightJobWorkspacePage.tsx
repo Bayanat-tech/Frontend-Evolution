@@ -57,7 +57,6 @@ const modeIcon = {
 const tabs: { key: JobTab; label: string; icon: any; ready: boolean }[] = [
   { key: "job", label: "Job / File", icon: ClipboardList, ready: true },
   { key: "packlist", label: "Pack List", icon: PackageCheck, ready: true },
-  { key: "documents", label: "Documents", icon: FileText, ready: true },
   { key: "activities", label: "Service & Activities", icon: ReceiptText, ready: true },
   { key: "tracking", label: "Live Milestones & Tracking", icon: ShieldCheck, ready: true },
 ];
@@ -170,6 +169,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
   }, [initialTab, targetDirection, targetMode]);
 
   useEffect(() => {
+    if(activeTab === "documents"){setActiveTab("tracking");return;}
     if (!userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.length === 0) return;
     if (!userNav.allowed_workspace_tabs.includes(activeTab)) {
       setActiveTab((userNav.default_workspace_tab as JobTab) || (userNav.allowed_workspace_tabs[0] as JobTab));
@@ -593,7 +593,6 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
       )}
       {activeTab === "alerts" && <FreightJobFollowupTab target={target} kind="alerts" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
       {activeTab === "instructions" && <FreightJobFollowupTab target={target} kind="instructions" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
-      {activeTab === "documents" && <FreightJobFollowupTab target={target} kind="documents" initialJob={selectedJob} readOnly={selectedJobReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
       {activeTab === "deposits" && <FreightJobFollowupTab target={target} kind="deposits" initialJob={selectedJob} readOnly={selectedJobBillingReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
       {activeTab === "activities" && <FreightJobActivitiesPage target={target} initialJob={selectedJob} startMode={selectedJob ? "editor" : "list"} screen="activities" readOnly={selectedJobBillingReadOnly} onEmbeddedActionsChange={setWorkspaceActions} onEmbeddedList={returnToList} />}
       {activeTab === "tracking" && (
