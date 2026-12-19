@@ -266,8 +266,8 @@ export function AppSelectionPage({ dark, onToggleTheme }: { dark: boolean; onTog
     workspaceApps.find((app) => getModuleMeta(app, 0).code.toUpperCase() === code.toUpperCase());
   const openApp = (app: MenuNode) => {
     const code = cleanAppCode(app.title);
-    if (code === "finance") {
-      navigate("/workspace/finance");
+    if (["finance","fms","freight"].includes(code)) {
+      navigate(`/workspace/${code}`);
       return;
     }
     if (code === "support" || code === "bt-support") {

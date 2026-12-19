@@ -106,7 +106,8 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
         const res = await api.post<{ success: boolean; data: any }>("/api/freight/tracker/user-nav", {
           company_code: companyCode,
           loginid: userRecord.loginid || userRecord.user_id || "admin",
-          flow_code: "NORMAL_IMPORT",
+          job_type: directionCode[(target?.direction || "import") as keyof typeof directionCode],
+          transport_mode: modeCode[(target?.mode || "air") as keyof typeof modeCode],
         });
         if (active && res.data?.success && res.data?.data) {
           setUserNav(res.data.data);
@@ -119,7 +120,7 @@ export function FreightJobWorkspacePage({ target, initialTab = "job" }: { target
     return () => {
       active = false;
     };
-  }, [companyCode, userRecord.loginid, userRecord.user_id]);
+  }, [companyCode, userRecord.loginid, userRecord.user_id, target?.direction, target?.mode]);
 
   const visibleTabs = useMemo(() => {
     if (!userNav?.allowed_workspace_tabs || userNav.allowed_workspace_tabs.length === 0) {

@@ -668,6 +668,12 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
                     </span>
                   </Link>
                 )}
+                {isFreightModule && (
+                  <Link className={cn("nav-item nav-level-1 mb-1", /^\/workspace\/(fms|freight)\/?$/.test(location.pathname) && "active", displayCollapsed && "icon-only")}
+                    to={`/workspace/${appCode}`} title="Freight Dashboard" aria-label="Freight Dashboard" onClick={handleMenuNavigate}>
+                    <span className="nav-link-copy"><LayoutDashboard size={17} className="nav-leading-icon" />{!displayCollapsed && <span>Dashboard</span>}</span>
+                  </Link>
+                )}
                 {(activeApp?.children || []).map((item, index) => (
                   <MenuItem
                     key={item.id || item.title}

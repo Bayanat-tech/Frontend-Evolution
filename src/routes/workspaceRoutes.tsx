@@ -1579,6 +1579,7 @@ const wmsRoutes: WorkspaceRoute[] = [
 
 /* ───────────────────────────────── Freight ───────────────────────────────── */
 const freightRoutes: WorkspaceRoute[] = [
+  {name:"Freight Dashboard",match:({pathname})=>/^\/workspace\/(fms|freight)\/?$/.test(pathname),element:()=> <FreightWorkspacePage />},
   // ── Reports ──
   {
     name: "Freight Reports",
