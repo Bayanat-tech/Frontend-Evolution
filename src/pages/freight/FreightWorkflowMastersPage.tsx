@@ -464,7 +464,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
           { id: "roles" as const, label: `1. Roles Master (${roles.length})`, icon: Shield },
           { id: "user-roles" as const, label: `2. User / Role Linking (${users.length})`, icon: UserCheck },
           { id: "stages" as const, label: `3. Process / Stage Master (${stages.length})`, icon: Layers },
-          { id: "documents" as const, label: `4. Document Master (${documents.length})`, icon: Layers },
+          { id: "documents" as const, label: `4. Document Master (${documents.filter(doc=>doc.IS_ACTIVE!=="N").length})`, icon: Layers },
           { id: "flow" as const, label: "5. Flow & Role-Doc Linking", icon: GitBranch },
         ].map((t) => {
           const Icon = t.icon;

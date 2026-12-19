@@ -763,7 +763,7 @@ export function FreightJobTrackingTab({
           try { sessionStorage.removeItem(draftKey); } catch { /* ignore */ }
         }
         if (res.data.is_completed) {
-          toast.success("🎉 All operational stages completed! Handed over to Finance.");
+          toast.success("🎉 All assigned workflow stages are complete.");
         }
         await loadTracker();
         // Advance to next level if available

@@ -76,6 +76,8 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [navError,setNavError]=useState("");
+  const [navRetry,setNavRetry]=useState(0);
   const [userNav, setUserNav] = useState<{
     user_team?: string;
     allowed_dashboard_tabs?: string[];
@@ -86,6 +88,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
 
   useEffect(() => {
     let active = true;
+    setUserNav(null);setNavError("");
     api
       .post<{ success?: boolean; data?: any }>("/api/freight/tracker/user-nav", {
         company_code: companyCode,
@@ -93,7 +96,8 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
         flow_code: "NORMAL_IMPORT",
       })
       .then((res) => {
-        if (!active || !res.data?.success || !res.data?.data) return;
+        if (!active) return;
+        if(!res.data?.success || !res.data?.data)throw new Error("Unable to load Freight permissions.");
         const nav = res.data.data;
         setUserNav(nav);
         if (nav.default_dashboard_tab) {
@@ -103,16 +107,17 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
           setActiveView("dashboard");
         }
       })
-      .catch(() => {});
+      .catch(error=>{if(active)setNavError(error?.response?.data?.message || "Unable to load Freight permissions.");});
     return () => {
       active = false;
     };
-  }, [companyCode, loginId]);
+  }, [companyCode, loginId, navRetry]);
 
-  const allowedDashTabs = userNav?.allowed_dashboard_tabs || ["tracker", "pro-queue", "dc-station", "commercial"];
-  const canControlCenter = userNav?.can_access_control_center ?? true;
+  const allowedDashTabs = userNav?.allowed_dashboard_tabs || [];
+  const canControlCenter = userNav?.can_access_control_center === true;
   const canManageSettings = userNav?.can_manage_settings ?? false;
 
+  if(!userNav)return <section className="p-6 text-sm" role={navError?"alert":"status"}>{navError || "Loading Freight permissions..."}{navError&&<button className="ml-3 underline" onClick={()=>setNavRetry(n=>n+1)}>Retry</button>}</section>;
   return (
     <section className="freight-workspace-home">
       <div className="freight-workspace-toolbar">

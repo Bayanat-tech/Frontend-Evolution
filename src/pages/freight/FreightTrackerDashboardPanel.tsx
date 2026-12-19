@@ -35,7 +35,7 @@ import { useAuth } from "../../state/AuthContext";
 
 export interface TrackerDashboardData {
   lastLevel?: number;
-  workflowStages?: Array<{level:number;taskType:string;label:string;subtitle:string;activeCount:number}>;
+  workflowStages?: Array<{level:number;taskType:string;maxLevel?:number;label:string;subtitle:string;activeCount:number}>;
   levelCounts?: Record<number, number>;
   summary: {
     activeShipments: number;
@@ -56,6 +56,8 @@ export interface TrackerDashboardData {
   taskPipeline: Record<string, { active: number; on_hold: number; completed: number }>;
   activeHolds: Array<{
     JOB_NO: string;
+    JOB_TYPE?:string;
+    TRANSPORT_MODE?:string;
     PRIN_CODE: string;
     BL_NUMBER: string | null;
     CUST_CODE: string | null;
@@ -78,6 +80,8 @@ export interface TrackerDashboardData {
   };
   doRadar: Array<{
     JOB_NO: string;
+    JOB_TYPE?:string;
+    TRANSPORT_MODE?:string;
     PRIN_CODE: string;
     BL_NUMBER: string | null;
     DO_VALIDITY_DATE: string;
@@ -89,7 +93,10 @@ export interface TrackerDashboardData {
   }>;
   recentActivity: Array<{
     EVENT_ID: string;
+    PRIN_CODE?:string;
     JOB_NO: string;
+    JOB_TYPE?:string;
+    TRANSPORT_MODE?:string;
     EVENT_TYPE: string;
     STAGE_FROM: string | null;
     STAGE_TO: string | null;
@@ -143,12 +150,11 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
     void loadData();
   }, [loadData, refreshKey]);
 
-  const handleOpenJob = (jobNo: string) => {
-    if (onSelectJob) {
-      onSelectJob(jobNo);
-    } else {
-      navigate(`/workspace/freight-sea-import?open=${encodeURIComponent(jobNo)}`);
-    }
+  const handleOpenJob = (row:{JOB_NO:string;PRIN_CODE?:string;JOB_TYPE?:string;TRANSPORT_MODE?:string}) => {
+    if(onSelectJob){onSelectJob(row.JOB_NO);return;}
+    const mode=['A','AIR'].includes(row.TRANSPORT_MODE||'')?'air':['R','L','ROAD','LAND'].includes(row.TRANSPORT_MODE||'')?'road':'sea';
+    const direction=row.JOB_TYPE==='EXP'?'export':row.JOB_TYPE==='IRE'?'import_for_reexport':'import';
+    navigate(`/workspace/fms/freight/freight_${mode}/${direction}?open=${encodeURIComponent(row.JOB_NO)}`,{state:{freightSearchRecord:{record_type:'JOB',job_no:row.JOB_NO,prin_code:row.PRIN_CODE}}});
   };
 
   if (loading && !data) {
@@ -185,7 +191,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
     doExpiringCount: 0,
   };
 
-  const activeLastLevel = data?.workflowStages?.length ?? data?.lastLevel ?? 0;
+  const activeLastLevel = data?.lastLevel ?? 0;
   const activeLevelStages = (data?.workflowStages || []).map(stage => ({...stage,
     icon: TRACKER_LEVEL_STAGES.find(item => item.taskType === stage.taskType)?.icon || FileCheck,
     color: TRACKER_LEVEL_STAGES.find(item => item.taskType === stage.taskType)?.color || TRACKER_LEVEL_STAGES[0].color,
@@ -352,7 +358,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
             <Layers className="h-4 w-4 text-blue-600" />
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Live Stage Funnel</h2>
           </div>
-          <span className="text-xs text-slate-500">{activeLastLevel} Operational Stage Types</span>
+          <span className="text-xs text-slate-500">{activeLevelStages.length} Stage Types / Up to {activeLastLevel} Levels</span>
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
@@ -366,7 +372,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    L{stage.level}
+                    L{stage.level}{stage.maxLevel && stage.maxLevel!==stage.level?`-${stage.maxLevel}`:""}
                   </span>
                   <Icon className="h-4 w-4 opacity-75" />
                 </div>
@@ -477,7 +483,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
                   {activeHolds.map((h, i) => (
                     <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                       <td className="py-2.5">
-                        <div className="font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer" onClick={() => handleOpenJob(h.JOB_NO)}>
+                        <div className="font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer" onClick={() => handleOpenJob(h)}>
                           {h.JOB_NO}
                         </div>
                         <div className="text-[11px] text-slate-400">{h.BL_NUMBER || "No BL"}</div>
@@ -499,7 +505,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
                       <td className="py-2.5 text-right">
                         <button
                           type="button"
-                          onClick={() => handleOpenJob(h.JOB_NO)}
+                          onClick={() => handleOpenJob(h)}
                           className="rounded bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:bg-blue-950 dark:text-blue-300"
                         >
                           Resolve
@@ -545,7 +551,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
                   {doRadar.map((row, i) => (
                     <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                       <td className="py-2.5">
-                        <div className="font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer" onClick={() => handleOpenJob(row.JOB_NO)}>
+                        <div className="font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer" onClick={() => handleOpenJob(row)}>
                           {row.JOB_NO}
                         </div>
                         <div className="text-[11px] text-slate-400">{row.BL_NUMBER || "N/A"}</div>
@@ -565,7 +571,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
                       <td className="py-2.5 text-right">
                         <button
                           type="button"
-                          onClick={() => handleOpenJob(row.JOB_NO)}
+                          onClick={() => handleOpenJob(row)}
                           className="rounded bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
                         >
                           View
@@ -649,7 +655,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-slate-900 dark:text-slate-100">
                           Job:{" "}
-                          <span className="text-blue-600 hover:underline cursor-pointer" onClick={() => handleOpenJob(evt.JOB_NO)}>
+                          <span className="text-blue-600 hover:underline cursor-pointer" onClick={() => handleOpenJob(evt)}>
                             {evt.JOB_NO}
                           </span>
                         </span>
