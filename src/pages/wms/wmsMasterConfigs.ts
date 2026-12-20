@@ -1001,7 +1001,7 @@ saveEndpoint: (form, { editMode, original }) => {
     keyField: "cust_code",
     fields: [
     { name: "prin_name", label: "Principal Name", required: true, width: 280, tab: "basic-info", section: "Company Details", colSpan: 2,
-             dropdownParam: "DROP_DOWN_PRINCIPAL",// <-- THIS IS THE PROBLEM
+             dropdownParam: "DROP_DOWN_PRINCIPAL",
             
       dropdownDisplayFields: ["prin_code", "prin_name"], 
       dropdownValueKey: "prin_code", 

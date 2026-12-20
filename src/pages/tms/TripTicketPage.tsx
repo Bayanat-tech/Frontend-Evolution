@@ -42,6 +42,7 @@ import type { ColumnDef, ColumnFiltersState } from "@tanstack/react-table";
 import { Button } from "../../components/ui/Button";
 import { Badge } from "../../components/ui/Badge";
 import { DataTable } from "../../components/ui/DataTable";
+import { ColumnModeToggle } from "../../components/ui/ColumnModeToggle";
 import { AutoDismissAlert } from "../../components/ui/AutoDismissAlert";
 import { FinanceDocumentIdentity } from "../../components/finance/FinanceDocumentIdentity";
 import { FinanceListActionsMenu } from "../../components/finance/FinanceListActionsMenu";
@@ -61,7 +62,7 @@ const upperRows = (v: unknown): any[] =>
     return out;
   });
 
-  const lowerRow = (r: Record<string, unknown>): any =>
+const lowerRow = (r: Record<string, unknown>): any =>
   Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase(), v]));
 
 export const TripTicketPage: React.FC = () => {
@@ -74,6 +75,7 @@ export const TripTicketPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [showHeaderDetails, setShowHeaderDetails] = useState(true);
+  const [showAllColumns, setShowAllColumns] = useState(false);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(25);
@@ -87,6 +89,7 @@ export const TripTicketPage: React.FC = () => {
   const [locations, setLocations] = useState<TMSLocation[]>([]);
   const [customers, setCustomers] = useState<TMSCustomer[]>([]);
   const [jobs, setJobs] = useState<TMSJob[]>([]);
+  const [principals, setPrincipals] = useState<any[]>([]);
 
   // Dialogs
   const [confirmModal, setConfirmModal] = useState<TMSTripTicket | null>(null);
@@ -106,6 +109,15 @@ export const TripTicketPage: React.FC = () => {
     classification: "LOCAL",
     start_point: "",
     end_point: "",
+    loading_point: "",
+    unloading_point: "",
+    destination: "",
+    load_no: "",
+    truck_size: "",
+    pre_yard_timeout: "",
+    yard_timein: "",
+    total_km: "",
+    budget_km: "",
     start_date: new Date().toISOString().substring(0, 10),
     confirm_date: "",
     start_meter_reading: 0,
@@ -168,9 +180,21 @@ export const TripTicketPage: React.FC = () => {
   // };
   const loadData = async () => {
     const base = { loginid: user?.loginid, code1: user?.company_code };
+
     try {
       setLoading(true);
-      const [tRes, vRes, dRes, trlRes, trnspRes, locRes, custRes, jobRes] = await Promise.allSettled([
+
+      const [
+        tRes,
+        vRes,
+        dRes,
+        trlRes,
+        trnspRes,
+        locRes,
+        custRes,
+        jobRes,
+        pRes,
+      ] = await Promise.allSettled([
         getDynamicLookup({ ...base, parameter: "TMS_OP_TRIP_TICKET_LIST" }),
         getDynamicLookup({ ...base, parameter: "TMS_VEHICLE_MST" }),
         getDynamicLookup({ ...base, parameter: "TMS_DRIVER_MST" }),
@@ -179,6 +203,7 @@ export const TripTicketPage: React.FC = () => {
         getDynamicLookup({ ...base, parameter: "TMS_Source_Destination_location_mst" }),
         getDynamicLookup({ ...base, parameter: "TMS_OP_CUSTOMER_LIST" }),
         getDynamicLookup({ ...base, parameter: "TMS_OP_TRANSPORT_REQUEST" }),
+        getDynamicLookup({ ...base, parameter: "DROP_DOWN_PRINCIPAL" }),
       ]);
 
       if (tRes.status === "fulfilled") setTrips(upperRows(tRes.value));
@@ -188,8 +213,8 @@ export const TripTicketPage: React.FC = () => {
       if (trnspRes.status === "fulfilled") setTransporters(upperRows(trnspRes.value));
       if (locRes.status === "fulfilled") setLocations(upperRows(locRes.value));
       if (custRes.status === "fulfilled") setCustomers(upperRows(custRes.value));
+
       if (jobRes.status === "fulfilled") {
-        // Job reference = Transport Request doc no
         setJobs(
           upperRows(jobRes.value).map((r) => ({
             JOB_NO: r.DOC_NO,
@@ -199,8 +224,25 @@ export const TripTicketPage: React.FC = () => {
           })),
         );
       }
-      [tRes, vRes, dRes, trlRes, trnspRes, locRes, custRes, jobRes].forEach((r) => {
-        if (r.status === "rejected") console.error("TMS lookup failed:", r.reason);
+
+      if (pRes.status === "fulfilled") {
+        setPrincipals(upperRows(pRes.value));
+      }
+
+      [
+        tRes,
+        vRes,
+        dRes,
+        trlRes,
+        trnspRes,
+        locRes,
+        custRes,
+        jobRes,
+        pRes,
+      ].forEach((r) => {
+        if (r.status === "rejected") {
+          console.error("TMS lookup failed:", r.reason);
+        }
       });
     } catch (e: any) {
       console.error("Error loading TMS data:", e);
@@ -267,7 +309,7 @@ export const TripTicketPage: React.FC = () => {
   const openEdit = async (trip: TMSTripTicket) => {
     try {
       setLoading(true);
-          const q = {
+      const q = {
         loginid: user?.loginid,
         code1: user?.company_code,
         code2: String(trip.DOC_NO),
@@ -286,7 +328,16 @@ export const TripTicketPage: React.FC = () => {
           doc_date: h.DOC_DATE ? h.DOC_DATE.substring(0, 10) : trip.DOC_DATE?.substring(0, 10) || "",
           classification: h.CLASSIFICATION || trip.CLASSIFICATION || "LOCAL",
           start_point: h.START_POINT || trip.START_POINT || "",
+          loading_point: h.TO_LOADING_POINT || trip.TO_LOADING_POINT || "",
           end_point: h.END_POINT || trip.END_POINT || "",
+          unloading_point: h.TO_UNLOADING_POINT || trip.TO_UNLOADING_POINT || "",
+          destination: h.DESTINATION || trip.DESTINATION || "",
+          load_no: h.LOAD_NO || trip.LOAD_NO || "",
+          truck_size: h.TRUCK_SIZE || trip.TRUCK_SIZE || "",
+          pre_yard_timeout: h.PRE_YARD_TIMEOUT || trip.PRE_YARD_TIMEOUT || "",
+          yard_timein: h.YARD_TIMEIN || trip.YARD_TIMEIN || "",
+          budget_km: h.BUDGET_KM || trip.BUDGET_KM || "",
+          total_km: h.TOTAL_KM || trip.TOTAL_KM || "",
           start_date: h.START_DATE ? h.START_DATE.substring(0, 10) : trip.START_DATE?.substring(0, 10) || "",
           confirm_date: h.CONFIRM_DATE ? h.CONFIRM_DATE.substring(0, 10) : trip.CONFIRM_DATE?.substring(0, 10) || "",
           start_meter_reading: Number(h.START_METER_READING ?? trip.START_METER_READING ?? 0),
@@ -482,6 +533,21 @@ export const TripTicketPage: React.FC = () => {
         val1s25: form.job_no || undefined,
         val1s26: form.start_date || undefined,
         val1s27: form.confirm_date || undefined,
+        val1s28: form.loading_point || undefined,
+        val1s29: form.unloading_point || undefined,
+
+        val1s30: form.destination || undefined,
+        val1s31: form.load_no || undefined,
+        val1s32: form.truck_size || undefined,
+        val1s33: form.pre_yard_timeout || undefined,
+        val1s34: form.yard_timein || undefined,
+
+        val1n3: Number(form.budget_km) || undefined,
+        val1n6: Number(form.total_km) || undefined,
+
+
+
+
         val1n4: Number(form.base_amount) || undefined,
         val1n5: Number(form.advance_amount) || undefined,
         val1n1: Number(form.start_meter_reading) || undefined,
@@ -717,9 +783,9 @@ export const TripTicketPage: React.FC = () => {
                 type="button"
                 onClick={() => openEdit(t)}
                 className="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100/70 rounded transition"
-                title="Edit / View Details"
+                title={isActive ? "Edit" : "View"}
               >
-                Edit
+                {isActive ? "Edit" : "View"}
               </button>
               {isActive && (
                 <>
@@ -759,6 +825,8 @@ export const TripTicketPage: React.FC = () => {
     [user?.loginid, user?.company_code],
   );
 
+
+  const isReadOnly = form.confirmed === "Y" || form.cancelled === "Y";
   // Calculations
   const calculatedTotalKm = Math.max(0, Number(form.end_meter_reading || 0) - Number(form.start_meter_reading || 0));
   const netFreightAmount = Math.max(0, Number(form.base_amount || 0) - Number(form.advance_amount || 0));
@@ -966,534 +1034,897 @@ export const TripTicketPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Document Header 3-Block Grid (Collapsible) */}
-          {showHeaderDetails && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
-              {/* BLOCK 1: DOCUMENT & VEHICLE DETAILS */}
-              <div className="finance-payment-header-block border border-slate-300 rounded-lg p-2.5 bg-white shadow-2xs space-y-2">
-                <div className="finance-section-title flex items-center gap-1.5 text-xs font-bold text-[#00378C] border-b border-slate-200 pb-1">
-                  <span className="finance-section-icon p-1 rounded bg-blue-50 text-[#00378C]">
-                    <Truck size={14} />
-                  </span>
-                  <span>DOCUMENT & VEHICLE DETAILS</span>
-                </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  {/* Doc Date */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Doc Date *</span>
-                    <FreightDatePicker
-                      value={form.doc_date}
-                      onChange={(val) => setForm({ ...form, doc_date: val })}
-                      className="w-full text-xs"
-                      required
-                    />
-                  </label>
-
-                  {/* Classification */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Classification</span>
-                    <select
-                      value={form.classification}
-                      onChange={(e) => setForm({ ...form, classification: e.target.value })}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
-                    >
-                      <option value="NORMAL">NORMAL</option>
-                      <option value="SHIFTING">SHIFTING</option>
-                      <option value="BLANK">BLANK</option>
-                      <option value="UNUTILIZED">UNUTILIZED</option>
-                      <option value="NON CHARGEABLE">NON CHARGEABLE</option>
-                    </select>
-                  </label>
-
-                  {/* Vehicle / Truck */}
-                  <label className="col-span-2 flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700 flex items-center justify-between">
-                      <span>Vehicle / Truck *</span>
-                      <span className="text-[10px] font-normal text-slate-500">
-                        {vehicles.length} available
-                      </span>
-                    </span>
-                    <select
-                      value={form.vehicle_code}
-                      onChange={(e) => handleVehicleChange(e.target.value)}
-                      className="h-8 px-2 text-xs border border-blue-400 rounded focus:border-blue-600 focus:outline-none bg-blue-50/20 font-medium text-slate-800"
-                    >
-                      <option value="">-- Select Truck / Vehicle --</option>
-                      {vehicles.map((v) => (
-                        <option key={v.VEHICLE_NO} value={v.VEHICLE_NO}>
-                          {v.VEHICLE_NO} {v.VEHICLE_REGNO ? `(${v.VEHICLE_REGNO})` : ""} {v.VTYPE_NAME ? `- ${v.VTYPE_NAME}` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {/* Driver */}
-                  <label className="col-span-2 flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700 flex items-center justify-between">
-                      <span>Assigned Driver *</span>
-                      <span className="text-[10px] font-normal text-slate-500">
-                        {drivers.length} available
-                      </span>
-                    </span>
-                    <select
-                      value={form.emp_id}
-                      onChange={(e) => {
-                        const selD = drivers.find((d) => d.EMP_ID === e.target.value);
-                        setForm({
-                          ...form,
-                          emp_id: e.target.value,
-                          driver_name: selD ? selD.EMP_NAME : ""
-                        });
-                      }}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium text-slate-800"
-                    >
-                      <option value="">-- Select Driver --</option>
-                      {drivers.map((d) => (
-                        <option key={d.EMP_ID} value={d.EMP_ID}>
-                          {d.EMP_NAME} ({d.EMP_ID}) {d.MOBILE_NO ? `- ${d.MOBILE_NO}` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {/* Trailer */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Trailer</span>
-                    <select
-                      value={form.trailer_code}
-                      onChange={(e) => setForm({ ...form, trailer_code: e.target.value })}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
-                    >
-                      <option value="">-- Select Trailer --</option>
-                      {trailers.map((tr) => (
-                        <option key={tr.TRAILER_CODE} value={tr.TRAILER_CODE}>
-                          {tr.TRAILER_CODE} {tr.TRAILER_REGNO ? `(${tr.TRAILER_REGNO})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {/* Transporter */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Transporter</span>
-                    <select
-                      value={form.transporter}
-                      onChange={(e) => setForm({ ...form, transporter: e.target.value })}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
-                    >
-                      <option value="">-- Default / Own Fleet --</option>
-                      {transporters.map((tr) => (
-                        <option key={tr.TRANSPORTER_CODE} value={tr.TRANSPORTER_CODE}>
-                          {tr.TRANSPORTER_NAME} ({tr.TRANSPORTER_CODE})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              {/* BLOCK 2: ROUTE & ODOMETER DETAILS */}
-              <div className="finance-payment-header-block border border-slate-300 rounded-lg p-2.5 bg-white shadow-2xs space-y-2">
-                <div className="finance-section-title flex items-center gap-1.5 text-xs font-bold text-indigo-700 border-b border-slate-200 pb-1">
-                  <span className="finance-section-icon p-1 rounded bg-indigo-50 text-indigo-700">
-                    <Gauge size={14} />
-                  </span>
-                  <span>ROUTE & ODOMETER DETAILS</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  {/* Origin / Start Point */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Origin (From) *</span>
-                    <select
-                      value={form.start_point}
-                      onChange={(e) => setForm({ ...form, start_point: e.target.value })}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
-                    >
-                      <option value="">-- Select Origin --</option>
-                      {locations.map((l) => (
-                        <option key={l.POINT_CODE} value={l.POINT_CODE}>
-                          {l.POINT_NAME} ({l.POINT_CODE})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {/* Destination / End Point */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Destination (To) *</span>
-                    <select
-                      value={form.end_point}
-                      onChange={(e) => setForm({ ...form, end_point: e.target.value })}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
-                    >
-                      <option value="">-- Select Destination --</option>
-                      {locations.map((l) => (
-                        <option key={l.POINT_CODE} value={l.POINT_CODE}>
-                          {l.POINT_NAME} ({l.POINT_CODE})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {/* Start Date */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Departure Date</span>
-                    <FreightDatePicker
-                      value={form.start_date}
-                      onChange={(val) => setForm({ ...form, start_date: val })}
-                      className="w-full text-xs"
-                    />
-                  </label>
-
-                  {/* Confirm / Completion Date */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Completion Date</span>
-                    <FreightDatePicker
-                      value={form.confirm_date}
-                      onChange={(val) => setForm({ ...form, confirm_date: val })}
-                      className="w-full text-xs"
-                    />
-                  </label>
-
-                  {/* Start Meter */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Start Meter (KM) *</span>
-                    <input
-                      type="number"
-                      value={form.start_meter_reading}
-                      onChange={(e) => setForm({ ...form, start_meter_reading: Number(e.target.value) })}
-                      className="h-8 px-2 text-xs font-mono border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
-                      placeholder="0"
-                    />
-                  </label>
-
-                  {/* End Meter */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">End Meter (KM)</span>
-                    <input
-                      type="number"
-                      value={form.end_meter_reading}
-                      onChange={(e) => setForm({ ...form, end_meter_reading: Number(e.target.value) })}
-                      className="h-8 px-2 text-xs font-mono border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
-                      placeholder="0"
-                    />
-                  </label>
-
-                  {/* Total Distance Banner */}
-                  <div className="col-span-2 rounded-md bg-indigo-50 border border-indigo-200 p-2 flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-indigo-900 uppercase">Total Trip Distance:</span>
-                    <strong className="text-sm font-black font-mono text-indigo-700">
-                      {calculatedTotalKm.toLocaleString()} KM
-                    </strong>
-                  </div>
-                </div>
-              </div>
-
-              {/* BLOCK 3: JOB & FINANCIAL DETAILS */}
-              <div className="finance-payment-header-block border border-slate-300 rounded-lg p-2.5 bg-white shadow-2xs space-y-2">
-                <div className="finance-section-title flex items-center gap-1.5 text-xs font-bold text-emerald-800 border-b border-slate-200 pb-1">
-                  <span className="finance-section-icon p-1 rounded bg-emerald-50 text-emerald-800">
-                    <Receipt size={14} />
-                  </span>
-                  <span>JOB & FINANCIAL DETAILS</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  {/* Customer */}
-                  <label className="col-span-2 flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Customer</span>
-                    <select
-                      value={form.cust_code}
-                      onChange={(e) => setForm({ ...form, cust_code: e.target.value })}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
-                    >
-                      <option value="">-- Select Customer --</option>
-                      {customers.map((c) => (
-                        <option key={c.CUST_CODE} value={c.CUST_CODE}>
-                          {c.CUST_NAME} ({c.CUST_CODE})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {/* Freight Job / Request */}
-                  <label className="col-span-2 flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Job / Request Reference</span>
-                    <select
-                      value={form.job_no}
-                      onChange={(e) => setForm({ ...form, job_no: e.target.value })}
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
-                    >
-                      <option value="">-- Direct Trip / No Job Ref --</option>
-                      {jobs.map((j) => (
-                        <option key={j.JOB_NO} value={j.JOB_NO}>
-                          Job #{j.JOB_NO} {j.DOC_DATE ? `(${formatDate(j.DOC_DATE)})` : ""} {j.REMARKS ? `- ${j.REMARKS}` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  {/* Base Freight */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Base Freight</span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={form.base_amount}
-                      onChange={(e) => setForm({ ...form, base_amount: Number(e.target.value) })}
-                      className="h-8 px-2 text-xs font-mono font-bold text-slate-900 border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
-                    />
-                  </label>
-
-                  {/* Advance Amount */}
-                  <label className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Driver Advance</span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={form.advance_amount}
-                      onChange={(e) => setForm({ ...form, advance_amount: Number(e.target.value) })}
-                      className="h-8 px-2 text-xs font-mono font-bold text-amber-700 border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
-                    />
-                  </label>
-
-                  {/* Balance / Net Banner */}
-                  <div className="col-span-2 rounded-md bg-emerald-50 border border-emerald-200 p-2 flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-emerald-900 uppercase">Net Freight Balance:</span>
-                    <strong className="text-sm font-black font-mono text-emerald-800">
-                      {netFreightAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                    </strong>
-                  </div>
-
-                  {/* Remarks */}
-                  <label className="col-span-2 flex flex-col gap-0.5">
-                    <span className="text-[10px] font-semibold text-slate-700">Trip Remarks / Instructions</span>
-                    <input
-                      type="text"
-                      value={form.remarks}
-                      onChange={(e) => setForm({ ...form, remarks: e.target.value })}
-                      placeholder="e.g. Special fragile cargo, Port customs clearance..."
-                      className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
-                    />
-                  </label>
-                </div>
-              </div>
+          {isReadOnly && (
+            <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
+              This trip ticket is {form.cancelled === "Y" ? "cancelled" : "confirmed"}. View only.
             </div>
           )}
 
-          {/* =========================================================================
+          <fieldset
+            disabled={isReadOnly}
+            className="m-0 min-w-0 space-y-2 border-0 p-0 [&_input:disabled]:bg-slate-50 [&_select:disabled]:bg-slate-50 [&_textarea:disabled]:bg-slate-50"
+          >
+
+            {/* Document Header 3-Block Grid (Collapsible) */}
+            {showHeaderDetails && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
+                {/* BLOCK 1: DOCUMENT & VEHICLE DETAILS */}
+                <div className="finance-payment-header-block border border-slate-300 rounded-lg p-2.5 bg-white shadow-2xs space-y-2">
+                  <div className="finance-section-title flex items-center gap-1.5 text-xs font-bold text-[#00378C] border-b border-slate-200 pb-1">
+                    <span className="finance-section-icon p-1 rounded bg-blue-50 text-[#00378C]">
+                      <Truck size={14} />
+                    </span>
+                    <span>DOCUMENT & VEHICLE DETAILS</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {/* Doc Date */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Doc Date *</span>
+                      <FreightDatePicker
+                        value={form.doc_date}
+                        onChange={(val) => setForm({ ...form, doc_date: val })}
+                        className="w-full text-xs"
+                        required
+                      />
+                    </label>
+
+                    {/* Classification */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Classification</span>
+                      <select
+                        value={form.classification}
+                        onChange={(e) => setForm({ ...form, classification: e.target.value })}
+                        className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                      >
+                        <option value="NORMAL">NORMAL</option>
+                        <option value="SHIFTING">SHIFTING</option>
+                        <option value="BLANK">BLANK</option>
+                        <option value="UNUTILIZED">UNUTILIZED</option>
+                        <option value="NON CHARGEABLE">NON CHARGEABLE</option>
+                      </select>
+                    </label>
+
+
+                    {/* Principal */}
+                    <label className="flex flex-col gap-1">
+                      <span className="font-medium text-gray-700">Principal</span>
+                      <select
+                        value={form.prin_code}
+                        onChange={(e) =>
+                          setForm({ ...form, prin_code: e.target.value })
+                        }
+                        className="h-9 w-full rounded border border-gray-300 px-2 text-xs"
+                      >
+                        <option value="">-- Select Principal --</option>
+
+                        {principals.map((p) => (
+                          <option key={p.PRIN_CODE} value={p.PRIN_CODE}>
+                            {p.PRIN_CODE} - {p.PRIN_NAME}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {/* Vehicle / Truck */}
+                    <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700 flex items-center justify-between">
+                        <span>Vehicle / Truck *</span>
+                        <span className="text-[10px] font-normal text-slate-500">
+                          {vehicles.length} available
+                        </span>
+                      </span>
+                      <select
+                        value={form.vehicle_code}
+                        onChange={(e) => handleVehicleChange(e.target.value)}
+                        className="h-8 px-2 text-xs border border-blue-400 rounded focus:border-blue-600 focus:outline-none bg-blue-50/20 font-medium text-slate-800"
+                      >
+                        <option value="">-- Select Truck / Vehicle --</option>
+                        {vehicles.map((v) => (
+                          <option key={v.VEHICLE_NO} value={v.VEHICLE_NO}>
+                            {v.VEHICLE_NO} {v.VEHICLE_REGNO ? `(${v.VEHICLE_REGNO})` : ""} {v.VTYPE_NAME ? `- ${v.VTYPE_NAME}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {/* Driver */}
+                    <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700 flex items-center justify-between">
+                        <span>Assigned Driver *</span>
+                        <span className="text-[10px] font-normal text-slate-500">
+                          {drivers.length} available
+                        </span>
+                      </span>
+                      <select
+                        value={form.emp_id}
+                        onChange={(e) => {
+                          const selD = drivers.find((d) => d.EMP_ID === e.target.value);
+                          setForm({
+                            ...form,
+                            emp_id: e.target.value,
+                            driver_name: selD ? selD.EMP_NAME : ""
+                          });
+                        }}
+                        className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium text-slate-800"
+                      >
+                        <option value="">-- Select Driver --</option>
+                        {drivers.map((d) => (
+                          <option key={d.EMP_ID} value={d.EMP_ID}>
+                            {d.EMP_NAME} ({d.EMP_ID}) {d.MOBILE_NO ? `- ${d.MOBILE_NO}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {/* Trailer */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Trailer</span>
+                      <select
+                        value={form.trailer_code}
+                        onChange={(e) => setForm({ ...form, trailer_code: e.target.value })}
+                        className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                      >
+                        <option value="">-- Select Trailer --</option>
+                        {trailers.map((tr) => (
+                          <option key={tr.TRAILER_CODE} value={tr.TRAILER_CODE}>
+                            {tr.TRAILER_CODE} {tr.TRAILER_REGNO ? `(${tr.TRAILER_REGNO})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {/* Transporter */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Transporter</span>
+                      <select
+                        value={form.transporter}
+                        onChange={(e) => setForm({ ...form, transporter: e.target.value })}
+                        className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                      >
+                        <option value="">-- Default / Own Fleet --</option>
+                        {transporters.map((tr) => (
+                          <option key={tr.TRANSPORTER_CODE} value={tr.TRANSPORTER_CODE}>
+                            {tr.TRANSPORTER_NAME} ({tr.TRANSPORTER_CODE})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                {/* BLOCK 2: ROUTE & ODOMETER DETAILS */}
+                <div className="finance-payment-header-block border border-slate-300 rounded-lg p-2.5 bg-white shadow-2xs space-y-2">
+                  <div className="finance-section-title flex items-center gap-1.5 text-xs font-bold text-indigo-700 border-b border-slate-200 pb-1">
+                    <span className="finance-section-icon p-1 rounded bg-indigo-50 text-indigo-700">
+                      <Gauge size={14} />
+                    </span>
+                    <span>ROUTE & ODOMETER DETAILS</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {/* Origin / Start Point */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Origin (From) *</span>
+                      <select
+                        value={form.start_point}
+                        onChange={(e) => setForm({ ...form, start_point: e.target.value })}
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      >
+                        <option value="">-- Select Origin --</option>
+                        {locations.map((l) => (
+                          <option key={l.POINT_CODE} value={l.POINT_CODE}>
+                            {l.POINT_NAME} ({l.POINT_CODE})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {/* Destination / End Point */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Destination (To) *</span>
+                      <select
+                        value={form.end_point}
+                        onChange={(e) => setForm({ ...form, end_point: e.target.value })}
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      >
+                        <option value="">-- Select Destination --</option>
+                        {locations.map((l) => (
+                          <option key={l.POINT_CODE} value={l.POINT_CODE}>
+                            {l.POINT_NAME} ({l.POINT_CODE})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+
+
+                    {/* Loading Point */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Loading Point
+                      </span>
+                      <input
+                        type="text"
+                        value={form.loading_point}
+                        onChange={(e) =>
+                          setForm({ ...form, loading_point: e.target.value })
+                        }
+                        placeholder="Enter Loading Point"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+
+                    {/* Unloading Point */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Unloading Point
+                      </span>
+                      <input
+                        type="text"
+                        value={form.unloading_point}
+                        onChange={(e) =>
+                          setForm({ ...form, unloading_point: e.target.value })
+                        }
+                        placeholder="Enter Unloading Point"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+
+                    {/* Destination */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Destination
+                      </span>
+                      <input
+                        type="text"
+                        value={form.destination}
+                        onChange={(e) =>
+                          setForm({ ...form, destination: e.target.value })
+                        }
+                        placeholder="Enter Destination"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+                    {/* Load No */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Load No
+                      </span>
+                      <input
+                        type="text"
+                        value={form.load_no}
+                        onChange={(e) =>
+                          setForm({ ...form, load_no: e.target.value })
+                        }
+                        placeholder="Enter Load No"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+
+
+                    {/* Truck Size */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Truck Size
+                      </span>
+                      <input
+                        type="text"
+                        value={form.truck_size}
+                        onChange={(e) =>
+                          setForm({ ...form, truck_size: e.target.value })
+                        }
+                        placeholder="Enter Truck Size"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+
+                    {/* Pre Yard Time Out */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Pre Yard Time Out
+                      </span>
+                      <input
+                        type="datetime-local"
+                        value={form.pre_yard_timeout}
+                        onChange={(e) =>
+                          setForm({ ...form, pre_yard_timeout: e.target.value })
+                        }
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+
+                    {/* Yard Time In */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Yard Time In
+                      </span>
+                      <input
+                        type="datetime-local"
+                        value={form.yard_timein}
+                        onChange={(e) =>
+                          setForm({ ...form, yard_timein: e.target.value })
+                        }
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+
+                    {/* Total KM */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Total KM
+                      </span>
+                      <input
+                        type="number"
+                        value={form.total_km}
+                        onChange={(e) =>
+                          setForm({ ...form, total_km: e.target.value })
+                        }
+                        placeholder="Enter Total KM"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+
+
+                    {/* Start Date */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Departure Date</span>
+                      <FreightDatePicker
+                        value={form.start_date}
+                        onChange={(val) => setForm({ ...form, start_date: val })}
+                        className="w-full min-w-0 text-xs"
+                      />
+                    </label>
+
+                    {/* Confirm / Completion Date */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Completion Date</span>
+                      <FreightDatePicker
+                        value={form.confirm_date}
+                        onChange={(val) => setForm({ ...form, confirm_date: val })}
+                        className="w-full min-w-0 text-xs"
+                      />
+                    </label>
+
+                    {/* Start Meter */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Start Meter (KM) *</span>
+                      <input
+                        type="number"
+                        value={form.start_meter_reading}
+                        onChange={(e) => setForm({ ...form, start_meter_reading: Number(e.target.value) })}
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                        placeholder="0"
+                      />
+                    </label>
+
+                    {/* End Meter */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">End Meter (KM)</span>
+                      <input
+                        type="number"
+                        value={form.end_meter_reading}
+                        onChange={(e) => setForm({ ...form, end_meter_reading: Number(e.target.value) })}
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                        placeholder="0"
+                      />
+                    </label>
+
+                    {/* Budget KM */}
+<label className="flex flex-col gap-0.5">
+  <span className="text-[10px] font-semibold text-slate-700">
+    Budget KM
+  </span>
+  <input
+    type="number"
+    value={form.budget_km}
+    onChange={(e) =>
+      setForm({ ...form, budget_km: e.target.value })
+    }
+    placeholder="Enter Budget KM"
+    className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+  />
+</label>
+
+                    {/* Total Distance Banner */}
+                    <div className="col-span-2 rounded-md bg-indigo-50 border border-indigo-200 p-2 flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-indigo-900 uppercase">Total Trip Distance:</span>
+                      <strong className="text-sm font-black font-mono text-indigo-700">
+                        {calculatedTotalKm.toLocaleString()} KM
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                {/* BLOCK 3: JOB & FINANCIAL DETAILS */}
+                <div className="finance-payment-header-block border border-slate-300 rounded-lg p-2.5 bg-white shadow-2xs space-y-2">
+                  <div className="finance-section-title flex items-center gap-1.5 text-xs font-bold text-emerald-800 border-b border-slate-200 pb-1">
+                    <span className="finance-section-icon p-1 rounded bg-emerald-50 text-emerald-800">
+                      <Receipt size={14} />
+                    </span>
+                    <span>JOB & FINANCIAL DETAILS</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {/* Customer */}
+                    <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700">Customer</span>
+                      <select
+                        value={form.cust_code}
+                        onChange={(e) => setForm({ ...form, cust_code: e.target.value })}
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      >
+                        <option value="">-- Select Customer --</option>
+                        {customers.map((c) => (
+                          <option key={c.CUST_CODE} value={c.CUST_CODE}>
+                            {c.CUST_NAME} ({c.CUST_CODE})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {/* Freight Job / Request */}
+                    <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700">Job / Request Reference</span>
+                      <select
+                        value={form.job_no}
+                        onChange={(e) => setForm({ ...form, job_no: e.target.value })}
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      >
+                        <option value="">-- Direct Trip / No Job Ref --</option>
+                        {jobs.map((j) => (
+                          <option key={j.JOB_NO} value={j.JOB_NO}>
+                            Job #{j.JOB_NO} {j.DOC_DATE ? `(${formatDate(j.DOC_DATE)})` : ""} {j.REMARKS ? `- ${j.REMARKS}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {/* Base Freight */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Base Freight</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={form.base_amount}
+                        onChange={(e) => setForm({ ...form, base_amount: Number(e.target.value) })}
+                        className="h-8 w-full min-w-0 px-2 text-xs font-mono font-bold text-slate-900 border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                      />
+                    </label>
+
+                    {/* Advance Amount */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">Driver Advance</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={form.advance_amount}
+                        onChange={(e) => setForm({ ...form, advance_amount: Number(e.target.value) })}
+                        className="h-8 w-full min-w-0 px-2 text-xs font-mono font-bold text-amber-700 border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
+                      />
+                    </label>
+
+                    {/* Balance / Net Banner */}
+                    <div className="col-span-2 rounded-md bg-emerald-50 border border-emerald-200 p-2 flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-emerald-900 uppercase">Net Freight Balance:</span>
+                      <strong className="text-sm font-black font-mono text-emerald-800">
+                        {netFreightAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      </strong>
+                    </div>
+
+                    {/* Remarks */}
+                    <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700">Trip Remarks / Instructions</span>
+                      <input
+                        type="text"
+                        value={form.remarks}
+                        onChange={(e) => setForm({ ...form, remarks: e.target.value })}
+                        placeholder="e.g. Special fragile cargo, Port customs clearance..."
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* =========================================================================
               CONTAINER / CARGO LINES (TP_DOCUMENT_DET)
              ========================================================================= */}
-          <div className="border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs mt-1">
-            {/* Table Header Strip */}
-            <div className="bg-slate-100 px-3 py-2 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                <span className="p-1 rounded bg-blue-100 text-[#00378C]">
-                  <Layers size={15} />
-                </span>
-                <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                  Container & Cargo Manifest (Stops / Cargo)
-                </span>
-                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-100 text-[#00378C] border border-blue-200">
-                  {form.items.length} lines
-                </span>
+            <div className="border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs mt-1">
+              {/* Table Header Strip */}
+              <div className="bg-slate-100 px-3 py-2 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="p-1 rounded bg-blue-100 text-[#00378C]">
+                    <Layers size={15} />
+                  </span>
+                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                    Container & Cargo Manifest (Stops / Cargo)
+                  </span>
+                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-100 text-[#00378C] border border-blue-200">
+                    {form.items.length} lines
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <ColumnModeToggle
+                    showAllColumns={showAllColumns}
+                    onChange={setShowAllColumns}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={addLine}
+                    className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition shadow-2xs"
+                  >
+                    <Plus size={14} /> Add Cargo Line
+                  </button>
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={addLine}
-                className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition shadow-2xs"
-              >
-                <Plus size={14} /> Add Cargo Line
-              </button>
-            </div>
-
-            {/* Line items table */}
-            <div className="overflow-x-auto max-h-[300px]">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-slate-50 text-[10px] font-bold text-slate-600 uppercase border-b border-slate-200 sticky top-0 z-10">
-                  <tr>
-                    <th className="py-2 px-2 text-center w-8">#</th>
-                    <th className="py-2 px-2.5 min-w-[140px]">Container / Unit No</th>
-                    <th className="py-2 px-2 min-w-[90px]">Size</th>
-                    <th className="py-2 px-2 min-w-[110px]">Type</th>
-                    <th className="py-2 px-2 min-w-[100px]">Seal No</th>
-                    <th className="py-2 px-2 min-w-[130px]">From (Origin)</th>
-                    <th className="py-2 px-2 min-w-[130px]">To (Destination)</th>
-                    <th className="py-2 px-2 min-w-[140px]">Order / Job No</th>
-                    <th className="py-2 px-2 min-w-[140px]">Line Remarks</th>
-                    <th className="py-2 px-2 text-center w-10">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {form.items.length === 0 ? (
+              {/* Line items table */}
+              <div className="overflow-x-auto max-h-[300px]">
+                <table className="min-w-max w-full text-left text-xs border-separate border-spacing-0">
+                  <thead className="bg-slate-50 text-[10px] font-bold text-slate-600 uppercase border-b border-slate-200 sticky top-0 z-10">
                     <tr>
-                      <td colSpan={10} className="text-center py-6 text-slate-400">
-                        No containers or cargo lines added. Click "+ Add Cargo Line" above.
-                      </td>
+                      <th className="sticky left-0 z-20 bg-slate-50 py-2 px-2 text-center w-8 min-w-8"> #</th>
+                      <th className="sticky left-8 z-20 bg-slate-50 py-2 px-2.5 min-w-[140px]">
+                        Container / Unit No
+                      </th>
+                      <th className="py-2 px-2 min-w-[90px]">Size</th>
+                      <th className="py-2 px-2 min-w-[110px]">Type</th>
+                      <th className="py-2 px-2 min-w-[100px]">Seal No</th>
+                      <th className="py-2 px-2 min-w-[130px]">From (Origin)</th>
+                      <th className="py-2 px-2 min-w-[130px]">To (Destination)</th>
+                      <th className="py-2 px-2 min-w-[140px]">Order / Job No</th>
+
+                      {showAllColumns && (
+                        <>
+                          <th className="py-2 px-2 min-w-[110px]">Order Date</th>
+                          <th className="py-2 px-2 min-w-[120px]">Mark Numbers</th>
+                          <th className="py-2 px-2 min-w-[90px]">Total Volume</th>
+                          <th className="py-2 px-2 min-w-[90px]">Total Tonnage</th>
+                          <th className="py-2 px-2 min-w-[130px]">Vessel Name</th>
+                          <th className="py-2 px-2 min-w-[100px]">Voyage No</th>
+                          <th className="py-2 px-2 min-w-[90px]">Time In</th>
+                          <th className="py-2 px-2 min-w-[90px]">Time Out</th>
+                          <th className="py-2 px-2 min-w-[130px]">Delivery Point</th>
+                          <th className="py-2 px-2 min-w-[100px]">Control Code</th>
+                          <th className="py-2 px-2 min-w-[100px]">Activity Code</th>
+                          <th className="py-2 px-2 min-w-[90px]">Quantity</th>
+                          <th className="py-2 px-2 min-w-[90px]">UOC</th>
+                          <th className="py-2 px-2 min-w-[90px]">MOC1</th>
+                          <th className="py-2 px-2 min-w-[90px]">MOC2</th>
+                        </>
+                      )}
+
+                      <th className="py-2 px-2 min-w-[140px]">Line Remarks</th>
+                      <th className="sticky right-0 z-20 bg-slate-50 py-2 px-2 text-center w-10 min-w-10">Action</th>
                     </tr>
-                  ) : (
-                    form.items.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/80">
-                        <td className="py-1.5 px-2 text-center text-slate-400 font-mono text-[11px]">
-                          {idx + 1}
-                        </td>
-
-                        {/* Container No */}
-                        <td className="py-1.5 px-2">
-                          <input
-                            type="text"
-                            value={row.container_no || ""}
-                            onChange={(e) => updateLine(idx, "container_no", e.target.value)}
-                            placeholder="e.g. MSKU1234567"
-                            className="h-7 w-full px-2 text-xs uppercase font-mono border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
-                          />
-                        </td>
-
-                        {/* Size */}
-                        <td className="py-1.5 px-2">
-                                                    <select
-                            value={Number(row.container_size) || 40}
-                            onChange={(e) => updateLine(idx, "container_size", Number(e.target.value))}
-                            className="h-7 w-full px-1 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
-                          >
-                            <option value={20}>20 FT</option>
-                            <option value={40}>40 FT</option>
-                            <option value={45}>45 FT</option>
-                          </select>
-                        </td>
-
-                        {/* Type */}
-                        <td className="py-1.5 px-2">
-                          <select
-                            value={row.container_type || "STANDARD"}
-                            onChange={(e) => updateLine(idx, "container_type", e.target.value)}
-                            className="h-7 w-full px-1 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
-                          >
-                            <option value="STANDARD">STANDARD</option>
-                            <option value="HIGHCUBE">HIGHCUBE</option>
-                            <option value="REFER">REFER</option>
-                            <option value="OPEN TOP">OPEN TOP</option>
-                            <option value="FLAT RACK">FLAT RACK</option>
-                            <option value="HIGHCUBE">HIGH CUBE REF</option>
-                            <option value="HIGHCUBE">MAIN DECK PAL</option>
-                            <option value="HIGHCUBE">LOWER DECK PAL</option>
-                            <option value="HIGHCUBE">LD-2</option>
-                            <option value="HIGHCUBE">LD-3</option>
-                          </select>
-                        </td>
-
-                        {/* Seal No */}
-                        <td className="py-1.5 px-2">
-                          <input
-                            type="text"
-                            value={row.seal_no || ""}
-                            onChange={(e) => updateLine(idx, "seal_no", e.target.value)}
-                            placeholder="Seal #"
-                            className="h-7 w-full px-2 text-xs font-mono border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
-                          />
-                        </td>
-
-                        {/* From */}
-                        <td className="py-1.5 px-2">
-                          <select
-                            value={row.start_point || ""}
-                            onChange={(e) => updateLine(idx, "start_point", e.target.value)}
-                            className="h-7 w-full px-1 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
-                          >
-                            <option value="">-- Origin --</option>
-                            {locations.map((l) => (
-                              <option key={l.POINT_CODE} value={l.POINT_CODE}>
-                                {l.POINT_NAME}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-
-                        {/* To */}
-                        <td className="py-1.5 px-2">
-                          <select
-                            value={row.end_point || ""}
-                            onChange={(e) => updateLine(idx, "end_point", e.target.value)}
-                            className="h-7 w-full px-1 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
-                          >
-                            <option value="">-- Destination --</option>
-                            {locations.map((l) => (
-                              <option key={l.POINT_CODE} value={l.POINT_CODE}>
-                                {l.POINT_NAME}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-
-                        {/* Order No */}
-                        <td className="py-1.5 px-2">
-                          <input
-                            type="text"
-                            value={row.order_no || ""}
-                            onChange={(e) => updateLine(idx, "order_no", e.target.value)}
-                            placeholder="Job / Order #"
-                            className="h-7 w-full px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
-                          />
-                        </td>
-
-                        {/* Line Remarks */}
-                        <td className="py-1.5 px-2">
-                          <input
-                            type="text"
-                            value={row.remarks || ""}
-                            onChange={(e) => updateLine(idx, "remarks", e.target.value)}
-                            placeholder="Line remarks"
-                            className="h-7 w-full px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
-                          />
-                        </td>
-
-                        {/* Action */}
-                        <td className="py-1.5 px-2 text-center">
-                          <button
-                            type="button"
-                            onClick={() => removeLine(idx)}
-                            className="text-slate-400 hover:text-rose-600 p-1 rounded transition"
-                            title="Delete Line"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {form.items.length === 0 ? (
+                      <tr>
+                        <td colSpan={showAllColumns ? 25 : 10} className="text-center py-6 text-slate-400">
+                          No containers or cargo lines added. Click "+ Add Cargo Line" above.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    ) : (
+                      form.items.map((row, idx) => (
 
-            {/* Bottom Strip of Editor */}
-            <div className="bg-slate-900 text-white px-4 py-2 flex items-center justify-between text-xs flex-wrap gap-3 font-semibold select-none">
-              <div className="flex items-center gap-6">
-                <span>
-                  TOTAL CARGO UNITS: <strong className="text-blue-400">{form.items.length}</strong>
-                </span>
-                <span>
-                  TRIP DISTANCE: <strong className="text-emerald-400">{calculatedTotalKm} KM</strong>
-                </span>
+
+                        <tr key={idx} className="hover:bg-slate-50/80">
+                          {/* # */}
+                          <td className="sticky left-0 z-10 bg-white py-1.5 px-2 text-center w-8 min-w-8 text-slate-400 font-mono text-[11px]">
+                            {idx + 1}
+                          </td>
+
+                          {/* Container No */}
+                          <td className="sticky left-8 z-10 bg-white py-1.5 px-2 min-w-[140px]">
+                            <input
+                              type="text"
+                              value={row.container_no || ""}
+                              onChange={(e) => updateLine(idx, "container_no", e.target.value)}
+                              placeholder="Container No"
+                              className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none uppercase font-mono"
+                            />
+                          </td>
+
+                          {/* Size */}
+                          <td className="py-1.5 px-2">
+                            <select
+                              value={Number(row.container_size) || 40}
+                              onChange={(e) => updateLine(idx, "container_size", Number(e.target.value))}
+                              className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded bg-white"
+                            >
+                              <option value={20}>20 FT</option>
+                              <option value={40}>40 FT</option>
+                              <option value={45}>45 FT</option>
+                            </select>
+                          </td>
+
+                          {/* Type */}
+                          <td className="py-1.5 px-2">
+                            <select
+                              value={row.container_type || "STANDARD"}
+                              onChange={(e) => updateLine(idx, "container_type", e.target.value)}
+                              className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded bg-white"
+                            >
+                              <option value="STANDARD">STANDARD</option>
+                              <option value="HIGHCUBE">HIGHCUBE</option>
+                              <option value="REFER">REFER</option>
+                              <option value="OPEN TOP">OPEN TOP</option>
+                              <option value="FLAT RACK">FLAT RACK</option>
+                            </select>
+                          </td>
+
+                          {/* Seal No */}
+                          <td className="py-1.5 px-2">
+                            <input
+                              type="text"
+                              value={row.seal_no || ""}
+                              onChange={(e) => updateLine(idx, "seal_no", e.target.value)}
+                              placeholder="Seal No"
+                              className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                            />
+                          </td>
+
+                          {/* From */}
+                          <td className="py-1.5 px-2">
+                            <select
+                              value={row.start_point || ""}
+                              onChange={(e) => updateLine(idx, "start_point", e.target.value)}
+                              className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded bg-white"
+                            >
+                              <option value="">-- Origin --</option>
+                              {locations.map((l) => (
+                                <option key={l.POINT_CODE} value={l.POINT_CODE}>
+                                  {l.POINT_NAME}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+
+                          {/* To */}
+                          <td className="py-1.5 px-2">
+                            <select
+                              value={row.end_point || ""}
+                              onChange={(e) => updateLine(idx, "end_point", e.target.value)}
+                              className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded bg-white"
+                            >
+                              <option value="">-- Destination --</option>
+                              {locations.map((l) => (
+                                <option key={l.POINT_CODE} value={l.POINT_CODE}>
+                                  {l.POINT_NAME}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+
+                          {/* Order / Job No */}
+                          <td className="py-1.5 px-2">
+                            <input
+                              type="text"
+                              value={row.order_no || ""}
+                              onChange={(e) => updateLine(idx, "order_no", e.target.value)}
+                              placeholder="Job / Order No"
+                              className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                            />
+                          </td>
+
+                          {showAllColumns && (
+                            <>
+                              {/* Order Date */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="date"
+                                  value={row.order_date || ""}
+                                  onChange={(e) => updateLine(idx, "order_date", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Mark Numbers */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="text"
+                                  value={row.mark_numbers || ""}
+                                  onChange={(e) => updateLine(idx, "mark_numbers", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Total Volume */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="number"
+                                  value={row.total_volume ?? ""}
+                                  onChange={(e) => updateLine(idx, "total_volume", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Total Tonnage */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="number"
+                                  value={row.total_tonnage ?? ""}
+                                  onChange={(e) => updateLine(idx, "total_tonnage", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Vessel Name */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="text"
+                                  value={row.vessel_name || ""}
+                                  onChange={(e) => updateLine(idx, "vessel_name", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Voyage No */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="text"
+                                  value={row.voyage_no || ""}
+                                  onChange={(e) => updateLine(idx, "voyage_no", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Time In */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="time"
+                                  value={row.time_in || ""}
+                                  onChange={(e) => updateLine(idx, "time_in", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Time Out */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="time"
+                                  value={row.time_out || ""}
+                                  onChange={(e) => updateLine(idx, "time_out", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Delivery Point */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="text"
+                                  value={row.delivery_point || ""}
+                                  onChange={(e) => updateLine(idx, "delivery_point", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Control Code */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="text"
+                                  value={row.control_code || ""}
+                                  onChange={(e) => updateLine(idx, "control_code", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Activity Code */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="text"
+                                  value={row.act_code || ""}
+                                  onChange={(e) => updateLine(idx, "act_code", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* Quantity */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="number"
+                                  value={row.quantity ?? ""}
+                                  onChange={(e) => updateLine(idx, "quantity", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* UOC */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="text"
+                                  value={row.uoc || ""}
+                                  onChange={(e) => updateLine(idx, "uoc", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* MOC1 */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="text"
+                                  value={row.moc1 || ""}
+                                  onChange={(e) => updateLine(idx, "moc1", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+
+                              {/* MOC2 */}
+                              <td className="py-1.5 px-2">
+                                <input
+                                  type="text"
+                                  value={row.moc2 || ""}
+                                  onChange={(e) => updateLine(idx, "moc2", e.target.value)}
+                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                />
+                              </td>
+                            </>
+                          )}
+
+                          {/* Line Remarks */}
+                          <td className="py-1.5 px-2">
+                            <input
+                              type="text"
+                              value={row.remarks || ""}
+                              onChange={(e) => updateLine(idx, "remarks", e.target.value)}
+                              placeholder="Line remarks"
+                              className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                            />
+                          </td>
+
+                          {/* Action */}
+                          <td className="sticky right-0 z-30 bg-white py-1.5 px-2 text-center w-10 min-w-10">
+                            <button
+                              type="button"
+                              onClick={() => removeLine(idx)}
+                              className="text-slate-400 hover:text-rose-600 p-1 rounded transition"
+                              title="Delete Line"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+
+
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
-              <div className="flex items-center gap-6">
-                <span>
-                  DRIVER ADVANCE:{" "}
-                  <strong className="text-amber-400">
-                    {Number(form.advance_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                  </strong>
-                </span>
-                <span>
-                  TOTAL FREIGHT:{" "}
-                  <strong className="text-emerald-400">
-                    {Number(form.base_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                  </strong>
-                </span>
+
+              {/* Bottom Strip of Editor */}
+              <div className="bg-slate-900 text-white px-4 py-2 flex items-center justify-between text-xs flex-wrap gap-3 font-semibold select-none">
+                <div className="flex items-center gap-6">
+                  <span>
+                    TOTAL CARGO UNITS: <strong className="text-blue-400">{form.items.length}</strong>
+                  </span>
+                  <span>
+                    TRIP DISTANCE: <strong className="text-emerald-400">{calculatedTotalKm} KM</strong>
+                  </span>
+                </div>
+                <div className="flex items-center gap-6">
+                  <span>
+                    DRIVER ADVANCE:{" "}
+                    <strong className="text-amber-400">
+                      {Number(form.advance_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </strong>
+                  </span>
+                  <span>
+                    TOTAL FREIGHT:{" "}
+                    <strong className="text-emerald-400">
+                      {Number(form.base_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </strong>
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
+          </fieldset>
         </div>
       )}
 

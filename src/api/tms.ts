@@ -64,30 +64,81 @@ export interface TMSJob {
 export interface TMSTripTicketDetail {
   SERIAL_NO?: number;
   serial_no?: number;
+
   CONTAINER_NO?: string;
   container_no?: string;
-  CONTAINER_SIZE?: string;
+
+  CONTAINER_SIZE?: string | number;
   container_size?: string | number;
+
   CONTAINER_TYPE?: string;
   container_type?: string;
+
   SEAL_NO?: string;
   seal_no?: string;
+
   START_POINT?: string;
   start_point?: string;
+
   END_POINT?: string;
   end_point?: string;
+
   CUST_CODE?: string;
   cust_code?: string;
+
   ORDER_NO?: string;
   order_no?: string;
-  JOB_NO?: string;
-  job_no?: string;
-  REMARKS?: string;
-  remarks?: string;
+
+  ORDER_DATE?: string;
+  order_date?: string;
+
+  MARK_NUMBERS?: string;
+  mark_numbers?: string;
+
+  TOTAL_VOLUME?: number | string;
+  total_volume?: number | string;
+
+  TOTAL_TONNAGE?: number | string;
+  total_tonnage?: number | string;
+
+  VESSEL_NAME?: string;
+  vessel_name?: string;
+
+  VOYAGE_NO?: string;
+  voyage_no?: string;
+
   TIME_IN?: string;
   time_in?: string;
+
   TIME_OUT?: string;
   time_out?: string;
+
+  CONTROL_CODE?: string;
+  control_code?: string;
+
+  DELIVERY_POINT?: string;
+  delivery_point?: string;
+
+  UOC?: string;
+  uoc?: string;
+
+  MOC1?: string;
+  moc1?: string;
+
+  MOC2?: string;
+  moc2?: string;
+
+  ACT_CODE?: string;
+  act_code?: string;
+
+  QUANTITY?: number | string;
+  quantity?: number | string;
+
+  JOB_NO?: string;
+  job_no?: string;
+
+  REMARKS?: string;
+  remarks?: string;
 }
 
 export interface TMSTripTicket {
@@ -97,11 +148,21 @@ export interface TMSTripTicket {
   CLASSIFICATION?: string;
   START_POINT?: string;
   END_POINT?: string;
+  TO_LOADING_POINT?: string;
+  TO_UNLOADING_POINT?: string;
+  DESTINATION?: string;
+  LOAD_NO?: string;
+  TRUCK_SIZE?: string;
+  PRE_YARD_TIMEOUT?: string;
+  YARD_TIMEIN?: string;
+  
+  //CONTROL_CODE?: string;
   START_DATE?: string;
   CONFIRM_DATE?: string;
   START_METER_READING?: number;
   END_METER_READING?: number;
   TOTAL_KM?: number;
+  BUDGET_KM?: number;
   EMP_ID?: string;
   DRIVER_NAME?: string;
   VEHICLE_CODE?: string;
