@@ -3,6 +3,8 @@ import {FreightDocumentMasterPanel, type FreightDocumentType} from "./FreightDoc
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Clock,
+  Mail,
   Zap,
   ArrowDown,
   ArrowUp,
@@ -79,6 +81,11 @@ const FORM_TEMPLATES = [
   { code: "GENERIC", label: "Generic Remarks & Documents" },
 ];
 
+function orderStageLibrary(rows:StageMasterRow[]){
+ const position=(code:string)=>{const index=FORM_TEMPLATES.findIndex(template=>template.code===code);return index<0?FORM_TEMPLATES.length:index;};
+ return [...rows].sort((a,b)=>position(a.STAGE_CODE)-position(b.STAGE_CODE)||a.TITLE.localeCompare(b.TITLE));
+}
+
 export const FreightWorkflowMastersPage: React.FC = () => {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -128,6 +135,9 @@ export const FreightWorkflowMastersPage: React.FC = () => {
   const [flowConfigured, setFlowConfigured] = useState(false);
   const [addStageCode, setAddStageCode] = useState("");
   const [savingFlow, setSavingFlow] = useState(false);
+  const [applyingPreset,setApplyingPreset]=useState(false);
+  const presetCompany=useRef(companyCode);presetCompany.current=companyCode;
+  useEffect(()=>setApplyingPreset(false),[companyCode]);
 
   const loadAllMasters = useCallback(async () => {
     const request = ++masterRequest.current;
@@ -161,7 +171,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
       if(errors.length) setApiError(errors.join(" | "));
       setRoles(roleRows);
       setUsers(userRows);
-      setStages(stageRows);
+      setStages(orderStageLibrary(stageRows));
       setAddStageCode(current => stageRows.some(stage => stage.STAGE_CODE === current) ? current : stageRows[0]?.STAGE_CODE || "");
       setSelectedUserId(current => userRows.some(user => user.LOGINID === current) ? current : userRows[0]?.LOGINID || "");
     } finally {
@@ -339,7 +349,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
     });
   };
 
-  const applyQuickPreset = (preset: "2-stage" | "4-stage" | "7-stage") => {
+  const applyQuickPreset = async (preset: "2-stage" | "4-stage" | "7-stage") => {
     const presetDefs: Record<string, Array<{ code: string; roleHint: string; docs: string[] }>> = {
       "2-stage": [
         { code: "FFD_REVIEW", roleHint: "FFD", docs: ["CI", "BL"] },
@@ -362,9 +372,18 @@ export const FreightWorkflowMastersPage: React.FC = () => {
       ],
     };
     const items = presetDefs[preset] || [];
+    if(applyingPreset || loading || apiError)return;
+    const company=companyCode;setApplyingPreset(true);
+    try{
+    const restored=await api.post('/api/freight/tracker/masters/stages/restore-defaults',{company_code:company,stage_codes:items.map(item=>item.code)});
+    if(presetCompany.current!==company)return;
+    if(!restored.data?.success)throw new Error(restored.data?.message||'Could not prepare preset stages.');
+    const presetStages:StageMasterRow[]=restored.data.data||[];
+    setStages(orderStageLibrary(presetStages));
+    if(items.some(item=>!presetStages.some(stage=>stage.STAGE_CODE===item.code&&stage.IS_ACTIVE!=='N')))throw new Error('Edit and save inactive stages in Process / Stage Master before using this preset.');
     setFlowSteps(
       items.map((it, idx) => {
-        const st = stages.find((s) => s.STAGE_CODE === it.code);
+        const st = presetStages.find((s) => s.STAGE_CODE === it.code);
         const matchedRole =
           roles.find((r) => r.ROLE_DESC.toUpperCase().includes(it.roleHint))?.ROLE_DESC ||
           roles.find((r) => r.ROLE_DESC.toUpperCase().includes("ADMIN"))?.ROLE_DESC ||
@@ -381,10 +400,20 @@ export const FreightWorkflowMastersPage: React.FC = () => {
         };
       })
     );
+    toast.success('Preset ready. Review the roles and documents, then save the flow.');
+    }catch(error:any){toast.error(error?.response?.data?.message||error.message||'Could not prepare preset.');}
+    finally{if(presetCompany.current===company)setApplyingPreset(false);}
+  };
+
+  const restoreStandardStages=async()=>{
+    if(applyingPreset)return;const company=companyCode;setApplyingPreset(true);
+    try{const result=await api.post('/api/freight/tracker/masters/stages/restore-defaults',{company_code:companyCode});if(presetCompany.current!==company)return;if(!result.data?.success)throw new Error(result.data?.message||'Could not restore standard stages.');setStages(orderStageLibrary(result.data.data||[]));toast.success('Standard stages are available. Existing company stages were preserved.');}
+    catch(error:any){if(presetCompany.current===company)toast.error(error?.response?.data?.message||error.message);}
+    finally{if(presetCompany.current===company)setApplyingPreset(false);}
   };
 
   const handleSaveFlow = async () => {
-    if (loading || loadingFlow || apiError || flowError) return;
+    if (loading || loadingFlow || applyingPreset || apiError || flowError) return;
     if (flowSteps.some(step => !step.assigned_role.trim())) { toast.warning("Assign a role to every stage before saving."); return; }
     if (flowSteps.length === 0) {
       toast.warning("Add at least 1 stage before saving.");
@@ -423,11 +452,11 @@ export const FreightWorkflowMastersPage: React.FC = () => {
   };
 
   return (
-    <div className="w-full min-w-0 space-y-4 p-4 max-w-[1500px] mx-auto">
+    <div className="freight-workflow-master w-full min-w-0 space-y-4 p-4 max-w-[1500px] mx-auto">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="fw-page-header flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#00378C]/10 text-[#00378C]">
+          <span className="fw-page-mark grid h-9 w-9 place-items-center rounded-lg bg-[#00378C]/10 text-[#00378C]">
             <GitBranch size={18} />
           </span>
           <div className="min-w-0 break-words">
@@ -460,22 +489,30 @@ export const FreightWorkflowMastersPage: React.FC = () => {
       )}
 
       {/* 4-Master Tabs */}
-      <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100/70 p-1 text-xs font-semibold dark:border-slate-800 dark:bg-slate-800">
+      <div role="tablist" aria-label="Workflow master sections" className="fw-master-tabs flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100/70 p-1 text-xs font-semibold dark:border-slate-800 dark:bg-slate-800">
         {[
           { id: "roles" as const, label: `1. Roles Master (${roles.length})`, icon: Shield },
           { id: "user-roles" as const, label: `2. User / Role Linking (${users.length})`, icon: UserCheck },
           { id: "stages" as const, label: `3. Process / Stage Master (${stages.length})`, icon: Layers },
           { id: "documents" as const, label: `4. Document Master (${documents.filter(doc=>doc.IS_ACTIVE!=="N").length})`, icon: Layers },
           { id: "flow" as const, label: "5. Flow & Role-Doc Linking", icon: GitBranch },
-          { id: "schedule" as const, label: "6. Schedule", icon: Layers },
-          { id: "cc" as const, label: "7. CC Mail Settings", icon: Users },
+          { id: "schedule" as const, label: "6. Schedule", icon: Clock },
+          { id: "cc" as const, label: "7. CC Mail Settings", icon: Mail },
         ].map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
           return (
             <button
               key={t.id}
+              id={`fw-tab-${t.id}`} role="tab" aria-selected={active} aria-controls={`fw-panel-${t.id}`}
               type="button"
+              tabIndex={active?0:-1}
+              onKeyDown={event=>{
+                if(!['ArrowRight','ArrowLeft','Home','End'].includes(event.key))return;
+                const tabs=Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')||[]),index=tabs.indexOf(event.currentTarget);
+                const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+                event.preventDefault();tabs[next]?.focus();tabs[next]?.click();
+              }}
               onClick={() => setActiveTab(t.id)}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition cursor-pointer ${
                 active
@@ -490,9 +527,10 @@ export const FreightWorkflowMastersPage: React.FC = () => {
         })}
       </div>
 
+      <div id={`fw-panel-${activeTab}`} role="tabpanel" aria-labelledby={`fw-tab-${activeTab}`} tabIndex={0} className="fw-tab-panel">
       {/* TAB 1: ROLES MASTER */}
       {activeTab === "roles" && (
-        <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
+        <div className="fw-master-grid grid gap-4 lg:grid-cols-[360px_1fr]">
           <form onSubmit={handleSaveRole} className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 h-fit dark:border-slate-800 dark:bg-slate-900">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
               {editingRoleId ? `Edit Role #${editingRoleId}` : "Create New Role"}
@@ -530,7 +568,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
             </div>
           </form>
 
-          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden dark:border-slate-800 dark:bg-slate-900">
+          <div className="fw-table-wrap rounded-xl border border-slate-200 bg-white overflow-hidden dark:border-slate-800 dark:bg-slate-900">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10.5px] font-bold">
                 <tr>
@@ -565,7 +603,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                         type="button"
                         onClick={() => void handleDeleteRole(r.ROLE_ID, r.ROLE_DESC)}
                         className="text-red-600 hover:text-red-700 cursor-pointer"
-                        title="Delete Role"
+                        aria-label={`Delete role ${r.ROLE_DESC}`} title="Delete Role"
                       >
                         <Trash2 size={13} className="inline" />
                       </button>
@@ -578,13 +616,13 @@ export const FreightWorkflowMastersPage: React.FC = () => {
         </div>
       )}
 
-      {(activeTab === "schedule" || activeTab === "cc") && !loading && !apiError && <FreightMailSettingsPanel companyCode={companyCode} kind={activeTab} roles={roles} stages={stages} />}
+      {(activeTab === "schedule" || activeTab === "cc") && !loading && !apiError && <FreightMailSettingsPanel key={`${companyCode}-${activeTab}`} companyCode={companyCode} kind={activeTab} roles={roles} stages={stages} />}
 
       {activeTab === "documents" && !loading && !apiError && <FreightDocumentMasterPanel companyCode={companyCode} documents={documents} onSaved={loadAllMasters} />}
 
       {/* TAB 2: USER <-> ROLE LINKING (ONLY COMPANY_CODE USERS) */}
       {activeTab === "user-roles" && (
-        <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
+        <div className="fw-master-grid grid gap-4 lg:grid-cols-[360px_1fr]">
           <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2 dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5">
               <Search size={13} className="text-slate-400" />
@@ -605,7 +643,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     type="button"
                     onClick={() => handleSelectUser(u)}
                     className={`w-full text-left px-3 py-2.5 transition cursor-pointer ${
-                      active ? "bg-blue-50/90 border-l-4 border-l-[#00378C]" : "hover:bg-slate-50"
+                      active ? "bg-blue-50/90 ring-1 ring-inset ring-blue-300" : "hover:bg-slate-50"
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -683,16 +721,18 @@ export const FreightWorkflowMastersPage: React.FC = () => {
       )}
 
       {/* TAB 3: PROCESS / STAGE MASTER */}
-      {activeTab === "stages" && (
-        <div className="grid gap-4 lg:grid-cols-[360px_1fr]">
+      {activeTab === "stages" && (<>
+        <div className="fw-section-intro"><p>These are your company?s reusable stage definitions. Flow &amp; Role-Doc Linking decides which stages run for each shipment type.</p><button type="button" className="fw-button fw-button-secondary" disabled={loading||applyingPreset||!!apiError} onClick={()=>void restoreStandardStages()}><RefreshCw size={14} className={applyingPreset?'animate-spin':''} />Restore standard stages</button></div>
+        <div className="fw-master-grid grid gap-4 lg:grid-cols-[360px_1fr]">
           <form onSubmit={handleSaveStage} className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 h-fit dark:border-slate-800 dark:bg-slate-900">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">Add / Update Stage</h3>
             <div>
-              <label className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Stage Code *</label>
+              <label htmlFor="fw-stage-code" className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Stage Code *</label>
               <input
                 type="text"
                 aria-label="Stage code"
                 maxLength={30}
+                id="fw-stage-code"
                 value={stageForm.stage_code}
                 onChange={(e) => setStageForm((p) => ({ ...p, stage_code: e.target.value.toUpperCase() }))}
                 placeholder="e.g. LAB_INSPECTION"
@@ -700,11 +740,12 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Title *</label>
+              <label htmlFor="fw-stage-title" className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Title *</label>
               <input
                 type="text"
                 aria-label="Stage title"
                 maxLength={120}
+                id="fw-stage-title"
                 value={stageForm.title}
                 onChange={(e) => setStageForm((p) => ({ ...p, title: e.target.value }))}
                 placeholder="e.g. Lab Inspection"
@@ -712,20 +753,21 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Subtitle</label>
+              <label htmlFor="fw-stage-subtitle" className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Subtitle</label>
               <input
                 type="text"
+                id="fw-stage-subtitle"
                 value={stageForm.subtitle}
                 onChange={(e) => setStageForm((p) => ({ ...p, subtitle: e.target.value }))}
                 placeholder="Short description"
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
               />
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="fw-stage-options grid gap-3">
               <div>
-                <label className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Form Template</label>
+                <label htmlFor="fw-stage-template" className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">Form Template</label>
                 <select
-                  aria-label="Form template"
+                  id="fw-stage-template" aria-label="Form template"
                   value={stageForm.form_template}
                   onChange={(e) => setStageForm((p) => ({ ...p, form_template: e.target.value }))}
                   className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs"
@@ -736,10 +778,11 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">SLA (Hours)</label>
+                <label htmlFor="fw-stage-sla" className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1">SLA (Hours)</label>
                 <input
                   type="number"
                   min={1}
+                  id="fw-stage-sla"
                   value={stageForm.sla_hours}
                   onChange={(e) => setStageForm((p) => ({ ...p, sla_hours: Number(e.target.value || 24) }))}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
@@ -756,7 +799,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
             </button>
           </form>
 
-          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden dark:border-slate-800 dark:bg-slate-900">
+          <div className="fw-table-wrap rounded-xl border border-slate-200 bg-white overflow-hidden dark:border-slate-800 dark:bg-slate-900">
             <table className="w-full text-xs">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10.5px] font-bold">
                 <tr>
@@ -774,6 +817,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     <td className="px-3 py-2">
                       <div className="font-semibold text-slate-800">{s.TITLE}</div>
                       {s.SUBTITLE && <div className="text-[11px] text-slate-500">{s.SUBTITLE}</div>}
+                      {s.IS_ACTIVE==='N'&&<span className="text-xs font-semibold text-amber-700">Inactive</span>}
                     </td>
                     <td className="px-3 py-2 text-slate-600">{s.FORM_TEMPLATE}</td>
                     <td className="px-3 py-2 text-center">{s.SLA_HOURS}h</td>
@@ -795,6 +839,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                       </button>
                       <button
                         type="button"
+                        aria-label={`Delete ${s.TITLE}`}
                         onClick={() => void handleDeleteStage(s.STAGE_CODE)}
                         className="text-red-600 hover:text-red-700 cursor-pointer"
                       >
@@ -807,7 +852,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
             </table>
           </div>
         </div>
-      )}
+      </>)}
 
       {/* TAB 4: DYNAMIC FLOW & STAGE-ROLE-DOC LINKING */}
       {activeTab === "flow" && (
@@ -824,7 +869,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     key={jt.code}
                     type="button"
                     onClick={() => setFlowJobType(jt.code)}
-                    disabled={savingFlow}
+                    disabled={savingFlow||applyingPreset}
                     className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
                       flowJobType === jt.code ? "bg-[#00378C] text-white" : "text-slate-600 hover:bg-slate-100"
                     }`}
@@ -844,7 +889,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     key={tm.code}
                     type="button"
                     onClick={() => setFlowMode(tm.code)}
-                    disabled={savingFlow}
+                    disabled={savingFlow||applyingPreset}
                     className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
                       flowMode === tm.code ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"
                     }`}
@@ -861,7 +906,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                disabled={loading || loadingFlow || savingFlow}
+                disabled={loading || loadingFlow || savingFlow || applyingPreset}
                 onClick={() => applyQuickPreset("2-stage")}
                 className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
               >
@@ -869,7 +914,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={loading || loadingFlow || savingFlow}
+                disabled={loading || loadingFlow || savingFlow || applyingPreset}
                 onClick={() => applyQuickPreset("4-stage")}
                 className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-[11px] font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
               >
@@ -877,7 +922,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={loading || loadingFlow || savingFlow}
+                disabled={loading || loadingFlow || savingFlow || applyingPreset}
                 onClick={() => applyQuickPreset("7-stage")}
                 className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
               >
@@ -914,7 +959,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void handleSaveFlow()}
-                disabled={loading || loadingFlow || !!apiError || !!flowError || savingFlow || flowSteps.length === 0}
+                disabled={loading || loadingFlow || !!apiError || !!flowError || savingFlow || applyingPreset || flowSteps.length === 0}
                 className="inline-flex items-center gap-1 rounded-lg bg-[#00378C] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#002d72] disabled:opacity-50 cursor-pointer"
               >
                 {savingFlow ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
@@ -926,7 +971,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
           <p className="text-xs text-slate-500">Saved changes apply to new jobs. Existing jobs retain their assigned workflow. Select the fields and documents required to complete each stage.</p>
           {flowSteps.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500">
-              No custom stages defined for <strong>{flowJobType} / {flowMode}</strong> yet (system uses default 7-stage fallback).
+              No company-specific flow is saved for <strong>{flowJobType} / {flowMode}</strong>. Jobs use the standard workflow until a company flow is saved.
               <br />
               Click a preset (<strong>2-Stage / 4-Stage / 7-Stage</strong>) or <strong>+ Add</strong> above.
             </div>
@@ -935,21 +980,21 @@ export const FreightWorkflowMastersPage: React.FC = () => {
               {flowSteps.map((step, idx) => (
                 <div
                   key={`${step.stage_code}-${idx}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+                  className="fw-flow-step flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900"
                 >
-                  <div className="flex items-center gap-2 min-w-[200px]">
+                  <div className="fw-step-identity flex items-center gap-2 min-w-[200px]">
                     <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-[#00378C] text-[11px] font-extrabold text-white">
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-800 truncate">
+                      <div className="fw-step-title text-xs font-bold text-slate-800">
                         {step.title || step.stage_code}{" "}
                         <span className="font-mono text-[10px] text-slate-400">({step.stage_code})</span>
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex min-w-0 max-h-44 overflow-y-auto flex-wrap items-center gap-1 flex-1">
+                  <div aria-label={`Required documents for ${step.title || step.stage_code}`} className="fw-step-documents flex min-w-0 max-h-44 overflow-y-auto flex-wrap items-center gap-1 flex-1">
                     {DOC_OPTIONS.map((doc) => {
                       const active = step.doc_codes.includes(doc.code);
                       return (
@@ -967,6 +1012,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                               })
                             )
                           }
+                          aria-pressed={active}
                           title={doc.label}
                           className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold cursor-pointer ${
                             active
@@ -981,14 +1027,14 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                     })}
                   </div>
 
-                  <div className="flex flex-wrap gap-2 text-[11px]">
+                  <div className="fw-step-fields flex flex-wrap gap-2 text-[11px]">
                     {(REQUIRED_FIELD_OPTIONS[step.form_template || "GENERIC"] || []).map(([field,label]) => {
                       const selected = step.required_fields ?? (REQUIRED_FIELD_OPTIONS[step.form_template || "GENERIC"] || []).map(([key])=>key);
                       return <label key={field} className="inline-flex items-center gap-1"><input type="checkbox" checked={selected.includes(field)} onChange={event=>setFlowSteps(prev=>prev.map((item,i)=>i===idx?{...item,required_fields:event.target.checked?[...selected,field]:selected.filter(key=>key!==field)}:item))} />{label}</label>;
                     })}
                   </div>
 
-                  <div className="flex max-w-full flex-wrap items-center gap-1.5">
+                  <div className="fw-step-controls flex max-w-full flex-wrap items-center gap-1.5">
                     <select
                       aria-label={`Assigned role for ${step.title || step.stage_code}`}
                       value={step.assigned_role}
@@ -1006,6 +1052,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                       ))}
                     </select>
 
+                    <label className="fw-sla-field"><span>SLA (hours)</span>
                     <input
                       type="number"
                       min={1}
@@ -1014,9 +1061,10 @@ export const FreightWorkflowMastersPage: React.FC = () => {
                         const v = Number(e.target.value || 24);
                         setFlowSteps((prev) => prev.map((it, i) => (i === idx ? { ...it, sla_hours: v } : it)));
                       }}
-                      title="SLA Hours"
+                      aria-label={`SLA hours for ${step.title || step.stage_code}`} title="SLA Hours"
                       className="w-12 rounded-lg border border-slate-200 px-1.5 py-1 text-[11px] text-center"
                     />
+                    </label>
 
                     <button
                       type="button"
@@ -1055,6 +1103,7 @@ export const FreightWorkflowMastersPage: React.FC = () => {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 };
