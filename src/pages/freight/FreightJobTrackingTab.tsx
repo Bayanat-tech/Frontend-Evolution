@@ -290,7 +290,8 @@ export function FreightJobTrackingTab({
   const loginId = String(userRecord.loginid || userRecord.LOGINID || userRecord.user_id || "ADMIN");
 
   // State
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [trackerLoadError,setTrackerLoadError]=useState("");
   const [initializing, setInitializing] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [activeLevel, setActiveLevel] = useState<number>(1);
@@ -311,6 +312,7 @@ export function FreightJobTrackingTab({
     read_only_workspace_tabs?: string[];
     default_workspace_tab?: string;
     can_manage_settings?: boolean;
+    can_initialize_tracking?: boolean;
     activeTabs: NavTabConfig[];
     hiddenTabs: NavTabConfig[];
   } | null>(null);
@@ -438,7 +440,7 @@ export function FreightJobTrackingTab({
 
   const loadTracker = useCallback(async () => {
     if (!jobNo) return;
-    setLoading(true);
+    setLoading(true);setTrackerLoadError("");
     try {
       // 1. Fetch Dynamic User Nav per Company Config & RBAC
       const navRes = await api.post<{
@@ -447,6 +449,7 @@ export function FreightJobTrackingTab({
           company_code: string;
           flow_code: string;
           last_level: number;
+          can_initialize_tracking?:boolean;
           user_team?: string;
           user_role?: string;
           user_assigned_stage?: number | null;
@@ -540,7 +543,9 @@ export function FreightJobTrackingTab({
       // 3. Fetch Job Documents Checklist + Uploaded Attachments
       await refreshDocsOnly();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to load tracking data");
+      const message=err?.response?.data?.message || "Failed to load tracking data";
+      setTrackerLoadError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -1077,6 +1082,9 @@ export function FreightJobTrackingTab({
     );
   }
 
+  if(loading && !tasks.length)return <p role="status" className="p-6">Loading tracking...</p>;
+  if(trackerLoadError)return <div role="alert" className="rounded-xl border border-red-200 p-6"><p>{trackerLoadError}</p><button type="button" className="mt-3 underline" onClick={()=>void loadTracker()}>Retry tracking</button></div>;
+
   // Tracking not yet initialized
   if (!loading && tasks.length === 0) {
     return (
@@ -1089,6 +1097,7 @@ export function FreightJobTrackingTab({
         <p className="text-sm text-slate-600 max-w-md mt-2 leading-relaxed">
           Job <strong>{jobNo}</strong> is ready for operational tracking. Launching tracking will activate the stages assigned by your company workflow and send notifications to team CCs.
         </p>
+        {navConfig?.can_initialize_tracking && !readOnly ? (
         <button
           type="button"
           onClick={handleInitTracking}
@@ -1098,6 +1107,7 @@ export function FreightJobTrackingTab({
           {initializing ? <RefreshCw size={17} className="animate-spin" /> : <ShieldCheck size={17} />}
           <span>{initializing ? "Initializing tracking..." : "🚀 Initialize Live Milestones & Tracking"}</span>
         </button>
+        ) : <p className="mt-5 text-sm text-slate-600">Tracking has not been initialized. A company administrator or an authorized job creator must initialize it.</p>}
       </div>
     );
   }

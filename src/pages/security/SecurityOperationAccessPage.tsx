@@ -38,6 +38,7 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
   const [selectedApp, setSelectedApp] = useState("");
   const [selectedScreen, setSelectedScreen] = useState("");
   const [permissions, setPermissions] = useState<PermissionRow | null>(null);
+  const [operationsDirty,setOperationsDirty]=useState(false);
   const [freightTabs,setFreightTabs]=useState<Record<string,string>>({job:'Y',packlist:'Y',activities:'Y',tracking:'Y'});
   const [hasFreightTabs,setHasFreightTabs]=useState(false);
   const [freightTabsLoading,setFreightTabsLoading]=useState(false);
@@ -108,7 +109,7 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
         const result = await saveSecurityGm('accessassignuser/selection',{serials:selectedScreenIds.map(Number)});
         if(request !== permissionRequest.current)return;
         setPermissions(normalizePermission(result.data || emptyPermissionRow()));setHasExisting(true);
-        setNotice({type:'info',message:'Choose operations to apply to every selected screen. Only operations you can grant on all selected screens are available.'});
+        setNotice({type:'info',message:'Tab-only changes preserve existing screen operations. Use the operation buttons to apply operation changes to all selected screens.'});
       }catch(error){if(request===permissionRequest.current){setPermissions(null);setHasExisting(false);setNotice({type:'error',message:error instanceof Error?error.message:'Unable to load selected screen permissions'});}}
       finally{if(request===permissionRequest.current)setPermissionLoading(false);}
       return;
@@ -157,6 +158,7 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
   }, [selectedApp]);
 
   useEffect(() => {
+    setOperationsDirty(false);
     void loadPermissions();
   }, [selectedPrincipal, selectedScreen]);
 
@@ -169,6 +171,7 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
   },[isRoleMode,selectedPrincipal,selectedScreen]);
 
   const applyPermissionPreset = (preset: "ALL_YES" | "ALL_NO" | "VIEW_ONLY") => {
+    setOperationsDirty(true);
     if(hasFreightTabs)setFreightTabs(Object.fromEntries(['job','packlist','activities','tracking'].map(tab=>[tab,preset==='ALL_NO'?'N':'Y'])));
     setPermissions((current) => {
       const next = normalizePermission(current || emptyPermissionRow());
@@ -183,6 +186,7 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
   };
 
   const togglePermission = (key: string) => {
+    setOperationsDirty(true);
     setPermissions((current) => {
       const next = normalizePermission(current || emptyPermissionRow());
       if (String(next[key] ?? "N").toUpperCase() === "NA") return next;
@@ -199,7 +203,7 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
     setNotice(null);
     try {
       if (!isRoleMode) {
-        await saveSecurityGm('accessassignuser/bulk',{loginid:selectedPrincipal,serials:selectedScreenIds.map(Number),permissions:activePermissions,freight_tabs:hasFreightTabs?freightTabs:undefined});
+        await saveSecurityGm('accessassignuser/bulk',{loginid:selectedPrincipal,serials:selectedScreenIds.map(Number),permissions:activePermissions,freight_tabs:hasFreightTabs?freightTabs:undefined,preserve_operations:hasFreightTabs && hasExisting && !operationsDirty});
         setHasExisting(true);setNotice({type:'success',message:`Access saved for ${selectedScreenIds.length} screen(s)`});return;
       }
       const templates = new Map(await Promise.all(selectedScreenIds.map(async serial => [serial, await getOperationTemplate(endpoint, serial)] as const)));
