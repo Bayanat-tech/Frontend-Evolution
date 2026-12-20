@@ -19,6 +19,7 @@ import "./finance-document-bisc.css";
 import "./finance-utility-bisc.css";
 // Support uses its scoped stylesheet imported by SupportCenter.
 import "./finance-dashboard.css";
+import "./freight-workflow.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const queryClient = new QueryClient({
