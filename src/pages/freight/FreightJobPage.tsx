@@ -223,6 +223,35 @@ export function FreightJobPage({
   const [notice, setNotice] = useState<Notice>(null);
   const [auditJob, setAuditJob] = useState<LookupRow | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
+  const [canCreateJob, setCanCreateJob] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (readOnly) {
+      setCanCreateJob(false);
+      return;
+    }
+    let cancelled = false;
+    api
+      .post<{ success?: boolean; data?: { can_create_job?: boolean; user_team?: string; allowed_workspace_tabs?: string[]; read_only_workspace_tabs?: string[] } }>(
+        "/api/freight/tracker/user-nav",
+        { company_code: companyCode, loginid: userId }
+      )
+      .then((res) => {
+        if (cancelled || !res.data?.data) return;
+        const nav = res.data.data;
+        const team = String(nav.user_team || "").toUpperCase();
+        const allowed = Array.isArray(nav.allowed_workspace_tabs) ? nav.allowed_workspace_tabs : [];
+        const ro = Array.isArray(nav.read_only_workspace_tabs) ? nav.read_only_workspace_tabs : [];
+        const canWriteJob = nav.can_create_job === true && allowed.includes("job") && !ro.includes("job");
+        setCanCreateJob(canWriteJob);
+      })
+      .catch(() => {
+        // Keep default on network error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [companyCode, readOnly, userId]);
 
   const openFinancialAudit = (row: LookupRow) => {
     setAuditJob(row);
@@ -585,14 +614,16 @@ export function FreightJobPage({
           data={filteredRows}
           actionButton={
             <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                className="h-8 gap-1.5 px-3.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:opacity-90 transition-all shadow-xs cursor-pointer"
-                title="Add Job"
-                onClick={openAdd}
-              >
-                <Plus size={14} /> Add Job
-              </Button>
+              {canCreateJob && (
+                <Button
+                  type="button"
+                  className="h-8 gap-1.5 px-3.5 rounded-lg bg-primary text-primary-foreground font-semibold text-xs hover:opacity-90 transition-all shadow-xs cursor-pointer"
+                  title="Add Job"
+                  onClick={openAdd}
+                >
+                  <Plus size={14} /> Add Job
+                </Button>
+              )}
               <FinanceListActionsMenu
                 onExport={() => exportToCsv(filteredRows, columns, `freight-${modeKey}-${directionKey}-jobs.csv`)}
                 onRefresh={() => void loadRows()}

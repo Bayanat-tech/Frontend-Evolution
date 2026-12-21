@@ -38,6 +38,11 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
   const [selectedApp, setSelectedApp] = useState("");
   const [selectedScreen, setSelectedScreen] = useState("");
   const [permissions, setPermissions] = useState<PermissionRow | null>(null);
+  const [operationsDirty,setOperationsDirty]=useState(false);
+  const [freightTabs,setFreightTabs]=useState<Record<string,string>>({job:'Y',packlist:'Y',activities:'Y',tracking:'Y'});
+  const [hasFreightTabs,setHasFreightTabs]=useState(false);
+  const [freightTabsLoading,setFreightTabsLoading]=useState(false);
+  const [freightTabsError,setFreightTabsError]=useState("");
   const [hasExisting, setHasExisting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [permissionLoading, setPermissionLoading] = useState(false);
@@ -104,7 +109,7 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
         const result = await saveSecurityGm('accessassignuser/selection',{serials:selectedScreenIds.map(Number)});
         if(request !== permissionRequest.current)return;
         setPermissions(normalizePermission(result.data || emptyPermissionRow()));setHasExisting(true);
-        setNotice({type:'info',message:'Choose operations to apply to every selected screen. Only operations you can grant on all selected screens are available.'});
+        setNotice({type:'info',message:'Tab-only changes preserve existing screen operations. Use the operation buttons to apply operation changes to all selected screens.'});
       }catch(error){if(request===permissionRequest.current){setPermissions(null);setHasExisting(false);setNotice({type:'error',message:error instanceof Error?error.message:'Unable to load selected screen permissions'});}}
       finally{if(request===permissionRequest.current)setPermissionLoading(false);}
       return;
@@ -153,10 +158,21 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
   }, [selectedApp]);
 
   useEffect(() => {
+    setOperationsDirty(false);
     void loadPermissions();
   }, [selectedPrincipal, selectedScreen]);
 
+  useEffect(()=>{
+    let active=true;setHasFreightTabs(false);setFreightTabsError("");
+    if(isRoleMode||!selectedPrincipal||!selectedScreen){setFreightTabsLoading(false);return;}
+    setFreightTabsLoading(true);
+    saveSecurityGm('accessassignuser/freight-tabs',{loginid:selectedPrincipal,serials:selectedScreen.split(',').filter(Boolean).map(Number)}).then(result=>{if(active){setHasFreightTabs(result.data?.applicable===true);setFreightTabs(result.data?.tabs||{job:'Y',packlist:'Y',activities:'Y',tracking:'Y'});}}).catch(error=>{if(active)setFreightTabsError(error instanceof Error?error.message:'Unable to load Freight tab access');}).finally(()=>{if(active)setFreightTabsLoading(false);});
+    return()=>{active=false;};
+  },[isRoleMode,selectedPrincipal,selectedScreen]);
+
   const applyPermissionPreset = (preset: "ALL_YES" | "ALL_NO" | "VIEW_ONLY") => {
+    setOperationsDirty(true);
+    if(hasFreightTabs)setFreightTabs(Object.fromEntries(['job','packlist','activities','tracking'].map(tab=>[tab,preset==='ALL_NO'?'N':'Y'])));
     setPermissions((current) => {
       const next = normalizePermission(current || emptyPermissionRow());
       for (const field of permissionFields) {
@@ -170,6 +186,7 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
   };
 
   const togglePermission = (key: string) => {
+    setOperationsDirty(true);
     setPermissions((current) => {
       const next = normalizePermission(current || emptyPermissionRow());
       if (String(next[key] ?? "N").toUpperCase() === "NA") return next;
@@ -186,7 +203,7 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
     setNotice(null);
     try {
       if (!isRoleMode) {
-        await saveSecurityGm('accessassignuser/bulk',{loginid:selectedPrincipal,serials:selectedScreenIds.map(Number),permissions:activePermissions});
+        await saveSecurityGm('accessassignuser/bulk',{loginid:selectedPrincipal,serials:selectedScreenIds.map(Number),permissions:activePermissions,freight_tabs:hasFreightTabs?freightTabs:undefined,preserve_operations:hasFreightTabs && hasExisting && !operationsDirty});
         setHasExisting(true);setNotice({type:'success',message:`Access saved for ${selectedScreenIds.length} screen(s)`});return;
       }
       const templates = new Map(await Promise.all(selectedScreenIds.map(async serial => [serial, await getOperationTemplate(endpoint, serial)] as const)));
@@ -371,6 +388,8 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
                 })}
               </div>
             )}
+            {freightTabsError&&<p role="alert" className="mt-3 text-sm text-red-600">{freightTabsError}</p>}
+            {hasFreightTabs&&!isRoleMode&&<fieldset disabled={saving||permissionLoading||freightTabsLoading} className="mt-4 rounded-lg border p-3"><legend className="px-2 text-sm font-semibold">Freight screen tabs</legend><p className="mb-3 text-xs text-muted-foreground">These settings apply to the selected Import/Export screens. All four tabs start enabled.</p><div className="grid gap-3 sm:grid-cols-2">{[['job','Job'],['packlist','Pack List'],['activities','Service & Activities'],['tracking','Tracker']].map(([key,label])=><label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={freightTabs[key]!=='N'} onChange={e=>setFreightTabs(current=>({...current,[key]:e.target.checked?'Y':'N'}))} />{label}</label>)}</div></fieldset>}
           </CardContent>
         </Card>
 
@@ -386,7 +405,7 @@ export function SecurityOperationAccessPage({ mode }: SecurityOperationAccessPag
             <SummaryRow label="Screen" value={selectedScreenIds.length > 1 ? `${selectedScreenIds.length} screens selected` : selectedScreenRow ? getScreenName(selectedScreenRow) : "Not selected"} />
             <SummaryRow label="Company" value={String(selectedScreenRow?.company_code || user?.company_code || "")} />
             <div className="mt-2 grid gap-2">
-              <Button className="w-full justify-center" disabled={!canLoadPermissions || saving || permissionLoading} onClick={saveAccess}>
+              <Button className="w-full justify-center" disabled={!canLoadPermissions || saving || permissionLoading || freightTabsLoading || !!freightTabsError} onClick={saveAccess}>
                 <Save size={15} /> {saving ? "Saving..." : selectedScreenIds.length > 1 ? `Save ${selectedScreenIds.length} screens` : "Save Access"}
               </Button>
               <Button className="w-full justify-center" disabled={!hasExisting || saving} variant="destructive" onClick={deleteAccess}>

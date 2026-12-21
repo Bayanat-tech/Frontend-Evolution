@@ -1,10 +1,11 @@
+import { clearRegistrationVerification, registrationVerificationToken } from "./security/registrationVerification";
 import { registrationIdentityError,registrationByteLength,RegistrationLimits } from "./security/registrationValidation";
 import {
   RegistrationCountryPicker,
   RegistrationCountry,
 } from "./security/RegistrationCountryPicker";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   Building2,
   MapPin,
@@ -21,6 +22,10 @@ import { api } from "../api/client";
 import { PlatformPasswordInput } from "./security/PlatformPasswordInput";
 import "./registration.css";
 import "./registration-polish.css";
+
+function verificationStorage(): Storage | undefined {
+  try { return window.sessionStorage; } catch { return undefined; }
+}
 
 type Offer = { code: string; label: string };
 type Draft = {
@@ -106,7 +111,8 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
   const [modules, setModules] = useState<string[]>([]);
   const [accepted, setAccepted] = useState(false);
   const [done, setDone] = useState<any>(null);
-  const [token] = useState(() => (verify ? window.location.hash.slice(1) : ""));
+  const location = useLocation();
+  const [token, setToken] = useState(() => verify ? registrationVerificationToken(window.location.hash, verificationStorage()) : "");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
 
@@ -120,9 +126,12 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
 
   useEffect(() => {
     if (verify) {
-      window.history.replaceState(null, "", window.location.pathname);
+      setToken(registrationVerificationToken(location.hash, verificationStorage()));
+      window.history.replaceState(window.history.state, "", window.location.pathname);
       return;
     }
+    clearRegistrationVerification(verificationStorage());
+    setToken("");
     let live = true;
     setError("");
     setCatalog(null);
@@ -226,6 +235,7 @@ export function RegistrationPage({ verify = false }: { verify?: boolean }) {
           ? { token, password }
           : { ...draft, modules, acceptTerms: accepted }
       );
+      if (verify) { clearRegistrationVerification(verificationStorage()); setToken(""); }
       setDone(response.data.data);
       setPassword("");
       setConfirm("");
