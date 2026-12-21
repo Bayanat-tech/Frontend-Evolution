@@ -388,10 +388,11 @@ const pamsPriorityRoutes: WorkspaceRoute[] = [
   },
 
    {
-    name: "Employee Listing",
-    match: ({ pathname }) => pathname.toLowerCase().includes("/hcm/hcm/appraisals/employee_listing"),
-    element: () => <EmployeeListingReport />,
-  },
+  name: "Employee Listing",
+  match: ({ pathname }) =>
+    /\/appraisals\/employee_listing\/?$/i.test(decodeRouteText(pathname)),
+  element: () => <EmployeeListingReport />,
+},
   // {
   //   name: "PAMS Appraisal Summary Report",
   //   match: ({ pathname }) => isPamsRoute(pathname) && isPamsAppraisalSummaryRoute(pathname),

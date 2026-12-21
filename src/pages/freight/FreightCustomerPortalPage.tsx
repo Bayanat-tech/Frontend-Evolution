@@ -122,6 +122,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
   const loginId = String(userRecord.loginid || "");
 
   const [shipments, setShipments] = useState<CustomerShipmentRow[]>([]);
+  const customerOnly = user?.user_type === 'CUSTOMER' || user?.USER_TYPE === 'CUSTOMER';
   const [customerInfo, setCustomerInfo] = useState<{ cust_code?: string; cust_name?: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -207,7 +208,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
           doc_nr: "",
         }).catch(() => ({ data: { data: [] } })),
         api.post("/api/freight/tracker/user-nav",{company_code:job.COMPANY_CODE,prin_code:job.PRIN_CODE,job_no:job.JOB_NO,loginid:loginId}),
-        api.post("/api/freight/tracker/customer-invoices", {
+        customerOnly ? Promise.resolve({data:{data:[]}}) : api.post("/api/freight/tracker/customer-invoices", {
           company_code: job.COMPANY_CODE,
           prin_code: job.PRIN_CODE,
           job_no: job.JOB_NO,
@@ -235,7 +236,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
     } finally {
       setDetailLoading(false);
     }
-  }, [loginId]);
+  }, [loginId, customerOnly]);
 
   useEffect(() => {
     void loadShipments();
@@ -348,7 +349,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
               )}
             </div>
             <p className="text-xs text-blue-100">
-              Submit new shipments, upload required clearance PDFs, and track live milestone status.
+              Upload required shipment documents and track live milestone status.
             </p>
           </div>
         </div>
@@ -361,6 +362,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </button>
+          {!customerOnly && (
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
@@ -368,7 +370,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
           >
             <Plus className="h-4 w-4" />
             Create Shipment
-          </button>
+          </button>)}
         </div>
       </div>
 
@@ -485,6 +487,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
                       )}
                     </div>
                   </div>
+                  {!customerOnly && (
                   <button
                     type="button"
                     onClick={() => {
@@ -495,7 +498,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
                   >
                     <FolderOpen className="h-3.5 w-3.5" />
                     Open Full Tracker
-                  </button>
+                  </button>)}
                 </div>
 
                 {selectedJob.OVERALL_STATUS === "ON_HOLD" && selectedJob.HOLD_REASON && (
@@ -648,6 +651,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
                 )}
               </div>
 
+              {!customerOnly && (<>
               {/* Issued Sales Invoices (Read-Only + PDF Download) */}
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
                 <div className="mb-3 flex items-center justify-between">
@@ -716,6 +720,7 @@ export const FreightCustomerPortalPage: React.FC = () => {
                   </div>
                 )}
               </div>
+              </>)}
             </>
           )}
         </div>
@@ -736,12 +741,12 @@ export const FreightCustomerPortalPage: React.FC = () => {
           docNr={attachDocNr}
           context={attachDocNr ? "DOC" : "JOB"}
           loginId={loginId}
-          readOnly={false}
+          readOnly={customerOnly && !attachDocNr}
         />
       )}
 
       {/* Spacious Full-Featured Create Shipment & Upload Documents Modal */}
-      {createOpen && (
+      {!customerOnly && createOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]">
           <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-200 bg-gradient-to-r from-[#002B70] to-[#0046AD] px-6 py-4 text-white dark:border-slate-800">
