@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {AlertCircle,CheckCircle2,Clock,Loader2,Mail,Plus,RefreshCw,Save,Search,Trash2} from 'lucide-react';
+import {AlertCircle,CheckCircle2,Clock,Loader2,Mail,PauseCircle,PlayCircle,Plus,RefreshCw,Save,Search,Trash2} from 'lucide-react';
 import {api} from '../../api/client';
 
 type Props={companyCode:string;kind:'schedule'|'cc';roles:Array<{ROLE_DESC:string}>;stages:Array<{STAGE_CODE:string;TITLE:string;IS_ACTIVE?:string}>};
@@ -13,12 +13,14 @@ export function FreightMailSettingsPanel({companyCode,kind,roles,stages}:Props){
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[rows,setRows]=useState<CCRow[]>([]);
  const [team,setTeam]=useState('ALL'),[email,setEmail]=useState(''),[time,setTime]=useState('17:30'),[recipients,setRecipients]=useState('');
  const [snapshot,setSnapshot]=useState({time:'17:30',recipients:''}),[filter,setFilter]=useState(''),[removing,setRemoving]=useState('');
+ const [alertsEnabled,setAlertsEnabled]=useState(true);
+ const [togglingAlerts,setTogglingAlerts]=useState(false);
  const load=useCallback(async()=>{
   const id=++request.current;setLoading(true);setLoadFailed(false);setError('');setNotice('');
   try{
    const result=await api.post(`/api/freight/tracker/admin/${kind==='cc'?'cc-configs/list':'daily-report/get'}`,{company_code:companyCode});
    if(id!==request.current)return;if(!result.data?.success)throw Error(result.data?.message||'Could not load settings.');
-   if(kind==='cc')setRows(result.data.data||[]);
+   if(kind==='cc'){setRows(result.data.data||[]);setAlertsEnabled(result.data.alerts_enabled!==false);}
    else{const next={time:result.data.data?.SEND_TIME||'17:30',recipients:result.data.data?.RECIPIENT_EMAILS||''};setTime(next.time);setRecipients(next.recipients);setSnapshot(next);}
   }catch(e:any){if(id===request.current){setLoadFailed(true);setError(e.response?.data?.message||e.message);}}
   finally{if(id===request.current)setLoading(false);}
@@ -45,13 +47,24 @@ export function FreightMailSettingsPanel({companyCode,kind,roles,stages}:Props){
   catch(e:any){if(scope.current===current)setError(e.response?.data?.message||e.message);}
   finally{if(scope.current===current)setSaving(false);}
  };
+ const toggleAlerts=async()=>{
+  const current=scope.current;const nextEnabled=!alertsEnabled;setTogglingAlerts(true);setError('');setNotice('');
+  try{
+   const result=await api.post('/api/freight/tracker/admin/alerts/toggle',{company_code:companyCode,enabled:nextEnabled});
+   if(scope.current!==current)return;
+   if(!result.data?.success)throw Error(result.data?.message||'Could not update alert status.');
+   setAlertsEnabled(nextEnabled);
+   setNotice(nextEnabled?'Freight SLA & Overdue email alerts started.':'Freight SLA & Overdue email alerts stopped.');
+  }catch(e:any){if(scope.current===current)setError(e.response?.data?.message||e.message);}
+  finally{if(scope.current===current)setTogglingAlerts(false);}
+ };
  const choices=new Map<string,string>([['ALL','All stages and roles']]);roles.forEach(row=>choices.set(row.ROLE_DESC,row.ROLE_DESC));stages.forEach(row=>choices.set(row.STAGE_CODE,row.TITLE));rows.forEach(row=>{if(!choices.has(row.TEAM_CODE))choices.set(row.TEAM_CODE,row.TEAM_CODE);});
  const visible=rows.filter(row=>(row.CC_EMAIL+' '+(choices.get(row.TEAM_CODE)||row.TEAM_CODE)).toLowerCase().includes(filter.toLowerCase()));
  const addresses=splitEmails(recipients),disabled=loading||saving||loadFailed;
  const dirty=time!==snapshot.time||recipients!==snapshot.recipients;
  const Icon=kind==='schedule'?Clock:Mail;
  return <section className="fw-mail-panel" aria-labelledby={`fw-${kind}-heading`}>
-  <header className="fw-panel-heading"><div className="fw-heading-copy"><span className="fw-heading-icon"><Icon size={20} aria-hidden="true" /></span><div><h2 id={`fw-${kind}-heading`}>{kind==='schedule'?'Daily report schedule':'CC mail settings'}</h2><p>{kind==='schedule'?'Choose when your company receives its daily operational summary.':'Choose who receives a copy of your company’s workflow notifications.'}</p></div></div><button type="button" className="fw-button fw-button-secondary" disabled={loading||saving} onClick={()=>void load()}><RefreshCw size={15} className={loading?'animate-spin':''} aria-hidden="true" />Refresh</button></header>
+  <header className="fw-panel-heading"><div className="fw-heading-copy"><span className="fw-heading-icon"><Icon size={20} aria-hidden="true" /></span><div><h2 id={`fw-${kind}-heading`}>{kind==='schedule'?'Daily report schedule':'CC mail settings'}</h2><p>{kind==='schedule'?'Choose when your company receives its daily operational summary.':'Choose who receives a copy of your company’s workflow notifications.'}</p></div></div><div style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}>{kind==='cc'&&<button type="button" className={alertsEnabled?'fw-button fw-button-secondary':'fw-button fw-button-primary'} disabled={loading||saving||togglingAlerts} onClick={()=>void toggleAlerts()} title={alertsEnabled?'Stop SLA & overdue email alerts for this company':'Start SLA & overdue email alerts for this company'}>{togglingAlerts?<Loader2 size={15} className="animate-spin" aria-hidden="true" />:alertsEnabled?<PauseCircle size={15} aria-hidden="true" />:<PlayCircle size={15} aria-hidden="true" />}{togglingAlerts?'Updating...':alertsEnabled?'Stop Alerts':'Start Alerts'}</button>}<button type="button" className="fw-button fw-button-secondary" disabled={loading||saving||togglingAlerts} onClick={()=>void load()}><RefreshCw size={15} className={loading?'animate-spin':''} aria-hidden="true" />Refresh</button></div></header>
   {error&&<div role="alert" className="fw-feedback fw-feedback-error"><AlertCircle size={17} aria-hidden="true" /><span>{error}</span></div>}
   {notice&&<div role="status" className="fw-feedback fw-feedback-success"><CheckCircle2 size={17} aria-hidden="true" /><span>{notice}</span></div>}
   {loading?<div className="fw-loading" role="status"><Loader2 size={20} className="animate-spin" aria-hidden="true" />Loading company settings...</div>:kind==='schedule'?<form className="fw-schedule-layout" onSubmit={save}>
