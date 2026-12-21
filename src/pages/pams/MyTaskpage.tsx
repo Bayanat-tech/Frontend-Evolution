@@ -294,8 +294,8 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const [empDivMap, setEmpDivMap] = useState<Record<string, string>>({});
 
   const [checkingComments, setCheckingComments] = useState(false);
-const [commentBlocked, setCommentBlocked] = useState<Row[]>([]);
-const [commentBlockOpen, setCommentBlockOpen] = useState(false);
+  const [commentBlocked, setCommentBlocked] = useState<Row[]>([]);
+  const [commentBlockOpen, setCommentBlockOpen] = useState(false);
 
   const empNameByCode = useMemo(() => {
     const m: Record<string, string> = {};
@@ -803,118 +803,118 @@ const [commentBlockOpen, setCommentBlockOpen] = useState(false);
   };
 
   const handleBulkApprove = async () => {
-  if (approving || checkingComments) return;
-  if (!user?.user_secret) {
-    toast.error("Session secret missing, please login again.");
-    return;
-  }
-  const ids = selectedVisibleIds;
-  if (!ids.length) {
-    setNotice({ type: "warning", message: "Please select at least one appraisal!" });
-    return;
-  }
-
-  setCheckingComments(true);
-  try {
-    const res = await pamsSelect({
-      parameter: "check_dept_head_comment",
-      loginid,
-      code1: companyCode,
-      code2: ids.join(","),
-    });
-    const blocked = (res as Row[]).map(normalizeRow)
-      .filter((r) => text(r.HAS_COMMENT).toUpperCase() === "N");
-    if (blocked.length > 0) {
-      setCommentBlocked(blocked);
-      setCommentBlockOpen(true);
+    if (approving || checkingComments) return;
+    if (!user?.user_secret) {
+      toast.error("Session secret missing, please login again.");
       return;
     }
-    setApproveConfirmOpen(true);
-  } catch (err: unknown) {
-    toast.error(err instanceof Error ? err.message : "Unable to verify comments. Please try again.");
-  } finally {
-    setCheckingComments(false);
-  }
-};
+    const ids = selectedVisibleIds;
+    if (!ids.length) {
+      setNotice({ type: "warning", message: "Please select at least one appraisal!" });
+      return;
+    }
 
- const runBulkApprove = async () => {
-  if (approving) return;
-  if (!user?.user_secret) {
-    setApproveConfirmOpen(false);
-    toast.error("Session secret missing, please login again.");
-    return;
-  }
-  const ids = selectedVisibleIds;
-  if (!ids.length) {
-    setApproveConfirmOpen(false);
-    return;
-  }
-
-  setApproveConfirmOpen(false);
-  setApproving(true);
-  setApproveProgress({ done: 0, total: ids.length });
-  setNotice(null);
-
-  const failedIds: string[] = [];
-  let approvedCount = 0;
-  let firstError = "";
-
-  const friendlyError = (m: string): string => {
-    const u = m.toUpperCase();
-    if (u.includes("INVALID_SECRET")) return "Password verification failed. Please login again.";
-    if (u.includes("COMMENT_REQUIRED")) return "Some documents need your comment before approval.";
-    if (u.includes("NO_DOCS_UPDATED")) return "No matching documents were found.";
-    return m;
+    setCheckingComments(true);
+    try {
+      const res = await pamsSelect({
+        parameter: "check_dept_head_comment",
+        loginid,
+        code1: companyCode,
+        code2: ids.join(","),
+      });
+      const blocked = (res as Row[]).map(normalizeRow)
+        .filter((r) => text(r.HAS_COMMENT).toUpperCase() === "N");
+      if (blocked.length > 0) {
+        setCommentBlocked(blocked);
+        setCommentBlockOpen(true);
+        return;
+      }
+      setApproveConfirmOpen(true);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Unable to verify comments. Please try again.");
+    } finally {
+      setCheckingComments(false);
+    }
   };
 
-  for (let i = 0; i < ids.length; i += APPROVE_CHUNK_SIZE) {
-    const chunk = ids.slice(i, i + APPROVE_CHUNK_SIZE);
-    try {
-      const res = await pamsCommonProcedure({
-        parameter: "PROC_UPDATE_PAMS_DOC_STATUS_BULK",
-        loginid: loginid,
-        val1s1: companyCode,
-        val1s2: chunk.join(","),
-        val1s3: user?.user_secret || "",
-      });
-
-      const out = outText(res).trim().toUpperCase();
-      if (out.startsWith("ERROR") || out.includes("ORA-") || out.startsWith("INVALID PARAMETER")) {
-        throw new Error(outText(res));
-      }
-
-      approvedCount += chunk.length;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Approval failed";
-      failedIds.push(...chunk);
-      if (!firstError) firstError = msg;
-
-      // Secret galat hai to baaki chunks bhejna bekaar hai
-      if (msg.toUpperCase().includes("INVALID_SECRET")) {
-        failedIds.push(...ids.slice(i + chunk.length));
-        setApproveProgress({ done: ids.length, total: ids.length });
-        break;
-      }
+  const runBulkApprove = async () => {
+    if (approving) return;
+    if (!user?.user_secret) {
+      setApproveConfirmOpen(false);
+      toast.error("Session secret missing, please login again.");
+      return;
     }
-    setApproveProgress({ done: Math.min(i + chunk.length, ids.length), total: ids.length });
-  }
+    const ids = selectedVisibleIds;
+    if (!ids.length) {
+      setApproveConfirmOpen(false);
+      return;
+    }
 
-  if (failedIds.length === 0) {
-    toast.success(`${approvedCount} appraisal(s) approved successfully.`);
-    setSelectedRows({});
-  } else {
-    toast.warning(
-      `${approvedCount} approved, ${failedIds.length} failed. ${friendlyError(firstError)}`
-    );
-    const next: Record<string, boolean> = {};
-    failedIds.forEach((id) => { next[id] = true; });
-    setSelectedRows(next);
-  }
+    setApproveConfirmOpen(false);
+    setApproving(true);
+    setApproveProgress({ done: 0, total: ids.length });
+    setNotice(null);
 
-  setApproving(false);
-  void fetchData(activeTab);
-  void loadTabCounts();
-};
+    const failedIds: string[] = [];
+    let approvedCount = 0;
+    let firstError = "";
+
+    const friendlyError = (m: string): string => {
+      const u = m.toUpperCase();
+      if (u.includes("INVALID_SECRET")) return "Password verification failed. Please login again.";
+      if (u.includes("COMMENT_REQUIRED")) return "Some documents need your comment before approval.";
+      if (u.includes("NO_DOCS_UPDATED")) return "No matching documents were found.";
+      return m;
+    };
+
+    for (let i = 0; i < ids.length; i += APPROVE_CHUNK_SIZE) {
+      const chunk = ids.slice(i, i + APPROVE_CHUNK_SIZE);
+      try {
+        const res = await pamsCommonProcedure({
+          parameter: "PROC_UPDATE_PAMS_DOC_STATUS_BULK",
+          loginid: loginid,
+          val1s1: companyCode,
+          val1s2: chunk.join(","),
+          val1s3: user?.user_secret || "",
+        });
+
+        const out = outText(res).trim().toUpperCase();
+        if (out.startsWith("ERROR") || out.includes("ORA-") || out.startsWith("INVALID PARAMETER")) {
+          throw new Error(outText(res));
+        }
+
+        approvedCount += chunk.length;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Approval failed";
+        failedIds.push(...chunk);
+        if (!firstError) firstError = msg;
+
+        // Secret galat hai to baaki chunks bhejna bekaar hai
+        if (msg.toUpperCase().includes("INVALID_SECRET")) {
+          failedIds.push(...ids.slice(i + chunk.length));
+          setApproveProgress({ done: ids.length, total: ids.length });
+          break;
+        }
+      }
+      setApproveProgress({ done: Math.min(i + chunk.length, ids.length), total: ids.length });
+    }
+
+    if (failedIds.length === 0) {
+      toast.success(`${approvedCount} appraisal(s) approved successfully.`);
+      setSelectedRows({});
+    } else {
+      toast.warning(
+        `${approvedCount} approved, ${failedIds.length} failed. ${friendlyError(firstError)}`
+      );
+      const next: Record<string, boolean> = {};
+      failedIds.forEach((id) => { next[id] = true; });
+      setSelectedRows(next);
+    }
+
+    setApproving(false);
+    void fetchData(activeTab);
+    void loadTabCounts();
+  };
 
 
   const resolveByLabel = (code: string, name: string): string => {
@@ -1454,7 +1454,7 @@ const [commentBlockOpen, setCommentBlockOpen] = useState(false);
           <Button
             onClick={handleBulkApprove}
             disabled={approving || checkingComments}
-           style={{ background: "#082a89", opacity: (approving || checkingComments) ? 0.85 : 1, cursor: (approving || checkingComments) ? "wait" : "pointer" }}
+            style={{ background: "#082a89", opacity: (approving || checkingComments) ? 0.85 : 1, cursor: (approving || checkingComments) ? "wait" : "pointer" }}
           >
             {approving ? (
               <>
