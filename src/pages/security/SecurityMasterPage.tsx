@@ -219,8 +219,8 @@ export const securityMasterConfigs: Record<string, SecurityMasterConfig> = {
       { name: "active_flag", label: "Active", type: "select", options: [{ label: "Yes", value: "Y" }, { label: "No", value: "N" }], table: true, width: 100 },
       { name: "company_code", label: "Company", disabledOnEdit: true, table: true, width: 110 },
       { name: "user_type", label: "User Type", type: "select", required: true, options: [{label:"Internal",value:"INTERNAL"},{label:"Customer",value:"CUSTOMER"}], table:true, width:130 },
-      { name: "prin_code", label: "Principal", optionsFromMaster: "customer_principals", optionValue: "prin_code", optionLabelFields: ["prin_code", "prin_name"], table: true, width: 160 },
-      { name: "cust_code", label: "Customer", optionsFromMaster: "login_customers", optionValue: "cust_code", optionLabelFields: ["cust_code", "cust_name"], table: true, width: 200 },
+      { name: "prin_code", label: "Principal", type: "select", optionsFromMaster: "customer_principals", optionValue: "prin_code", optionLabelFields: ["prin_code", "prin_name"], table: true, width: 160 },
+      { name: "cust_code", label: "Customer", type: "select", optionsFromMaster: "login_customers", optionValue: "cust_code", optionLabelFields: ["cust_code", "cust_name"], table: true, width: 200 },
     ],
     defaults: { active_flag: "Y", user_type: "INTERNAL" },
     deleteEnabled: true,
@@ -894,7 +894,7 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
   const gridClass =
     config.master === "sec_company"
       ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3"
-      : "grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2.5";
+      : config.master === "sec_login" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2.5" : "grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2.5";
 
   const renderField = (field: SecurityField) => (
     <Field
