@@ -109,7 +109,7 @@ export function FreightAttachmentDialog({ open, onClose, title, companyCode, pri
       const savedRows: FreightAttachment[] = [];
       const requestNumber = context === "DOC" ? `${jobNo}-${docNr}` : jobNo;
       for (const file of incoming) {
-        const fileUrl = await uploadAccountFile(file, requestNumber, context === "DOC" ? "FRT_JOB_DOC" : "FRT_JOB");
+        const fileUrl = await uploadAccountFile(file, requestNumber, context === "DOC" ? "FRT_JOB_DOC" : "FRT_JOB", context === "DOC" ? {job_no:jobNo,prin_code:prinCode,doc_nr:docNr} : undefined);
         const saveResponse = await api.post<{ success?: boolean; data?: { sr_no?: number } }>("/api/freight/attachments/save", {
           file: {
             company_code: companyCode,
