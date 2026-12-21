@@ -663,7 +663,7 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
     return () => {
       cancelled = true;
     };
-  }, [config.master, config.fields]);
+  }, [config.master, config.fields, user?.company_code]);
 
   useEffect(() => {
     if (!isModuleData || !formOpen) return;
@@ -773,7 +773,7 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
       if(!cancelled)setMasterOptionRows(current=>({...current,login_customers:response.data.data.customers.map(normalizeRow)}));
     }).catch(()=>{if(!cancelled)setNotice({type:'error',message:'Unable to load customers. Retry selecting the principal.'});});
     return ()=>{cancelled=true;};
-  },[config.master,form.prin_code,form.user_type]);
+  },[config.master,form.prin_code,form.user_type,user?.company_code]);
 
   const saveRecord = async (event: FormEvent) => {
     event.preventDefault();
@@ -929,7 +929,7 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
         renderInput(
           field,
           form[field.name],
-          Boolean((config.master === "sec_login" && field.name === "cust_code" && !form.prin_code) || (editMode && field.disabledOnEdit) || (!editMode && field.disabledOnAdd) || (field.name === "company_code" && user?.isPlatformAdmin !== true) || (isModuleData && field.name === "url_path")),
+          Boolean((config.master === "sec_login" && field.name === "company_code") || (config.master === "sec_login" && field.name === "cust_code" && !form.prin_code) || (editMode && field.disabledOnEdit) || (!editMode && field.disabledOnAdd) || (field.name === "company_code" && user?.isPlatformAdmin !== true) || (isModuleData && field.name === "url_path")),
           editMode,
           showPassword,
           getFieldOptions(field.name, form, moduleDropdownRows, isModuleData),
