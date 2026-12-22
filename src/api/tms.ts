@@ -144,7 +144,14 @@ export interface TMSTripTicketDetail {
 export interface TMSTripTicket {
   DOC_TYPE: string;
   DOC_NO: number;
+  PARENT_DOC_NO?: string;
   DOC_DATE: string;
+  TO_SUPPLIER_INVOICE_NO?: string;
+  TX_CAT_CODE?: string;
+  SALESMAN_CODE?: string;
+  SALESMAN_NAME?: string;
+  SECTOR_CODE?: string;
+  SECTOR_NAME?: string;
   CLASSIFICATION?: string;
   START_POINT?: string;
   END_POINT?: string;

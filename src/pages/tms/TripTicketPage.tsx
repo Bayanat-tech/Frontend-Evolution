@@ -49,8 +49,10 @@ import { FinanceListActionsMenu } from "../../components/finance/FinanceListActi
 import { exportToCsv } from "../../components/ui/ExportCSVButton";
 import { FreightDatePicker } from "../../components/freight/FreightDatePicker";
 import { formatDate } from "../../utils/date";
-import { executeDynamicMutationColumn90, getDynamicLookup } from "../../api/lookups";
+import { executeDynamicMutationColumn90, getDynamicFinanceLookup, getDynamicLookup, getLookupValue } from "../../api/lookups";
 import { useAuth } from "../../state/AuthContext";
+import { LookupField } from "../../components/ui/LookupField";
+import { getWmsMaster } from "../../api/wms";
 
 
 const upperRows = (v: unknown): any[] =>
@@ -79,6 +81,8 @@ export const TripTicketPage: React.FC = () => {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(25);
+  const [sectors, setSectors] = useState<any[]>([]);
+  const [salesmen, setSalesmen] = useState<any[]>([]);
 
   // Data lists
   const [trips, setTrips] = useState<TMSTripTicket[]>([]);
@@ -116,8 +120,8 @@ export const TripTicketPage: React.FC = () => {
     truck_size: "",
     pre_yard_timeout: "",
     yard_timein: "",
-    total_km: "",
-    budget_km: "",
+    total_km: 0,
+    budget_km: 0,
     start_date: new Date().toISOString().substring(0, 10),
     confirm_date: "",
     start_meter_reading: 0,
@@ -132,52 +136,25 @@ export const TripTicketPage: React.FC = () => {
     req_doc_no: 0,
     cust_code: "",
     base_amount: 0,
+    tx_cat_code: "",
     advance_amount: 0,
     container_no: "",
+    to_supplier_invoice_no: "",
     confirmed: "N",
     cancelled: "N",
+    salesman_code: "",
+    salesman_name: "",
+    sector_code: "",
+    sector_name: "",
     remarks: "",
+    parent_doc_no: "",
+
     items: [] as TMSTripTicketDetail[]
   };
 
   const [form, setForm] = useState(initialFormState);
 
-  // Load all master data & trips
-  // const loadData = async () => {
-  //   try {
-  //     setLoading(true);
-  //     const [tRes, vRes, dRes, trlRes, trnspRes, locRes, custRes, jobRes] = await Promise.allSettled([
-  //      getDynamicLookup({ parameter: "TMS_OP_TRIP_TICKET_LIST", loginid: user?.loginid, code1: user?.company_code }),
-  //       getDynamicLookup({ ...base, parameter: "TMS_VEHICLE_MST" }),
-  //       tmsApi.getDrivers(),
-  //       tmsApi.getTrailers(),
-  //       tmsApi.getTransporters(),
-  //       tmsApi.getLocations(),
-  //       tmsApi.getCustomers(),
-  //       tmsApi.getJobs()
-  //     ]);
-
-  //    if (tRes.status === "fulfilled") {
-  //   const rows = (tRes.value as unknown as Record<string, unknown>[]).map((row) => {
-  //   const out: Record<string, unknown> = { ...row };
-  //   Object.entries(row).forEach(([k, v]) => { out[k.toUpperCase()] = v; });
-  //   return out;
-  //   });
-  //  setTrips(rows as unknown as TMSTripTicket[]);
-  //    }
-  //     if (vRes.status === "fulfilled" && vRes.value.success) setVehicles(vRes.value.data || []);
-  //     if (dRes.status === "fulfilled" && dRes.value.success) setDrivers(dRes.value.data || []);
-  //     if (trlRes.status === "fulfilled" && trlRes.value.success) setTrailers(trlRes.value.data || []);
-  //     if (trnspRes.status === "fulfilled" && trnspRes.value.success) setTransporters(trnspRes.value.data || []);
-  //     if (locRes.status === "fulfilled" && locRes.value.success) setLocations(locRes.value.data || []);
-  //     if (custRes.status === "fulfilled" && custRes.value.success) setCustomers(custRes.value.data || []);
-  //     if (jobRes.status === "fulfilled" && jobRes.value.success) setJobs(jobRes.value.data || []);
-  //   } catch (e: any) {
-  //     console.error("Error loading TMS data:", e);
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // };
+  
   const loadData = async () => {
     const base = { loginid: user?.loginid, code1: user?.company_code };
 
@@ -325,6 +302,7 @@ export const TripTicketPage: React.FC = () => {
         setForm({
           doc_type: h.DOC_TYPE || "TT",
           doc_no: h.DOC_NO || trip.DOC_NO,
+          parent_doc_no: h.PARENT_DOC_NO || trip.PARENT_DOC_NO || "",
           doc_date: h.DOC_DATE ? h.DOC_DATE.substring(0, 10) : trip.DOC_DATE?.substring(0, 10) || "",
           classification: h.CLASSIFICATION || trip.CLASSIFICATION || "LOCAL",
           start_point: h.START_POINT || trip.START_POINT || "",
@@ -336,8 +314,8 @@ export const TripTicketPage: React.FC = () => {
           truck_size: h.TRUCK_SIZE || trip.TRUCK_SIZE || "",
           pre_yard_timeout: h.PRE_YARD_TIMEOUT || trip.PRE_YARD_TIMEOUT || "",
           yard_timein: h.YARD_TIMEIN || trip.YARD_TIMEIN || "",
-          budget_km: h.BUDGET_KM || trip.BUDGET_KM || "",
-          total_km: h.TOTAL_KM || trip.TOTAL_KM || "",
+          budget_km: Number(h.BUDGET_KM ?? trip.BUDGET_KM ?? 0),
+          total_km: Number(h.TOTAL_KM ?? trip.TOTAL_KM ?? 0),
           start_date: h.START_DATE ? h.START_DATE.substring(0, 10) : trip.START_DATE?.substring(0, 10) || "",
           confirm_date: h.CONFIRM_DATE ? h.CONFIRM_DATE.substring(0, 10) : trip.CONFIRM_DATE?.substring(0, 10) || "",
           start_meter_reading: Number(h.START_METER_READING ?? trip.START_METER_READING ?? 0),
@@ -354,9 +332,16 @@ export const TripTicketPage: React.FC = () => {
           base_amount: Number(h.BASE_AMOUNT ?? trip.BASE_AMOUNT ?? 0),
           advance_amount: Number(h.ADVANCE_AMOUNT ?? trip.ADVANCE_AMOUNT ?? 0),
           container_no: h.CONTAINER_NO || trip.CONTAINER_NO || "",
+          to_supplier_invoice_no: h.TO_SUPPLIER_INVOICE_NO || trip.TO_SUPPLIER_INVOICE_NO || "",
+          tx_cat_code: h.TX_CAT_CODE || trip.TX_CAT_CODE || "",
+          salesman_code: h.SALESMAN_CODE || trip.SALESMAN_CODE || "",
+          salesman_name: h.SALESMAN_NAME || trip.SALESMAN_NAME || "",
+          sector_code: h.SECTOR_CODE || trip.SECTOR_CODE || "",
+          sector_name: h.SECTOR_NAME || trip.SECTOR_NAME || "",
           confirmed: h.CONFIRMED || trip.CONFIRMED || "N",
           cancelled: h.CANCELLED || trip.CANCELLED || "N",
           remarks: h.REMARKS || trip.REMARKS || "",
+
           items: d.length > 0 ? d : [
             {
               serial_no: 1,
@@ -519,6 +504,8 @@ export const TripTicketPage: React.FC = () => {
         val1s3: form.doc_no > 0 ? String(form.doc_no) : undefined,
         val1s4: form.doc_date || undefined,
         val1s7: form.prin_code || undefined,
+        val1s9: form.tx_cat_code || undefined,
+        val1s35: form.to_supplier_invoice_no || undefined,
         val1s10: form.classification || undefined,
         val1s11: form.vehicle_code || undefined,
         val1s12: form.emp_id || undefined,
@@ -542,8 +529,8 @@ export const TripTicketPage: React.FC = () => {
         val1s33: form.pre_yard_timeout || undefined,
         val1s34: form.yard_timein || undefined,
 
-        val1n3: Number(form.budget_km) || undefined,
-        val1n6: Number(form.total_km) || undefined,
+        val1n3: form.budget_km || undefined,
+        val1n6: form.total_km || undefined,
 
 
 
@@ -1070,6 +1057,22 @@ export const TripTicketPage: React.FC = () => {
                       />
                     </label>
 
+                    {/* Parent Doc */}
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Parent Doc
+                      </span>
+                      <input
+                        type="text"
+                        value={form.parent_doc_no || ""}
+                        onChange={(e) =>
+                          setForm({ ...form, parent_doc_no: e.target.value })
+                        }
+                        className="h-8 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white"
+                        placeholder="Enter Parent Doc"
+                      />
+                    </label>
+
                     {/* Classification */}
                     <label className="flex flex-col gap-0.5">
                       <span className="text-[10px] font-semibold text-slate-700">Classification</span>
@@ -1359,7 +1362,7 @@ export const TripTicketPage: React.FC = () => {
                         type="number"
                         value={form.total_km}
                         onChange={(e) =>
-                          setForm({ ...form, total_km: e.target.value })
+                          setForm({ ...form, total_km: Number(e.target.value) })
                         }
                         placeholder="Enter Total KM"
                         className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
@@ -1412,20 +1415,20 @@ export const TripTicketPage: React.FC = () => {
                     </label>
 
                     {/* Budget KM */}
-<label className="flex flex-col gap-0.5">
-  <span className="text-[10px] font-semibold text-slate-700">
-    Budget KM
-  </span>
-  <input
-    type="number"
-    value={form.budget_km}
-    onChange={(e) =>
-      setForm({ ...form, budget_km: e.target.value })
-    }
-    placeholder="Enter Budget KM"
-    className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
-  />
-</label>
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Budget KM
+                      </span>
+                      <input
+                        type="number"
+                        value={form.budget_km}
+                        onChange={(e) =>
+                          setForm({ ...form, budget_km: Number(e.target.value) })
+                        }
+                        placeholder="Enter Budget KM"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
 
                     {/* Total Distance Banner */}
                     <div className="col-span-2 rounded-md bg-indigo-50 border border-indigo-200 p-2 flex items-center justify-between">
@@ -1492,8 +1495,6 @@ export const TripTicketPage: React.FC = () => {
                         className="h-8 w-full min-w-0 px-2 text-xs font-mono font-bold text-slate-900 border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
                       />
                     </label>
-
-                    {/* Advance Amount */}
                     <label className="flex flex-col gap-0.5">
                       <span className="text-[10px] font-semibold text-slate-700">Driver Advance</span>
                       <input
@@ -1504,6 +1505,145 @@ export const TripTicketPage: React.FC = () => {
                         className="h-8 w-full min-w-0 px-2 text-xs font-mono font-bold text-amber-700 border border-slate-300 rounded focus:border-blue-500 focus:outline-none"
                       />
                     </label>
+
+
+                    {/* Request No */}
+                    {/* <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Request No
+                      </span>
+                      <input
+                        type="number"
+                        value={form.req_doc_no}
+                        onChange={(e) =>
+                          setForm({ ...form, req_doc_no: Number(e.target.value) })
+                        }
+                        placeholder="Enter Request No"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label> */}
+
+                    {/* Container No */}
+                    <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Container No
+                      </span>
+                      <input
+                        type="text"
+                        value={form.container_no}
+                        onChange={(e) =>
+                          setForm({ ...form, container_no: e.target.value })
+                        }
+                        placeholder="Enter Container No"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+
+                    {/* Supplier Invoice No */}
+                    <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Supplier Invoice No
+                      </span>
+                      <input
+                        type="text"
+                        value={form.to_supplier_invoice_no || ""}
+                        onChange={(e) =>
+                          setForm({ ...form, to_supplier_invoice_no: e.target.value })
+                        }
+                        maxLength={30}
+                        placeholder="Enter Supplier Invoice No"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+
+                    {/* Tax Category */}
+                    <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Tax Category
+                      </span>
+                      <input
+                        type="text"
+                        value={form.tx_cat_code || ""}
+                        onChange={(e) =>
+                          setForm({ ...form, tx_cat_code: e.target.value })
+                        }
+                        maxLength={5}
+                        placeholder="Enter Tax Category"
+                        className="h-8 w-full min-w-0 px-2 text-xs border border-slate-300 rounded focus:border-blue-500 focus:outline-none bg-white font-medium"
+                      />
+                    </label>
+
+                    {/* Salesman */}
+                    <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Salesman
+                      </span>
+
+                      <LookupField
+                        label=""
+                        placeholder="-- Select Salesman --"
+                        disabled={form.cancelled === "Y"}
+                        value={form.salesman_code ?? ""}
+                        displayValue={[form.salesman_code, form.salesman_name].filter(Boolean).join(" - ")}
+                        valueField="salesman_code"
+                        displayFields={["salesman_code", "salesman_name"]}
+                        columns={[
+                          { field: "salesman_code", header: "Code" },
+                          { field: "salesman_name", header: "Name" },
+                        ]}
+                        loadOptions={() =>
+                          getDynamicFinanceLookup({
+                            parameter: "Salesman_Search",
+                            code1: user?.company_code || "",
+                          })
+                        }
+                        onChange={(value, row) =>
+                          setForm((c) => ({
+                            ...c,
+                            salesman_code: value,
+                            salesman_name: String(row?.salesman_name ?? ""),
+                          }))
+                        }
+                      />
+                    </label>
+
+                    {/* Sector */}
+                    <label className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[10px] font-semibold text-slate-700">
+                        Sector
+                      </span>
+
+                      <LookupField
+                        label=""
+                        placeholder="-- Select Sector --"
+                        disabled={form.cancelled === "Y"}
+                        value={form.sector_code ?? ""}
+                        displayValue={[form.sector_code, form.sector_name]
+                          .filter(Boolean)
+                          .join(" - ")}
+                        columns={[
+                          { field: "sector_code", header: "Code" },
+                          { field: "sector_name", header: "Name" },
+                        ]}
+                        valueField="sector_code"
+                        displayFields={["sector_code", "sector_name"]}
+                        loadOptions={() =>
+                          getDynamicFinanceLookup({
+                            parameter: "Sector_Search",
+                            code1: user?.company_code || "",
+                          })
+                        }
+                        onChange={(value, row) =>
+                          setForm((c) => ({
+                            ...c,
+                            sector_code: value,
+                            sector_name: String(row?.sector_name ?? ""),
+                          }))
+                        }
+                      />
+                    </label>
+                    {/* Advance Amount */}
+
 
                     {/* Balance / Net Banner */}
                     <div className="col-span-2 rounded-md bg-emerald-50 border border-emerald-200 p-2 flex items-center justify-between">
@@ -1836,32 +1976,74 @@ export const TripTicketPage: React.FC = () => {
                               </td>
 
                               {/* UOC */}
+
                               <td className="py-1.5 px-2">
-                                <input
-                                  type="text"
-                                  value={row.uoc || ""}
-                                  onChange={(e) => updateLine(idx, "uoc", e.target.value)}
-                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                <LookupField
+                                  label=""
+                                  value={row.uoc ?? ""}
+                                  valueField="charge_code"
+                                  displayFields={["charge_code", "description"]}
+                                  columns={[
+                                    { field: "charge_code", header: "Charge Code" },
+                                    { field: "description", header: "Description" },
+                                  ]}
+                                  loadOptions={async () => {
+                                    const res = await getWmsMaster("uoc", {
+                                      page: 1,
+                                      limit: 100000,
+                                    });
+                                    return res.tableData;
+                                  }}
+                                  onChange={(value) => updateLine(idx, "uoc", value)}
+                                  compact
                                 />
                               </td>
 
+
                               {/* MOC1 */}
                               <td className="py-1.5 px-2">
-                                <input
-                                  type="text"
-                                  value={row.moc1 || ""}
-                                  onChange={(e) => updateLine(idx, "moc1", e.target.value)}
-                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                <LookupField
+                                  label=""
+                                  value={row.moc1 ?? ""}
+                                  valueField="moc_code"
+                                  displayFields={["moc_code", "moc_name"]}
+                                  columns={[
+                                    { field: "moc_code", header: "MOC Code" },
+                                    { field: "moc_name", header: "MOC Name" },
+                                  ]}
+                                  loadOptions={async () => {
+                                    const res = await getWmsMaster("moc", {
+                                      page: 1,
+                                      limit: 100000,
+                                    });
+                                    return res.tableData;
+                                  }}
+                                  onChange={(value) => updateLine(idx, "moc1", value)}
+                                  compact
                                 />
                               </td>
 
                               {/* MOC2 */}
+                              {/* MOC2 */}
                               <td className="py-1.5 px-2">
-                                <input
-                                  type="text"
-                                  value={row.moc2 || ""}
-                                  onChange={(e) => updateLine(idx, "moc2", e.target.value)}
-                                  className="h-7 w-full min-w-0 px-2 text-xs border border-slate-300 rounded"
+                                <LookupField
+                                  label=""
+                                  value={row.moc2 ?? ""}
+                                  valueField="charge_code"
+                                  displayFields={["charge_code", "description"]}
+                                  columns={[
+                                    { field: "charge_code", header: "Charge Code" },
+                                    { field: "description", header: "Description" },
+                                  ]}
+                                  loadOptions={async () => {
+                                    const res = await getWmsMaster("moc2", {
+                                      page: 1,
+                                      limit: 100000,
+                                    });
+                                    return res.tableData;
+                                  }}
+                                  onChange={(value) => updateLine(idx, "moc2", value)}
+                                  compact
                                 />
                               </td>
                             </>
