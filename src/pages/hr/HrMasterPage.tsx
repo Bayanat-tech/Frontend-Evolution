@@ -380,13 +380,13 @@ export function HrMasterPage({ config }: { config: HrMasterConfig }) {
     setForm({});
   };
 
-  const handleReset = () => {
-    if (editMode && original) {
-      openEdit(original);
-    } else {
-      setForm(makeEmpty());
-    }
-  };
+const handleReset = () => {
+  if (editMode && original) {
+    openEdit(original);
+  } else {
+    openAdd();
+  }
+};
 
   const columns = useMemo<ColumnDef<Record<string, unknown>>[]>(
     () => [
@@ -699,8 +699,8 @@ export function HrMasterPage({ config }: { config: HrMasterConfig }) {
               <Button
                 type="button"
                 onClick={openAdd}
-                disabled={saving}
-                className="h-8 gap-1.5 bg-[#00378C] text-white hover:bg-[#002d72] shadow-xs text-xs font-semibold px-3.5 rounded-lg"
+                  disabled={saving || loading}
+                  className="h-8 gap-1.5 bg-[#00378C] text-white hover:bg-[#002d72] shadow-xs text-xs font-semibold px-3.5 rounded-lg"
               >
                 <Plus size={14} strokeWidth={2.5} /> Add
               </Button>
