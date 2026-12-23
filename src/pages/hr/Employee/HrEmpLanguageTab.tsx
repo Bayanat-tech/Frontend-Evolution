@@ -83,8 +83,8 @@ const proficiencyLabel = (code: string) =>
   PROFICIENCY_OPTIONS.find((o) => o.code === code)?.label ?? (code || "—");
 
 const mapLanguage = (r: Record<string, unknown>): LanguageOption => ({
-  lang_code: String(r.LANG_CODE ?? ""),
-  lang_desc: String(r.LANG_DESC ?? ""),
+  lang_code: String(r.LANG_CODE ?? r.lang_code ?? ""),
+  lang_desc: String(r.LANG_DESC ?? r.lang_desc ?? ""),
 });
 const mapStatus = (r: Record<string, unknown>): StatusOption => ({
   value_code: String(r.VALUE_CODE ?? ""),
@@ -110,7 +110,7 @@ export const HrEmpLanguageTab = forwardRef<TabHandle, TabProps>(function HrEmpLa
   const loginid = user?.loginid ?? "";
   const companyCode = user?.company_code ?? "";
 
-  const languageOptsRaw = useLookupOptions("EDUCATION_QUALIFICATION_LANG_LANG_SELECT", mapLanguage, "languages", "");
+const languageOptsRaw = useLookupOptions("MST_HR_MS_HR_LANGUAGES", mapLanguage, "languages", "");
   const statusOptsRaw = useLookupOptions("EDUCATION_QUALIFICATION_LANG_STATUS_SELECT", mapStatus, "statuses", "");
   const languageOpts = useMemo(() => uniqBy(languageOptsRaw, (o) => o.lang_code), [languageOptsRaw]);
   const statusOpts = useMemo(() => uniqBy(statusOptsRaw, (o) => o.value_code), [statusOptsRaw]);

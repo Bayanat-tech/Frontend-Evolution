@@ -1,3 +1,4 @@
+import {api} from "../../api/client";
 import { CompanyLogoField } from "./CompanyLogoField";
 import { CompanyDesignationsTab } from "./CompanyDesignationsTab";
 import { LookupField } from "../../components/ui/LookupField";
@@ -217,9 +218,11 @@ export const securityMasterConfigs: Record<string, SecurityMasterConfig> = {
       { name: "email_id", label: "Email", type: "email", requiredOnCreate: true, table: true, width: 260 },
       { name: "active_flag", label: "Active", type: "select", options: [{ label: "Yes", value: "Y" }, { label: "No", value: "N" }], table: true, width: 100 },
       { name: "company_code", label: "Company", disabledOnEdit: true, table: true, width: 110 },
-      { name: "prin_code", label: "Principal (Optional — for Customer Logins)", optionsFromMaster: "principal", optionValue: "prin_code", optionLabelFields: ["prin_code", "prin_name"], table: true, width: 160 },
+      { name: "user_type", label: "User Type", type: "select", required: true, options: [{label:"Internal",value:"INTERNAL"},{label:"Customer",value:"CUSTOMER"}], table:true, width:130 },
+      { name: "prin_code", label: "Principal", type: "select", optionsFromMaster: "customer_principals", optionValue: "prin_code", optionLabelFields: ["prin_code", "prin_name"], table: true, width: 160 },
+      { name: "cust_code", label: "Customer", type: "select", optionsFromMaster: "login_customers", optionValue: "cust_code", optionLabelFields: ["cust_code", "cust_name"], table: true, width: 200 },
     ],
-    defaults: { active_flag: "Y" },
+    defaults: { active_flag: "Y", user_type: "INTERNAL" },
     deleteEnabled: true,
   },
   moduleData: {
@@ -633,6 +636,10 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
     void Promise.all(
       masters.map(async (master) => {
         try {
+          if (master === "customer_principals" || master === "login_customers") {
+            const response=await api.get('/api/security/gm/secmaster/customer-options');
+            return [master,(master === "customer_principals" ? response.data.data.principals : []).map(normalizeRow)] as const;
+          }
           if (master === "principal") {
             const pRows = await freightSelect({
               parameter: "freight_principal",
@@ -656,7 +663,7 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
     return () => {
       cancelled = true;
     };
-  }, [config.master, config.fields]);
+  }, [config.master, config.fields, user?.company_code]);
 
   useEffect(() => {
     if (!isModuleData || !formOpen) return;
@@ -757,9 +764,23 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
     setNotice(null);
   };
 
+  useEffect(() => {
+    if(config.master!=='sec_login')return;
+    let cancelled=false;
+    setMasterOptionRows(current=>({...current,login_customers:[]}));
+    if(!form.prin_code || form.user_type!=='CUSTOMER')return;
+    void api.get('/api/security/gm/secmaster/customer-options',{params:{prin_code:form.prin_code}}).then(response=>{
+      if(!cancelled)setMasterOptionRows(current=>({...current,login_customers:response.data.data.customers.map(normalizeRow)}));
+    }).catch(()=>{if(!cancelled)setNotice({type:'error',message:'Unable to load customers. Retry selecting the principal.'});});
+    return ()=>{cancelled=true;};
+  },[config.master,form.prin_code,form.user_type,user?.company_code]);
+
   const saveRecord = async (event: FormEvent) => {
     event.preventDefault();
     if (logoUploading) return;
+    if(config.master==='sec_login' && form.user_type==='CUSTOMER' && (!form.prin_code || !form.cust_code)) {
+      setNotice({type:'error',message:'Select a Principal and Customer for this Customer login'});return;
+    }
     const missing = config.fields.find((field) => isRequiredField(field, editMode) && !String(form[field.name] ?? "").trim());
     if (missing) {
       const sectionTitles = Array.from(new Set(config.fields.filter((f) => f.name !== "company_logo").map((f) => f.section)));
@@ -795,7 +816,7 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
         await saveSecurityMaster(endpoint, buildSecurityPayload(config, form, user?.company_code), method as "post" | "put");
       }
       setFormOpen(false);
-      setNotice({ type: "success", message: config.master === "sec_login" && !editMode ? "User created. Assign an application module and screen permissions before sign-in." : `${config.title} ${editMode ? "updated" : "added"} successfully` });
+      setNotice({ type: "success", message: config.master === "sec_login" && !editMode ? (form.user_type === "CUSTOMER" ? "Customer login created with portal access. No workflow assignment is required." : "User created. Assign an application module and screen permissions before sign-in.") : `${config.title} ${editMode ? "updated" : "added"} successfully` });
       await loadRows(pageIndex, pageSize, false);
       if (isModuleData) await loadModuleDropdownRows();
     } catch (error) {
@@ -808,6 +829,10 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
   const updateFormField = (field: SecurityField, value: unknown) => {
     setForm((current) => {
       const next = { ...current, [field.name]: value };
+      if(config.master==='sec_login') {
+        if(field.name==='user_type') {next.prin_code='';next.cust_code='';}
+        if(field.name==='prin_code')next.cust_code='';
+      }
       // generic hook: a field can set other fields when it changes (e.g. payroll date -> pay month/year)
       if (field.onChangeSet) Object.assign(next, field.onChangeSet(value, next));
       if (isModuleData) {
@@ -853,7 +878,7 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
   const pageTitle = formOpen ? (editMode ? `Edit ${config.title}` : `New ${config.title}`) : config.title;
 
   // ---- editor layout: group fields by optional `section` (no sections => one untitled group, as before) ----
-  const formFields = config.fields.filter((field) => field.name !== "company_logo");
+  const formFields = config.fields.filter((field) => field.name !== "company_logo" && !(config.master === "sec_login" && ["prin_code","cust_code"].includes(field.name) && form.user_type !== "CUSTOMER"));
   const formSections = formFields.reduce<{ title?: string; fields: SecurityField[] }[]>((groups, field) => {
     const last = groups[groups.length - 1];
     if (last && last.title === field.section) last.fields.push(field);
@@ -869,12 +894,12 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
   const gridClass =
     config.master === "sec_company"
       ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3"
-      : "grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2.5";
+      : config.master === "sec_login" ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2.5" : "grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-2.5";
 
   const renderField = (field: SecurityField) => (
     <Field
       label={field.label}
-      required={isRequiredField(field, editMode)}
+      required={isRequiredField(field, editMode) || (config.master === "sec_login" && form.user_type === "CUSTOMER" && ["prin_code","cust_code"].includes(field.name))}
       key={field.name}
       className={field.fullWidth ? "col-span-full" : undefined}
     >
@@ -904,7 +929,7 @@ export function SecurityMasterPage({ config }: { config: SecurityMasterConfig })
         renderInput(
           field,
           form[field.name],
-          Boolean((editMode && field.disabledOnEdit) || (!editMode && field.disabledOnAdd) || (field.name === "company_code" && user?.isPlatformAdmin !== true) || (isModuleData && field.name === "url_path")),
+          Boolean((config.master === "sec_login" && field.name === "company_code") || (config.master === "sec_login" && field.name === "cust_code" && !form.prin_code) || (editMode && field.disabledOnEdit) || (!editMode && field.disabledOnAdd) || (field.name === "company_code" && user?.isPlatformAdmin !== true) || (isModuleData && field.name === "url_path")),
           editMode,
           showPassword,
           getFieldOptions(field.name, form, moduleDropdownRows, isModuleData),
