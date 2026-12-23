@@ -24,7 +24,8 @@ import {
   MapPin,
   Clock,
   Layers,
-  AlertCircle
+  AlertCircle,
+  ClipboardList
 } from "lucide-react";
 import {
   tmsApi,
@@ -53,6 +54,7 @@ import { executeDynamicMutationColumn90, getDynamicFinanceLookup, getDynamicLook
 import { useAuth } from "../../state/AuthContext";
 import { LookupField } from "../../components/ui/LookupField";
 import { getWmsMaster } from "../../api/wms";
+import { TripActivityPage } from "./TripActivityPage";
 
 
 const upperRows = (v: unknown): any[] =>
@@ -63,6 +65,20 @@ const upperRows = (v: unknown): any[] =>
     });
     return out;
   });
+
+
+
+ const tripTabs: { key: "details" | "activity"; label: string; icon: any }[] = [
+  { key: "details", label: "Trip / Header", icon: ClipboardList },
+  { key: "activity", label: "Service & Activity", icon: Receipt },
+];
+
+const statusTabs: { value: "ALL" | "ACTIVE" | "COMPLETED" | "CANCELLED"; label: string }[] = [
+  { value: "ALL", label: "All" },
+  { value: "ACTIVE", label: "In Progress" },
+  { value: "COMPLETED", label: "Confirmed" },
+  { value: "CANCELLED", label: "Cancelled" },
+];
 
 const lowerRow = (r: Record<string, unknown>): any =>
   Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase(), v]));
@@ -104,6 +120,11 @@ export const TripTicketPage: React.FC = () => {
   });
   const [cancelModal, setCancelModal] = useState<TMSTripTicket | null>(null);
   const [cancelReason, setCancelReason] = useState("");
+const [activeTab, setActiveTab] = useState<"details" | "activity">("details");
+
+  useEffect(() => {
+    if (viewMode === "editor") setActiveTab("details");
+  }, [viewMode]);
 
   // Editor Form State
   const initialFormState = {
@@ -765,7 +786,7 @@ export const TripTicketPage: React.FC = () => {
           const t = row.original;
           const isActive = t.CONFIRMED !== "Y" && t.CANCELLED !== "Y";
           return (
-            <div className="flex items-center justify-end gap-1">
+                        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
                 onClick={() => openEdit(t)}
@@ -819,207 +840,224 @@ export const TripTicketPage: React.FC = () => {
   const netFreightAmount = Math.max(0, Number(form.base_amount || 0) - Number(form.advance_amount || 0));
 
   return (
-    <div className={`min-h-screen bg-slate-50 flex flex-col p-3 sm:p-4 space-y-3 font-sans finance-list-page tms-list-page tms-page ${viewMode === "editor" ? "finance-document-ui" : "freight-ui-standard"}`}>
+       <div
+      className={
+        viewMode === "list"
+          ? "freight-workspace-ui freight-list-screen freight-job-list-screen grid gap-2"
+          : "freight-workspace-ui freight-module-surface"
+      }
+    >
       {/* Alert message */}
       <AutoDismissAlert notice={notice} onClose={() => setNotice(null)} />
 
       {/* =========================================================================
           LIST VIEW
          ========================================================================= */}
-      {viewMode === "list" ? (
-        <div className="flex flex-col space-y-2">
-          {/* Status Tabs Header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-lg border border-slate-200">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-700">Filter Trips:</span>
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
+            {viewMode === "list" ? (
+        <>
+          <div className="flex flex-wrap items-center gap-1.5 pb-1">
+            {statusTabs.map((tab) => {
+              const count =
+                tab.value === "ALL"
+                  ? trips.length
+                  : tab.value === "ACTIVE"
+                    ? activeCount
+                    : tab.value === "COMPLETED"
+                      ? completedCount
+                      : cancelledCount;
+              const active = statusTab === tab.value;
+              return (
                 <button
+                  key={tab.value}
                   type="button"
-                  onClick={() => setStatusTab("ALL")}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition ${statusTab === "ALL" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                    }`}
+                  onClick={() => setStatusTab(tab.value)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${
+                    active
+                      ? "bg-[#00378C] text-white shadow-sm font-semibold"
+                      : "border border-border bg-card text-foreground hover:bg-secondary"
+                  }`}
                 >
-                  All ({trips.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatusTab("ACTIVE")}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition ${statusTab === "ACTIVE"
-                    ? "bg-amber-500 text-white shadow-2xs"
-                    : "text-amber-700 hover:text-amber-900"
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                      active ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
                     }`}
-                >
-                  Active ({activeCount})
+                  >
+                    {count}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setStatusTab("COMPLETED")}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition ${statusTab === "COMPLETED"
-                    ? "bg-emerald-600 text-white shadow-2xs"
-                    : "text-emerald-700 hover:text-emerald-900"
-                    }`}
-                >
-                  Completed ({completedCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatusTab("CANCELLED")}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition ${statusTab === "CANCELLED"
-                    ? "bg-rose-600 text-white shadow-2xs"
-                    : "text-rose-700 hover:text-rose-900"
-                    }`}
-                >
-                  Cancelled ({cancelledCount})
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                onClick={openNew}
-                className="h-8 gap-1.5 bg-[#00378C] text-white hover:bg-[#002d72] shadow-xs text-xs font-semibold px-3.5 rounded-lg"
-              >
-                <Plus size={14} strokeWidth={2.5} /> New Trip Ticket
-              </Button>
-              <FinanceListActionsMenu
-                fyPeriod=""
-                fyPeriods={[]}
-                onFyPeriodChange={() => { }}
-                onExport={() =>
-                  exportToCsv(
-                    filteredTrips,
-                    columns,
-                    `trip-tickets-${new Date().toISOString().slice(0, 10)}.csv`,
-                  )
-                }
-                onRefresh={() => loadData()}
-              />
-            </div>
+              );
+            })}
           </div>
 
           <DataTable
             columns={columns}
             data={filteredTrips}
-            title={loading ? "Loading" : `${filteredTrips.length} Trips`}
+            actionButton={
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={openNew}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground hover:opacity-90 transition-all text-xs font-medium shadow-sm cursor-pointer"
+                >
+                  <Plus size={14} />
+                  New Trip Ticket
+                </button>
+                <FinanceListActionsMenu
+                  onExport={() =>
+                    exportToCsv(
+                      filteredTrips as any[],
+                      columns as any,
+                      `trip-tickets-${new Date().toISOString().slice(0, 10)}.csv`,
+                    )
+                  }
+                  onRefresh={() => void loadData()}
+                />
+              </div>
+            }
+            loading={loading}
             searchValue={search}
             onSearchChange={(v) => {
               setSearch(v);
               setPageIndex(0);
             }}
-            searchPlaceholder="Search trip #, vehicle, driver, route..."
-            loading={loading}
-            emptyText="No trip tickets found"
+            searchPlaceholder="Filter visible trips..."
+            height="calc(100dvh - 180px)"
+            minWidth={1100}
             density="grid"
             enablePagination
+            pageSize={25}
             enableExport={false}
-            manualPagination={false}
-            manualFiltering={false}
-            pageIndex={pageIndex}
-            pageSize={pageSize}
-            totalRows={filteredTrips.length}
-            columnFilters={columnFilters}
-            onColumnFiltersChange={(filters) => {
-              setColumnFilters(filters);
-              setPageIndex(0);
-            }}
-            onPageChange={setPageIndex}
-            onPageSizeChange={(nextSize) => {
-              setPageSize(nextSize);
-              setPageIndex(0);
-            }}
+            onRowClick={(row: any) => openEdit(row)}
+            rowClassName={(row: any) =>
+              row.CANCELLED === "Y"
+                ? "bg-red-50/70"
+                : row.CONFIRMED === "Y"
+                  ? "bg-emerald-50/70"
+                  : "bg-blue-50/50"
+            }
+            emptyText="No trip tickets found"
             getRowId={(row: any, idx) => String(row.DOC_NO || idx)}
           />
-        </div>
+        </>
       ) : (
         /* =========================================================================
             DOCUMENT VIEW / EDITOR
            ========================================================================= */
-        <div className="finance-document-editor flex flex-col space-y-2 bg-white rounded-xl border border-slate-300 shadow-sm p-3">
-          {/* Top Navy Action / Identity Command Bar */}
-          <div className="commercial-command-header rounded-lg border-b bg-primary px-3.5 py-2 text-primary-foreground shadow-xs flex items-center justify-between gap-3 flex-wrap">
-            <FinanceDocumentIdentity
-              title="Trip Ticket"
-              documentNo={form.doc_no > 0 ? String(form.doc_no) : "NEW"}
-              documentDate={form.doc_date}
-              total={calculatedTotalKm > 0 ? `${calculatedTotalKm} KM` : undefined}
-              onBack={() => setViewMode("list")}
-              headerExpanded={showHeaderDetails}
-              onToggleHeader={() => setShowHeaderDetails((prev) => !prev)}
-            />
-
-            {/* Action Buttons */}
-            <div className="flex items-center gap-2">
-              {form.cancelled === "Y" && (
-                <Badge variant="outline" className="border-rose-400 text-rose-300 font-bold">
-                  Trip Cancelled
-                </Badge>
-              )}
-              {form.confirmed === "Y" && (
-                <Badge variant="outline" className="border-emerald-400 text-emerald-300 font-bold">
-                  Trip Completed
-                </Badge>
-              )}
-
-              {/* Complete button if active & existing */}
-              {form.doc_no > 0 && form.confirmed !== "Y" && form.cancelled !== "Y" && (
+                <>
+          <div className="freight-ops-toolbar freight-ops-toolbar-compact freight-ops-toolbar-document">
+            <div className="freight-workspace-header-shell">
+              <div className="freight-workspace-title-cluster">
                 <button
                   type="button"
-                  onClick={() => {
-                    setConfirmModal(form as any);
-
-
-                    setConfirmData({
-                      end_meter_reading: form.end_meter_reading || 0,
-                      confirm_date: new Date().toISOString().substring(0, 10),
-                      confirm_remarks: "",
-                    });
-                  }}
-                  className="rounded-full px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+                  onClick={() => setViewMode("list")}
+                  aria-label="Back to trip list"
+                  title="Back to trip list"
+                  className="freight-back-button"
                 >
-                  <CheckCircle2 size={14} />
-                  Complete Trip
+                  <ArrowLeft size={18} />
                 </button>
-              )}
+                <div className="freight-workspace-mode-mark mode-r" aria-hidden="true">
+                  <Truck size={30} strokeWidth={1.5} />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="m-0 text-[16px] font-bold leading-tight text-foreground">Trip Ticket</h1>
+                  <span className="freight-doc-pill">
+                    DOC NO - <b>{form.doc_no > 0 ? `TT-${form.doc_no}` : "NEW"}</b>
+                  </span>
+                  <span className="freight-doc-pill">
+                    DATE - <b>{formatDate(form.doc_date) || new Date().toLocaleDateString("en-GB")}</b>
+                  </span>
+                  {calculatedTotalKm > 0 && (
+                    <span className="freight-doc-pill">
+                      DISTANCE - <b>{calculatedTotalKm} KM</b>
+                    </span>
+                  )}
+                </div>
+              </div>
 
-              {/* Cancel button if active & existing */}
-              {form.doc_no > 0 && form.confirmed !== "Y" && form.cancelled !== "Y" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCancelModal(form as any);
-                    setCancelReason("");
-                  }}
-                  className="rounded-full px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
-                >
-                  <XCircle size={14} />
-                  Cancel Trip
-                </button>
-              )}
+              <div className="freight-workspace-command-slot">
+                <div className="flex items-center gap-2">
+                  {form.cancelled === "Y" && (
+                    <Badge variant="outline" className="border-rose-400 text-rose-600 font-bold">
+                      Trip Cancelled
+                    </Badge>
+                  )}
+                  {form.confirmed === "Y" && (
+                    <Badge variant="outline" className="border-emerald-400 text-emerald-600 font-bold">
+                      Trip Completed
+                    </Badge>
+                  )}
 
-              {/* Save Button */}
-              {form.confirmed !== "Y" && form.cancelled !== "Y" && (
-                <Button
-                  type="button"
-                  onClick={() => handleSave()}
-                  disabled={saving}
-                  className="rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-1 shadow-md inline-flex items-center gap-1.5 transition"
-                >
-                  {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
-                  {saving ? "Saving..." : form.doc_no > 0 ? "Update Ticket" : "Save Ticket"}
-                </Button>
-              )}
+                  {form.doc_no > 0 && form.confirmed !== "Y" && form.cancelled !== "Y" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmModal(form as any);
+                        setConfirmData({
+                          end_meter_reading: form.end_meter_reading || 0,
+                          confirm_date: new Date().toISOString().substring(0, 10),
+                          confirm_remarks: "",
+                        });
+                      }}
+                      className="rounded-full px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+                    >
+                      <CheckCircle2 size={14} />
+                      Complete Trip
+                    </button>
+                  )}
 
-              {/* Close Button */}
-              <button
-                type="button"
-                onClick={() => setViewMode("list")}
-                className="rounded-full border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold px-3 py-1 transition"
-              >
-                Close
-              </button>
+                  {form.doc_no > 0 && form.confirmed !== "Y" && form.cancelled !== "Y" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCancelModal(form as any);
+                        setCancelReason("");
+                      }}
+                      className="rounded-full px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition"
+                    >
+                      <XCircle size={14} />
+                      Cancel Trip
+                    </button>
+                  )}
+
+                  {form.confirmed !== "Y" && form.cancelled !== "Y" && (
+                    <Button
+                      type="button"
+                      onClick={() => handleSave()}
+                      disabled={saving}
+                      className="rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-1 shadow-md inline-flex items-center gap-1.5 transition"
+                    >
+                      {saving ? <RefreshCw size={14} className="animate-spin" /> : <Save size={14} />}
+                      {saving ? "Saving..." : form.doc_no > 0 ? "Update Ticket" : "Save Ticket"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="freight-workspace-tabs">
+                {tripTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      className={`freight-workspace-tab ${active ? "active" : ""}`}
+                      aria-pressed={active}
+                      onClick={() => setActiveTab(tab.key)}
+                    >
+                      <Icon size={14} className={active ? "text-primary" : "text-muted-foreground"} />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
+
+
+          
 
 
           {isReadOnly && (
@@ -1034,7 +1072,7 @@ export const TripTicketPage: React.FC = () => {
           >
 
             {/* Document Header 3-Block Grid (Collapsible) */}
-            {showHeaderDetails && (
+                     {activeTab === "details" && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
                 {/* BLOCK 1: DOCUMENT & VEHICLE DETAILS */}
                 <div className="finance-payment-header-block border border-slate-300 rounded-lg p-2.5 bg-white shadow-2xs space-y-2">
@@ -1672,6 +1710,12 @@ export const TripTicketPage: React.FC = () => {
             {/* =========================================================================
               CONTAINER / CARGO LINES (TP_DOCUMENT_DET)
              ========================================================================= */}
+{/* 
+                       {activeTab === "cargo" && (
+            <div className="border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs mt-1">
+       
+            </div>
+          )}
             <div className="border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs mt-1">
               {/* Table Header Strip */}
               <div className="bg-slate-100 px-3 py-2 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
@@ -2105,9 +2149,25 @@ export const TripTicketPage: React.FC = () => {
                   </span>
                 </div>
               </div>
-            </div>
+            
+            {/*</div> */}
+
+
+
+            <div className={activeTab === "activity" ? "" : "hidden"}>
+  <TripActivityPage
+    key={form.doc_no}
+    docNo={form.doc_no}
+    docType={form.doc_type}
+    vehicleNo={form.vehicle_code}
+    readOnly={isReadOnly}
+    transporters={transporters}
+    locations={locations}
+  />
+</div>
+
           </fieldset>
-        </div>
+                </>
       )}
 
       {/* =========================================================================
