@@ -288,8 +288,8 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
     else if (table.classList.contains("el-listing")) {
       // PAMS Employee Appraisal Listing:  SL | Period | Employee | (Division) | Department | Designation | Rating
       widths = table.classList.contains("el-listing-div")
-        ? ["4%", "8%", "29%", "13%", "15%", "26%", "5%"]
-        : ["4%", "8%", "39%", "17%", "27%", "5%"];
+        ? ["auto", "*", "auto", "auto", "auto", "auto"]
+        : ["auto", "*", "auto", "auto", "auto"];
     } else if (table.classList.contains("pr-items-portrait")) {
       widths = ["28%", "8%", "13%", "13%", "13%", "12%", "13%"];
     } else if (table.classList.contains("pr-items-landscape")) {

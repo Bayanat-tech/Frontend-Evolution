@@ -1,6 +1,4 @@
-// EmployeeListingReport.tsx  (frontend)
-// Same flow as PrRegisterPage: filters -> backend returns report HTML (header + logo from
-// reportHeader / MS_COMPANY) -> shown in PurchaseReportPreview.
+
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
