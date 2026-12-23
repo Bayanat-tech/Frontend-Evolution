@@ -111,12 +111,16 @@ type Notice = { type: "success" | "error"; message: string } | null;
 const FORM_ID = "hr-master-form";
 
 /** DB "value too large" error -> friendly message. */
-function friendlyDbError(message: string): string {
-  const m = message.match(/\(actual:\s*(\d+),\s*maximum:\s*(\d+)\)/i);
-  if (m) return `A field is too long (entered ${m[1]}, maximum ${m[2]} characters). Please shorten it.`;
+/** DB "value too large" error -> friendly message that names the field. */
+function friendlyDbError(message: string, fields: HrMasterField[] = []): string {
+  const size = message.match(/\(actual:\s*(\d+),\s*maximum:\s*(\d+)\)/i);
+  if (size) {
+    const column = message.match(/"([^"]+)"\s*\(actual:/i)?.[1]?.toLowerCase();
+    const label = fields.find((field) => field.name === column)?.label ?? column ?? "A field";
+    return `${label} is too long (entered ${size[1]}, maximum ${size[2]} characters). Please shorten it.`;
+  }
   return message || "Unable to save. Please check the entered values.";
 }
-
 /* ------------------------------------------------------------------ */
 /*  Page                                                               */
 /* ------------------------------------------------------------------ */
@@ -510,7 +514,10 @@ const handleReset = () => {
       setNotice({ type: "success", message: editMode ? "Successfully updated" : "Successfully created" });
       await loadRows(pageIndex, pageSize, false);
     } catch (error) {
-      setNotice({ type: "error", message: friendlyDbError(getErrorMessage(error, `Unable to save ${config.title}`)) });
+setNotice({
+  type: "error",
+  message: friendlyDbError(getErrorMessage(error, `Unable to save ${config.title}`), config.fields),
+});
     } finally {
       setSaving(false);
     }
@@ -637,6 +644,7 @@ const handleReset = () => {
           }
           onSave={saveRecord}
           onCancel={handleCloseForm}
+          
         />
       )}
 

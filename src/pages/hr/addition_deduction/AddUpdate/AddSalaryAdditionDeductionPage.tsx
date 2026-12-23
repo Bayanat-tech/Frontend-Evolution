@@ -74,6 +74,19 @@ const DETAIL_LIMITS = {
   payUnit: 5, // PAY_COMP_ID  VARCHAR2(5)
 } as const;
 
+/* Default Letter Subject for each Doc Type */
+const SUBJECT_BY_DOC_TYPE: Record<string, string> = {
+  ADD: "Salary Addition",
+  DED: "Salary Deduction",
+};
+
+/* Follows the Doc Type, but keeps a subject the user typed themselves */
+const subjectForDocType = (current: string, docType: string) => {
+  const subject = current.trim();
+  const isDefault = subject === "" || Object.values(SUBJECT_BY_DOC_TYPE).includes(subject);
+  return isDefault ? SUBJECT_BY_DOC_TYPE[docType] ?? current : current;
+};
+
 /* NUMBER(18,4) → 14 integer digits + 4 decimals */
 const AMOUNT_MAX = 99999999999999.9999;
 const AMOUNT_DECIMALS = 4;
@@ -115,7 +128,9 @@ const getInitialFormValues = (rowData: any) => {
     addrFrom: normalizeValue(rowData?.addrFrom ?? rowData?.addr_from),
     addrTo: normalizeValue(rowData?.addrTo ?? rowData?.addr_to),
 
-    lettrSubject: normalizeValue(rowData?.lettrSubject ?? rowData?.lettr_subject),
+    lettrSubject: isNew
+      ? SUBJECT_BY_DOC_TYPE.ADD
+      : normalizeValue(rowData?.lettrSubject ?? rowData?.lettr_subject),
     remarks1: normalizeValue(rowData?.remarks1 ?? rowData?.remarks_1),
     remarks2: normalizeValue(rowData?.remarks2 ?? rowData?.remarks_2),
 
@@ -1125,7 +1140,12 @@ export const AddSalaryAdditionDeductionForm = forwardRef<SalaryFormHandle, Props
                     name="docType"
                     value={formik.values.docType}
                     onChange={(e) => {
-                      formik.handleChange(e);
+                      const docType = e.target.value;
+                      formik.setValues((prev) => ({
+                        ...prev,
+                        docType,
+                        lettrSubject: subjectForDocType(prev.lettrSubject, docType),
+                      }));
                       setDetailRows((prev) =>
                         prev.map((row) => ({ ...row, payUnit: "", description: "" })),
                       );
