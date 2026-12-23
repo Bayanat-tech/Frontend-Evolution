@@ -114,7 +114,7 @@ export function buildBtMastersApp(menuTree: MenuNode[]): MenuNode | null {
   const extra:MenuNode[]=[];
   const collect=(nodes:MenuNode[])=>nodes.forEach(node=>{
     if(node.children?.length)collect(node.children);
-    else if(/^\/?wms\/masters?\/gm\/(uom|division|department|country|currency|port|harmonize)\/?$/i.test(node.url_path||''))extra.push({...node,children:undefined});
+    else if(/^\/?wms\/masters?\/gm\/(uom|division|department|country|currency|port|harmonize|principal)\/?$/i.test(node.url_path||''))extra.push({...node,children:undefined});
   });
   menuTree.filter(app=>!isDedicatedMastersApp(app)&&!isBtMastersApp(app)).forEach(app=>collect(app.children||[]));
   if (!sourceApp && !existingBtMasters && !extra.length) return null;
@@ -122,6 +122,21 @@ export function buildBtMastersApp(menuTree: MenuNode[]): MenuNode | null {
   const routes=new Set<string>();
   const remember=(nodes:MenuNode[])=>nodes.forEach(node=>{if(node.children?.length)remember(node.children);else if(node.url_path)routes.add(node.url_path.toLowerCase());});
   remember(children);
+  if (!routes.has("wms/masters/gm/principal")) {
+    const principalNode: MenuNode = {
+      id: "bt-masters-principal",
+      title: "Principal",
+      url_path: "wms/masters/gm/principal",
+      type: "item",
+    };
+    const companyGrp = children.find((node) => normalizeTitle(node.title) === "company masters");
+    if (companyGrp) {
+      companyGrp.children = [...(companyGrp.children || []), principalNode];
+      routes.add("wms/masters/gm/principal");
+    } else {
+      extra.push(principalNode);
+    }
+  }
   const additional=extra.filter(node=>{const key=(node.url_path||'').toLowerCase();if(routes.has(key))return false;routes.add(key);return true;});
   if(additional.length)children.push({id:'default-company-masters',title:'Company masters',type:'group',children:additional});
 
@@ -157,6 +172,8 @@ const btMasterRoutes: Record<string, string> = {
   transporters: "wms/masters/gm/transporter",
   customer: "wms/masters/gm/customer",
   customers: "wms/masters/gm/customer",
+  principal: "wms/masters/gm/principal",
+  principals: "wms/masters/gm/principal",
   forwarder: "wms/masters/gm/forwarder",
   forwarders: "wms/masters/gm/forwarder",
   container: "wms/masters/gm/container",

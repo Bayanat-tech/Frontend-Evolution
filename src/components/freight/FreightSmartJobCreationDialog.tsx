@@ -244,9 +244,6 @@ export const FreightSmartJobCreationDialog: React.FC<{
                   {companyCode}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Upload Oman eCustoms Transfer Request, Shipping Line B/L, or Sea/Air Waybill. The AI engine parses text, validates ISO containers, and creates an official Freight Job.
-              </p>
             </div>
           </div>
           <button

@@ -214,8 +214,6 @@ const AppraiserCommentsTab: React.FC<Props> = ({
             .sort(byDateDesc)[0]?.COMMENT_TEXT
         );
 
-        // Mera latest appraiser comment.
-        // Send back ke baad naye cycle mein purana text nahi dikhana.
         const latestMine = text(
           rows
             .filter(

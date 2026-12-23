@@ -35,6 +35,7 @@ import { useAuth } from "../../state/AuthContext";
 
 export interface TrackerDashboardData {
   lastLevel?: number;
+  workflowStages?: Array<{level:number;taskType:string;maxLevel?:number;label:string;subtitle:string;activeCount:number}>;
   levelCounts?: Record<number, number>;
   summary: {
     activeShipments: number;
@@ -55,6 +56,8 @@ export interface TrackerDashboardData {
   taskPipeline: Record<string, { active: number; on_hold: number; completed: number }>;
   activeHolds: Array<{
     JOB_NO: string;
+    JOB_TYPE?:string;
+    TRANSPORT_MODE?:string;
     PRIN_CODE: string;
     BL_NUMBER: string | null;
     CUST_CODE: string | null;
@@ -77,6 +80,8 @@ export interface TrackerDashboardData {
   };
   doRadar: Array<{
     JOB_NO: string;
+    JOB_TYPE?:string;
+    TRANSPORT_MODE?:string;
     PRIN_CODE: string;
     BL_NUMBER: string | null;
     DO_VALIDITY_DATE: string;
@@ -88,7 +93,10 @@ export interface TrackerDashboardData {
   }>;
   recentActivity: Array<{
     EVENT_ID: string;
+    PRIN_CODE?:string;
     JOB_NO: string;
+    JOB_TYPE?:string;
+    TRANSPORT_MODE?:string;
     EVENT_TYPE: string;
     STAGE_FROM: string | null;
     STAGE_TO: string | null;
@@ -142,12 +150,11 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
     void loadData();
   }, [loadData, refreshKey]);
 
-  const handleOpenJob = (jobNo: string) => {
-    if (onSelectJob) {
-      onSelectJob(jobNo);
-    } else {
-      navigate(`/workspace/freight-sea-import?open=${encodeURIComponent(jobNo)}`);
-    }
+  const handleOpenJob = (row:{JOB_NO:string;PRIN_CODE?:string;JOB_TYPE?:string;TRANSPORT_MODE?:string}) => {
+    if(onSelectJob){onSelectJob(row.JOB_NO);return;}
+    const mode=['A','AIR'].includes(row.TRANSPORT_MODE||'')?'air':['R','L','ROAD','LAND'].includes(row.TRANSPORT_MODE||'')?'road':'sea';
+    const direction=row.JOB_TYPE==='EXP'?'export':row.JOB_TYPE==='IRE'?'import_for_reexport':'import';
+    navigate(`/workspace/fms/freight/freight_${mode}/${direction}?open=${encodeURIComponent(row.JOB_NO)}`,{state:{freightSearchRecord:{record_type:'JOB',job_no:row.JOB_NO,prin_code:row.PRIN_CODE}}});
   };
 
   if (loading && !data) {
@@ -184,8 +191,11 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
     doExpiringCount: 0,
   };
 
-  const activeLastLevel = data?.lastLevel || 7;
-  const activeLevelStages = TRACKER_LEVEL_STAGES.filter((s) => s.level <= activeLastLevel);
+  const activeLastLevel = data?.lastLevel ?? 0;
+  const activeLevelStages = (data?.workflowStages || []).map(stage => ({...stage,
+    icon: TRACKER_LEVEL_STAGES.find(item => item.taskType === stage.taskType)?.icon || FileCheck,
+    color: TRACKER_LEVEL_STAGES.find(item => item.taskType === stage.taskType)?.color || TRACKER_LEVEL_STAGES[0].color,
+  }));
   const levelCounts = data?.levelCounts || {};
 
   const stageCounts = data?.stageCounts || {
@@ -212,26 +222,23 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
   const recentActivity = data?.recentActivity || [];
 
   return (
-    <div className="space-y-6 p-4">
+    <div className="space-y-3.5 p-3">
       {/* ── Top Header / Quick Action ────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-2.5 dark:border-slate-800">
         <div>
           <div className="flex items-center gap-2">
-            <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            <h1 className="text-lg font-extrabold tracking-tight text-[#00378C] dark:text-slate-100">
               Shipment Tracker Command Center
             </h1>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Real-time multi-level operations: Customs Bayan, MOAF Permits, Shipping Line DOs & DC Offloading
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setRefreshKey((k) => k + 1)}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
@@ -239,29 +246,29 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
         </div>
       </div>
 
-      {/* ── 1. Top KPI Metrics Strip ─────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      {/* ── 1. Top KPI Metrics Strip (Compact Finance Style) ──────────────────── */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
         {/* Active Shipments */}
-        <div className="rounded-xl border border-blue-100 bg-gradient-to-br from-blue-50/80 to-white p-4 shadow-sm dark:border-blue-900/30 dark:from-blue-950/20 dark:to-slate-900">
+        <div className="rounded-xl border border-slate-200 border-t-2 border-t-[#00378C] bg-white p-3 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">Active Shipments</span>
-            <Ship className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-blue-300">Active Shipments</span>
+            <Ship className="h-3.5 w-3.5 text-[#00378C] dark:text-blue-400" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 dark:text-slate-100">{summary.activeShipments}</span>
-            <span className="text-[11px] text-blue-600 dark:text-blue-400 font-medium">In Pipeline</span>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-xl font-black text-slate-900 dark:text-slate-100">{summary.activeShipments}</span>
+            <span className="text-[10px] text-[#00378C] dark:text-blue-400 font-semibold">In Pipeline</span>
           </div>
         </div>
 
         {/* Containers Pipeline */}
-        <div className="rounded-xl border border-indigo-100 bg-gradient-to-br from-indigo-50/80 to-white p-4 shadow-sm dark:border-indigo-900/30 dark:from-indigo-950/20 dark:to-slate-900">
+        <div className="rounded-xl border border-slate-200 border-t-2 border-t-indigo-600 bg-white p-3 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">Containers</span>
-            <Boxes className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-indigo-300">Containers</span>
+            <Boxes className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 dark:text-slate-100">{summary.totalContainers}</span>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-xl font-black text-slate-900 dark:text-slate-100">{summary.totalContainers}</span>
+            <span className="text-[10px] text-slate-500 dark:text-slate-400">
               {summary.offloadedContainers} offloaded
             </span>
           </div>
@@ -269,23 +276,23 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
 
         {/* Active Holds */}
         <div
-          className={`rounded-xl border p-4 shadow-sm transition ${
+          className={`rounded-xl border border-t-2 p-3 shadow-2xs transition ${
             summary.activeHolds > 0
-              ? "border-red-200 bg-red-50/80 dark:border-red-900/40 dark:bg-red-950/20"
-              : "border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900"
+              ? "border-red-200 border-t-red-600 bg-red-50/70 dark:border-red-900/40 dark:bg-red-950/20"
+              : "border-slate-200 border-t-slate-400 bg-white dark:border-slate-800 dark:bg-slate-900"
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className={`text-xs font-semibold ${summary.activeHolds > 0 ? "text-red-700 dark:text-red-300" : "text-slate-600 dark:text-slate-400"}`}>
+            <span className={`text-[10px] font-bold uppercase tracking-wider ${summary.activeHolds > 0 ? "text-red-700 dark:text-red-300" : "text-slate-500 dark:text-slate-400"}`}>
               Active Holds
             </span>
-            <ShieldAlert className={`h-4 w-4 ${summary.activeHolds > 0 ? "text-red-600 dark:text-red-400 animate-pulse" : "text-slate-400"}`} />
+            <ShieldAlert className={`h-3.5 w-3.5 ${summary.activeHolds > 0 ? "text-red-600 dark:text-red-400 animate-pulse" : "text-slate-400"}`} />
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className={`text-2xl font-black ${summary.activeHolds > 0 ? "text-red-700 dark:text-red-400" : "text-slate-900 dark:text-slate-100"}`}>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className={`text-xl font-black ${summary.activeHolds > 0 ? "text-red-700 dark:text-red-400" : "text-slate-900 dark:text-slate-100"}`}>
               {summary.activeHolds}
             </span>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-[10px] text-slate-500">
               {summary.activeHolds > 0 ? "Requires action" : "Clear"}
             </span>
           </div>
@@ -351,12 +358,12 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
             <Layers className="h-4 w-4 text-blue-600" />
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Live Stage Funnel</h2>
           </div>
-          <span className="text-xs text-slate-500">{activeLastLevel}-Stage Configured Milestone Flow</span>
+          <span className="text-xs text-slate-500">{activeLevelStages.length} Stage Types / Up to {activeLastLevel} Levels</span>
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
           {activeLevelStages.map((stage) => {
-            const count = Number(levelCounts[stage.level] ?? 0);
+            const count = Number(stage.activeCount ?? 0);
             const Icon = stage.icon;
             return (
               <div
@@ -365,7 +372,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    L{stage.level}
+                    L{stage.level}{stage.maxLevel && stage.maxLevel!==stage.level?`-${stage.maxLevel}`:""}
                   </span>
                   <Icon className="h-4 w-4 opacity-75" />
                 </div>
@@ -476,7 +483,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
                   {activeHolds.map((h, i) => (
                     <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                       <td className="py-2.5">
-                        <div className="font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer" onClick={() => handleOpenJob(h.JOB_NO)}>
+                        <div className="font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer" onClick={() => handleOpenJob(h)}>
                           {h.JOB_NO}
                         </div>
                         <div className="text-[11px] text-slate-400">{h.BL_NUMBER || "No BL"}</div>
@@ -498,7 +505,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
                       <td className="py-2.5 text-right">
                         <button
                           type="button"
-                          onClick={() => handleOpenJob(h.JOB_NO)}
+                          onClick={() => handleOpenJob(h)}
                           className="rounded bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:bg-blue-950 dark:text-blue-300"
                         >
                           Resolve
@@ -544,7 +551,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
                   {doRadar.map((row, i) => (
                     <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
                       <td className="py-2.5">
-                        <div className="font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer" onClick={() => handleOpenJob(row.JOB_NO)}>
+                        <div className="font-bold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer" onClick={() => handleOpenJob(row)}>
                           {row.JOB_NO}
                         </div>
                         <div className="text-[11px] text-slate-400">{row.BL_NUMBER || "N/A"}</div>
@@ -564,7 +571,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
                       <td className="py-2.5 text-right">
                         <button
                           type="button"
-                          onClick={() => handleOpenJob(row.JOB_NO)}
+                          onClick={() => handleOpenJob(row)}
                           className="rounded bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
                         >
                           View
@@ -648,7 +655,7 @@ export function FreightTrackerDashboardPanel({ onSelectJob }: { onSelectJob?: (j
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-bold text-slate-900 dark:text-slate-100">
                           Job:{" "}
-                          <span className="text-blue-600 hover:underline cursor-pointer" onClick={() => handleOpenJob(evt.JOB_NO)}>
+                          <span className="text-blue-600 hover:underline cursor-pointer" onClick={() => handleOpenJob(evt)}>
                             {evt.JOB_NO}
                           </span>
                         </span>

@@ -11,6 +11,10 @@ export type MenuNode = {
 };
 
 export type UserProfile = {
+  user_type?: "INTERNAL" | "CUSTOMER";
+  USER_TYPE?: "INTERNAL" | "CUSTOMER";
+  prin_code?: string;
+  cust_code?: string;
   isPlatformAdmin?: boolean;
   platformAccess?: { loginid:string;scope:"ALL"|"SCOPED";tenants:string[] };
   platformPolicyVersion?: number;
@@ -24,6 +28,8 @@ export type UserProfile = {
   LOGINID1?: string;
   company_code?: string;
   COMPANY_CODE?: string;
+  user_secret?: string;
+  USER_SECRET?: string;
   company_name?: string;
   COMPANY_NAME?: string;
   company_logo?: string;

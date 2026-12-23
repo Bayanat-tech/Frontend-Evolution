@@ -23,6 +23,7 @@ type FreightAttachment = {
   USER_FILE_NAME?: string;
   MODULES?: string;
   FILE_TYPE?: string;
+  CREATED_BY?: string;
 };
 
 type Props = {
@@ -36,11 +37,13 @@ type Props = {
   context: FreightAttachmentContext;
   loginId: string;
   readOnly?: boolean;
+  isAdmin?: boolean;
+  onUploaded?: () => void;
 };
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-export function FreightAttachmentDialog({ open, onClose, title, companyCode, prinCode, jobNo, docNr = "", context, loginId, readOnly }: Props) {
+export function FreightAttachmentDialog({ open, onClose, title, companyCode, prinCode, jobNo, docNr = "", context, loginId, readOnly, isAdmin, onUploaded }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { toast } = useToast();
   const [files, setFiles] = useState<FreightAttachment[]>([]);
@@ -106,7 +109,7 @@ export function FreightAttachmentDialog({ open, onClose, title, companyCode, pri
       const savedRows: FreightAttachment[] = [];
       const requestNumber = context === "DOC" ? `${jobNo}-${docNr}` : jobNo;
       for (const file of incoming) {
-        const fileUrl = await uploadAccountFile(file, requestNumber, context === "DOC" ? "FRT_JOB_DOC" : "FRT_JOB");
+        const fileUrl = await uploadAccountFile(file, requestNumber, context === "DOC" ? "FRT_JOB_DOC" : "FRT_JOB", context === "DOC" ? {job_no:jobNo,prin_code:prinCode,doc_nr:docNr} : undefined);
         const saveResponse = await api.post<{ success?: boolean; data?: { sr_no?: number } }>("/api/freight/attachments/save", {
           file: {
             company_code: companyCode,
@@ -142,6 +145,7 @@ export function FreightAttachmentDialog({ open, onClose, title, companyCode, pri
         });
       }
       setFiles((current) => [...savedRows, ...current]);
+      onUploaded?.();
       notify({ type: "success", text: "Attachments uploaded." });
     } catch (error: any) {
       notify({ type: "error", text: error?.response?.data?.details || error?.response?.data?.message || "Unable to upload attachments." });
@@ -167,6 +171,7 @@ export function FreightAttachmentDialog({ open, onClose, title, companyCode, pri
     try {
       await api.post("/api/freight/attachments/delete", attachmentKeyPayload(file, { user_id: loginId }));
       setFiles((current) => current.filter((item) => fileKey(item) !== fileKey(file)));
+      onUploaded?.();
       notify({ type: "success", text: "Attachment deleted." });
     } catch (error: any) {
       notify({ type: "error", text: error?.response?.data?.details || error?.response?.data?.message || "Unable to delete attachment." });
@@ -260,12 +265,12 @@ export function FreightAttachmentDialog({ open, onClose, title, companyCode, pri
                                 <Button size="sm" type="button" onClick={() => void renameFile(file)}>Save</Button>
                                 <Button size="icon" type="button" variant="ghost" onClick={() => setEditingKey("")}><X size={14} /></Button>
                               </>
-                            ) : (
+                            ) : (isAdmin || !file.CREATED_BY || String(file.CREATED_BY).trim().toUpperCase() === String(loginId || "").trim().toUpperCase()) && !readOnly ? (
                               <>
-                                <Button size="icon" type="button" variant="ghost" onClick={() => { setEditingKey(key); setEditName(text(file.USER_FILE_NAME || file.ORG_FILE_NAME)); }} title="Rename"><Pencil size={14} /></Button>
-                                <Button size="icon" type="button" variant="ghost" onClick={() => void deleteFile(file)} title="Delete"><Trash2 size={14} /></Button>
+                                <Button size="icon" variant="ghost" type="button" onClick={() => { setEditingKey(key); setEditName(text(file.USER_FILE_NAME || file.ORG_FILE_NAME)); }} title="Rename"><Pencil size={14} /></Button>
+                                <Button size="icon" variant="ghost" type="button" onClick={() => void deleteFile(file)} title="Delete"><Trash2 size={14} /></Button>
                               </>
-                            )}
+                            ) : null}
                           </div>
                         </td>
                       </tr>

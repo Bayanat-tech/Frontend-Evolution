@@ -323,8 +323,8 @@ const AppraisalViewTabsPage: React.FC = () => {
   const [userFlowLevel, setUserFlowLevel] = useState<number>(0);
   const APPROVER_IDS = ["2018030473", "2010090086", "2010080001", "2021060535"];
   const [weightageConfig] = useState<WeightageConfig>({
-  taskPct: 70, charPct: 30, goalPct: 0, skillPct: 0, isHrDefined: false,
-});
+    taskPct: 70, charPct: 30, goalPct: 0, skillPct: 0, isHrDefined: false,
+  });
 
   const taskRowsRef = useRef<Row[]>([]);
   const charRowsRef = useRef<Row[]>([]);
@@ -377,10 +377,10 @@ const AppraisalViewTabsPage: React.FC = () => {
       if (!prefetchedRow) setLoading(true); else setBackgroundRefreshing(true);
       try {
         const fallbackPeriod = prefetchedRow ? text(prefetchedRow.PERIOD_NUMBER) : "";
-       const [flowRes, historyRes] = await Promise.all([
-  pamsSelect({ parameter: "get_appraisal_flow_level", loginid, code1: docNo }),
-  pamsSelect({ parameter: "get_appraisal_flow_with_name", loginid, code1: docNo }),
-]);
+        const [flowRes, historyRes] = await Promise.all([
+          pamsSelect({ parameter: "get_appraisal_flow_level", loginid, code1: docNo }),
+          pamsSelect({ parameter: "get_appraisal_flow_with_name", loginid, code1: docNo }),
+        ]);
         const docPeriod = text(flowRes[0]?.PERIOD_NUMBER) || fallbackPeriod;
         setPeriodNumber(docPeriod);
 
@@ -462,7 +462,7 @@ const AppraisalViewTabsPage: React.FC = () => {
 
       if (!appraiseeComment && appraiseeRows.length > 0) {
         appraiseeComment = String(appraiseeRows[0].COMMENT_TEXT || "").trim();
-appraiseeCommentRef.current = { text: appraiseeComment };
+        appraiseeCommentRef.current = { text: appraiseeComment };
       }
       if (!appraiserComment && appraiserRows.length > 0) {
         appraiserComment = String(appraiserRows[0].COMMENT_TEXT || "").trim();
@@ -472,24 +472,39 @@ appraiseeCommentRef.current = { text: appraiseeComment };
       console.error("Failed to load comments for validation:", error);
     }
 
-    const isCommentExempt = COMMENT_EXEMPT_IDS.includes(loginid.trim());
-if (!isCommentExempt) {
-  if (isEmployee) {
-    if (!appraiseeComment) missing.push("Comments — Appraisee comment is required");
-  } else {
-    if (!appraiserComment) missing.push("Comments — Appraiser comment is required");
-  }
-}
-return missing;
+    let mustComment = !COMMENT_EXEMPT_IDS.includes(loginid.trim());
+    if (!mustComment) {
+      try {
+        const dh = await pamsSelect({
+          parameter: "check_dept_head_comment",
+          loginid,
+          code1: companyCode,
+          code2: docNo,
+        });
+        mustComment = (dh?.length ?? 0) > 0;
+      } catch (error) {
+        console.error("Dept head check failed:", error);
+        mustComment = true;
+      }
+    }
+
+    if (mustComment) {
+      if (isEmployee) {
+        if (!appraiseeComment) missing.push("Comments — Appraisee comment is required");
+      } else {
+        if (!appraiserComment) missing.push("Comments — Appraiser comment is required");
+      }
+    }
+    return missing;
   };
 
-    const saveComment = async (type: "APPRAISER" | "APPRAISEE", commentText: string) => {
+  const saveComment = async (type: "APPRAISER" | "APPRAISEE", commentText: string) => {
     await pamsSave({
       parameter: "save_appraisal_comment",
       loginid,
       val1s1: docNo,
       val1s2: employeeCode,
-      val1s3: "0", 
+      val1s3: "0",
       val1s4: type,
       val1s5: commentText,
     });
@@ -497,6 +512,9 @@ return missing;
 
 
   const runAction = async (action: "D" | "S" | "A" | "R", reason = "") => {
+    if (!user?.user_secret) {
+      throw new Error("Session secret missing, please login again.");
+    }
     if (action === "D" || action === "S" || action === "A") {
       const allRows = [
         ...taskRowsRef.current,
@@ -532,13 +550,14 @@ return missing;
       val1s2: employeeCode,
       val1s3: action,
       val1s4: action === "R" ? reason : "",
+      val1s5: user?.user_secret || "",
       val1n1: ratingToSend,
     });
 
     const msg =
       action === "D" ? "Saved as draft" :
-      action === "S" ? "Submitted successfully" :
-      action === "A" ? "Approved successfully" : "Rejected successfully";
+        action === "S" ? "Submitted successfully" :
+          action === "A" ? "Approved successfully" : "Rejected successfully";
     setNotice({ type: "success", message: msg });
     setTimeout(() => navigate(-1), 900);
   };
@@ -559,31 +578,31 @@ return missing;
   };
 
   const handleValidatedAction = async (action: "S" | "A") => {
-  if (isReadOnly) return;
-  if (!beginBusy(action)) return;
-  setNotice(null);
-  try {
-    const missing = await validateBeforeSubmit();
-    if (missing.length > 0) {
+    if (isReadOnly) return;
+    if (!beginBusy(action)) return;
+    setNotice(null);
+    try {
+      const missing = await validateBeforeSubmit();
+      if (missing.length > 0) {
+        setNotice({
+          type: "warning",
+          message:
+            `Please fill before ${action === "S" ? "submitting" : "approving"}: ` +
+            missing.join(" | "),
+        });
+        return;
+      }
+      await runAction(action);
+    } catch (error) {
+      console.error("Validated action error:", error);
       setNotice({
-        type: "warning",
-        message:
-          `Please fill before ${action === "S" ? "submitting" : "approving"}: ` +
-          missing.join(" | "),
+        type: "error",
+        message: error instanceof Error ? error.message : "Something went wrong. Please try again.",
       });
-      return;
+    } finally {
+      endBusy();
     }
-    await runAction(action);
-  } catch (error) {
-    console.error("Validated action error:", error);
-    setNotice({
-      type: "error",
-      message: error instanceof Error ? error.message : "Something went wrong. Please try again.",
-    });
-  } finally {
-    endBusy();
-  }
-};
+  };
 
   const openRejectDialog = () => {
     setRejectReason("");
@@ -643,6 +662,10 @@ return missing;
   };
 
   const handleSentBack = async () => {
+    if (!user?.user_secret) {
+      setNotice({ type: "error", message: "Session secret missing, please login again." });
+      return;
+    }
     if (isReadOnly) return;
 
     if (!sentBackReason.trim()) {
@@ -653,6 +676,7 @@ return missing;
       setNotice({ type: "warning", message: "Please select a level to send back to!" });
       return;
     }
+
     const selectedLevel = sentBackLevels.find(
       (item) => String(item.LEVEL_NO) === String(sentBackLevel)
     );
@@ -681,7 +705,7 @@ return missing;
         code3: String(selectedLevel.LEVEL_NO),
         code4: selectedLevel.EMPLOYEE_CODE_ID,
         code5: sentBackReason.trim(),
-        code6: periodNumber,
+        code6: `${periodNumber}|${user?.user_secret || ""}`,
         number1: finalRating ?? 0,
       });
 
@@ -701,11 +725,11 @@ return missing;
   };
 
   const handleAppraiserCommentChange = useCallback((val: string) => {
-  appraiserCommentRef.current = { text: val };
-}, []);
-const handleAppraiseeCommentChange = useCallback((val: string) => {
-  appraiseeCommentRef.current = { text: val };
-}, []);
+    appraiserCommentRef.current = { text: val };
+  }, []);
+  const handleAppraiseeCommentChange = useCallback((val: string) => {
+    appraiseeCommentRef.current = { text: val };
+  }, []);
   const handleReportClose = useCallback(() => setShowReportModal(false), []);
 
   if (loading) {
@@ -784,7 +808,7 @@ const handleAppraiseeCommentChange = useCallback((val: string) => {
                   type="button"
                   className={BTN_BLUE}
                   style={ACTION_BTN}
-                 onClick={() => { scrollTop(); void handleValidatedAction("S"); }}
+                  onClick={() => { scrollTop(); void handleValidatedAction("S"); }}
                 >
                   {savingAction === "S"
                     ? <Loader2 size={ICON_SIZE} className="animate-spin" />

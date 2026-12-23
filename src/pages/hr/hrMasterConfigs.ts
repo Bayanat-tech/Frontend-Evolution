@@ -248,28 +248,39 @@ export const hrMasterConfigs: Record<string, HrMasterConfig> = {
     source: "dynamic",
     mutationMode: "column90",
     listQuery: fullList("MST_HR_Main_Bank"),
-    buildSave: (form, context) => ({
-      parameter: "mst_hr_main_bank_ins_upd",
-      loginid: context.loginid,
-      val1s1: context.companyCode,
-      val1s2: form._edit_key ? String(form._edit_key) : text(form, "main_bank_code"),
-      val1s18: form._edit_key ? text(form, "main_bank_code") : "",
-      val1s3: text(form, "main_bank_name"),
-      val1s4: text(form, "main_bank_short_name"),
-      val1s5: text(form, "main_bank_addr1"),
-      val1s6: text(form, "main_bank_addr2"),
-      val1s7: text(form, "main_bank_addr3"),
-      val1s8: text(form, "country_code"),
-      val1s9: text(form, "phone"),
-      val1s10: text(form, "fax"),
-      val1s11: text(form, "email"),
-      val1s12: text(form, "current_acc_code"),
-      val1s13: text(form, "payer_bk_short_name"),
-      val1s14: text(form, "remarks"),
-      val1s15: text(form, "payer_ac_iban"),
-      val1s16: text(form, "status", "A"),
-      val1s17: text(form, "bk_bic_swift"),
-    }),
+    buildSave: (form, context) => {
+      const code = text(form, "main_bank_code").trim().toUpperCase();
+      const oldCode = form._edit_key ? String(form._edit_key) : "";
+
+      const duplicate = context.rows.some((row) => {
+        const existing = text(row, "main_bank_code");
+        return existing !== oldCode && existing.trim().toUpperCase() === code;
+      });
+      if (duplicate) throw new Error(`Bank code ${code} already exists`);
+
+      return {
+        parameter: "mst_hr_main_bank_ins_upd",
+        loginid: context.loginid,
+        val1s1: context.companyCode,
+        val1s2: oldCode || code,
+        val1s18: oldCode ? code : "",
+        val1s3: text(form, "main_bank_name"),
+        val1s4: text(form, "main_bank_short_name"),
+        val1s5: text(form, "main_bank_addr1"),
+        val1s6: text(form, "main_bank_addr2"),
+        val1s7: text(form, "main_bank_addr3"),
+        val1s8: text(form, "country_code"),
+        val1s9: text(form, "phone"),
+        val1s10: text(form, "fax"),
+        val1s11: text(form, "email"),
+        val1s12: text(form, "current_acc_code"),
+        val1s13: text(form, "payer_bk_short_name"),
+        val1s14: text(form, "remarks"),
+        val1s15: text(form, "payer_ac_iban"),
+        val1s16: text(form, "status", "A"),
+        val1s17: text(form, "bk_bic_swift"),
+      };
+    },
     buildDelete: (row, context) => ({
       parameter: "MST_HR_DEL_MAIN_BANK",
       loginid: context.loginid,
@@ -386,28 +397,46 @@ hrbank: {
     source: "dynamic",
     mutationMode: "column90",
     listQuery: fullList("HR_SPONSOR_SELECT"),
-    buildSave: (form, context) => ({
-      parameter: "hr_sponsor_ins_upd",
-      loginid: context.loginid,
-      val1s1: context.companyCode,
-      val1s2: text(form, "sponsor_code"),
-      val1s3: text(form, "sponsor_name"),
-      val1s4: text(form, "sponsor_short_name"),
-      val1s5: text(form, "trade_license_no"),
-      val1s6: dateText(form, "trade_license_exp_date"),
-      val1s7: text(form, "sponsor_address1"),
-      val1s8: text(form, "sponsor_address2"),
-      val1s9: text(form, "country_code"),
-      val1s10: text(form, "sponsor_labor_no"),
-      val1s11: text(form, "sponsor_immgr_no"),
-      val1s12: dateText(form, "sponsor_immgr_dt"),
-      val1s13: text(form, "labour_card_blocked", "N"),
-      val1s14: text(form, "blocked_reason"),
-      val1s15: text(form, "remarks"),
-      val1s16: text(form, "status", "A"),
-      val1n1: num(form, "no_of_visa") || 0,
-      val1n2: num(form, "no_of_visit_visa") || 0,
-    }),
+    autoGenerateKey: true, // next number is filled in when the Add form opens
+    buildSave: (form, context) => {
+      const oldCode = form._edit_key ? String(form._edit_key) : "";
+      const code = oldCode || text(form, "sponsor_code").trim();
+
+      if (!code) throw new Error("Sponsor code is missing. Close the form and click Add again.");
+      if (!oldCode) {
+        // New codes must be a number above zero; older codes can still be edited
+        if (!/^\d+$/.test(code) || Number(code) === 0) throw new Error("Sponsor code must be a valid number");
+
+        const duplicate = context.rows.some((row) => {
+          const existing = text(row, "sponsor_code").trim();
+          return existing !== "" && (existing === code || Number(existing) === Number(code));
+        });
+        if (duplicate) throw new Error(`Sponsor code ${code} already exists`);
+      }
+
+      return {
+        parameter: "hr_sponsor_ins_upd",
+        loginid: context.loginid,
+        val1s1: context.companyCode,
+        val1s2: code,
+        val1s3: text(form, "sponsor_name"),
+        val1s4: text(form, "sponsor_short_name"),
+        val1s5: text(form, "trade_license_no"),
+        val1s6: dateText(form, "trade_license_exp_date"),
+        val1s7: text(form, "sponsor_address1"),
+        val1s8: text(form, "sponsor_address2"),
+        val1s9: text(form, "country_code"),
+        val1s10: text(form, "sponsor_labor_no"),
+        val1s11: text(form, "sponsor_immgr_no"),
+        val1s12: dateText(form, "sponsor_immgr_dt"),
+        val1s13: text(form, "labour_card_blocked", "N"),
+        val1s14: text(form, "blocked_reason"),
+        val1s15: text(form, "remarks"),
+        val1s16: text(form, "status", "A"),
+        val1n1: num(form, "no_of_visa") || 0,
+        val1n2: num(form, "no_of_visit_visa") || 0,
+      };
+    },
     buildDelete: (row, context) => ({
       parameter: "MST_HR_DEL_SPONSOR",
       loginid: context.loginid,
@@ -416,7 +445,7 @@ hrbank: {
     }),
     fields: [
       // General
-      { name: "sponsor_code", label: "Sponsor Code", required: true, disabledOnEdit: true, width: 150, section: "General" },
+      { name: "sponsor_code", label: "Sponsor Code", required: true, autoGenerated: true, disabledOnEdit: true, width: 150, section: "General" },
       { name: "sponsor_name", label: "Sponsor Name", required: true, width: 280, colSpan: 2, section: "General" },
       { name: "sponsor_short_name", label: "Short Name", width: 140, section: "General" },
       { name: "country_code", label: "Country", width: 120, ...countryDropdown, section: "General" },
@@ -512,7 +541,7 @@ hrbank: {
     }),
     fields: [
       { name: "religion_code", label: "Religion Code", autoGenerated: true, disabledOnEdit: true, width: 150, section: "General" },
-      { name: "religion_name", label: "Religion Name", required: true, width: 260, colSpan: 2, section: "General" },
+      { name: "religion_name", label: "Religion Name", required: true, width: 260, maxLength: 50, colSpan: 2, section: "General" },
       { name: "religion_short_name", label: "Short Name", width: 140, section: "General" },
       { name: "status", label: "Status", type: "select", options: activeInactive, width: 120, section: "General" },
       { name: "remarks", label: "Remarks", width: 260, colSpan: 2, section: "General" },
@@ -672,8 +701,8 @@ hrbank: {
       code2: text(row, "lang_code"),
     }),
     fields: [
-      { name: "lang_code", label: "Language Code", required: true, disabledOnEdit: true, width: 150, section: "General" },
-      { name: "lang_desc", label: "Language Name", required: true, width: 280, colSpan: 2, section: "General" },
+{ name: "lang_code", label: "Language Code", required: true, autoGenerated: true, disabledOnEdit: true, width: 150, section: "General" },
+{ name: "lang_desc", label: "Language Name", required: true, width: 280, maxLength: 50, colSpan: 2, section: "General" },
       { name: "lang_short_desc", label: "Short Name", width: 170, section: "General" },
       { name: "status", label: "Status", required:true, type: "select", options: activeInactive, width: 120, section: "General" },
       { name: "remarks", label: "Remarks", width: 280, colSpan: 2, section: "General" },
@@ -694,17 +723,36 @@ hrbank: {
     source: "dynamic",
     listQuery: dynamicList("MST_HR_MS_HR_SKILLS", true),
     autoGenerateKey: true,
-    buildSave: (form, context) => ({
-      parameter: "MST_HR_SKILLS",
-      loginid: context.loginid,
-      val1s1: context.companyCode,
-      val1s2: text(form, "skill_code"),
-      val1s3: text(form, "skill_desc"),
-      val1s4: text(form, "skill_short_desc"),
-      val1s5: text(form, "skill_category"),
-      val1s6: text(form, "remarks"),
-      val1s7: text(form, "status", "A"),
-    }),
+    buildSave: (form, context) => {
+      const normalize = (value: string) => value.trim().toUpperCase();
+      const code = text(form, "skill_code");
+      const desc = text(form, "skill_desc").trim();
+      const oldCode = form._edit_key ? String(form._edit_key) : "";
+
+      if (!code.trim()) throw new Error("Skill code is missing. Close the form and click Add again.");
+      if (!desc) throw new Error("Skill description is required");
+
+      // On edit, do not compare the record with itself
+      const others = context.rows.filter((row) => !oldCode || text(row, "skill_code") !== oldCode);
+      if (others.some((row) => normalize(text(row, "skill_code")) === normalize(code))) {
+        throw new Error(`Skill code ${code} already exists`);
+      }
+      if (others.some((row) => normalize(text(row, "skill_desc")) === normalize(desc))) {
+        throw new Error(`Skill "${desc}" already exists`);
+      }
+
+      return {
+        parameter: "MST_HR_SKILLS",
+        loginid: context.loginid,
+        val1s1: context.companyCode,
+        val1s2: code,
+        val1s3: desc,
+        val1s4: text(form, "skill_short_desc"),
+        val1s5: text(form, "skill_category"),
+        val1s6: text(form, "remarks"),
+        val1s7: text(form, "status", "A"),
+      };
+    },
     buildDelete: (row, context) => ({
       parameter: "MST_HR_SKILLS_DELETE",
       loginid: context.loginid,
@@ -712,7 +760,7 @@ hrbank: {
       code2: text(row, "skill_code"),
     }),
     fields: [
-      { name: "skill_code", label: "Skill Code", required: true, disabledOnEdit: true, width: 140, section: "General" },
+      { name: "skill_code", label: "Skill Code", required: true, autoGenerated: true, disabledOnEdit: true, width: 140, section: "General" },
       { name: "skill_desc", label: "Skill Description", required: true, width: 280, colSpan: 2, section: "General" },
       { name: "skill_short_desc", label: "Short Description", width: 170, section: "General" },
       {

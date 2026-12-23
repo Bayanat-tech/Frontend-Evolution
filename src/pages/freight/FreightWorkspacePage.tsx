@@ -24,7 +24,6 @@ import { FreightProQueuePage } from "./FreightProQueuePage";
 import { FreightDcStationPage } from "./FreightDcStationPage";
 import { FreightCustomerPortalPage } from "./FreightCustomerPortalPage";
 import { FreightNotificationDrawer } from "./FreightNotificationDrawer";
-import { FreightTrackerSettingsDialog } from "./FreightTrackerSettingsDialog";
 import { Settings } from "lucide-react";
 
 type FreightProcess = "enquiry" | "rfq" | "quotation";
@@ -75,7 +74,8 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [navError,setNavError]=useState("");
+  const [navRetry,setNavRetry]=useState(0);
   const [userNav, setUserNav] = useState<{
     user_team?: string;
     allowed_dashboard_tabs?: string[];
@@ -86,6 +86,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
 
   useEffect(() => {
     let active = true;
+    setUserNav(null);setNavError("");
     api
       .post<{ success?: boolean; data?: any }>("/api/freight/tracker/user-nav", {
         company_code: companyCode,
@@ -93,7 +94,8 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
         flow_code: "NORMAL_IMPORT",
       })
       .then((res) => {
-        if (!active || !res.data?.success || !res.data?.data) return;
+        if (!active) return;
+        if(!res.data?.success || !res.data?.data)throw new Error("Unable to load Freight permissions.");
         const nav = res.data.data;
         setUserNav(nav);
         if (nav.default_dashboard_tab) {
@@ -103,16 +105,18 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
           setActiveView("dashboard");
         }
       })
-      .catch(() => {});
+      .catch(error=>{if(active)setNavError(error?.response?.data?.message || "Unable to load Freight permissions.");});
     return () => {
       active = false;
     };
-  }, [companyCode, loginId]);
+  }, [companyCode, loginId, navRetry]);
 
-  const allowedDashTabs = userNav?.allowed_dashboard_tabs || ["tracker", "pro-queue", "dc-station", "commercial"];
-  const canControlCenter = userNav?.can_access_control_center ?? true;
+  const allowedDashTabs = userNav?.allowed_dashboard_tabs || [];
+  const canControlCenter = userNav?.can_access_control_center === true;
   const canManageSettings = userNav?.can_manage_settings ?? false;
 
+  if(!userNav)return <section className="p-6 text-sm" role={navError?"alert":"status"}>{navError || "Loading Freight permissions..."}{navError&&<button className="ml-3 underline" onClick={()=>setNavRetry(n=>n+1)}>Retry</button>}</section>;
+  if(!allowedDashTabs.length)return <section className="p-6 text-sm">No dashboard tabs are enabled for your assigned screens. Use an enabled screen from the menu.</section>;
   return (
     <section className="freight-workspace-home">
       <div className="freight-workspace-toolbar">
@@ -139,24 +143,12 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
         )}
       </div>
       {activeView === "dashboard" && (
-          <div className="flex items-center gap-3">
-            <FreightNotificationDrawer />
-            {canManageSettings && (
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                title="Milestone Notifications & Mail Admin Settings"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold shadow-2xs transition-all dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
-              >
-                <Settings size={14} className="text-slate-500" />
-                <span>Mail & Alert Admin</span>
-              </button>
-            )}
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
             <div className="flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-medium dark:border-slate-800 dark:bg-slate-800">
               {allowedDashTabs.includes("customer-portal") && (
                 <button
                   type="button"
-                  className={`rounded-md px-3 py-1 transition ${
+                  className={`rounded-md px-2.5 py-1 transition whitespace-nowrap ${
                     dashboardTab === "customer-portal"
                       ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -169,7 +161,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
               {allowedDashTabs.includes("tracker") && (
                 <button
                   type="button"
-                  className={`rounded-md px-3 py-1 transition ${
+                  className={`rounded-md px-2.5 py-1 transition whitespace-nowrap ${
                     dashboardTab === "tracker"
                       ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -182,7 +174,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
               {allowedDashTabs.includes("pro-queue") && (
                 <button
                   type="button"
-                  className={`rounded-md px-3 py-1 transition ${
+                  className={`rounded-md px-2.5 py-1 transition whitespace-nowrap ${
                     dashboardTab === "pro-queue"
                       ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -195,7 +187,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
               {allowedDashTabs.includes("dc-station") && (
                 <button
                   type="button"
-                  className={`rounded-md px-3 py-1 transition ${
+                  className={`rounded-md px-2.5 py-1 transition whitespace-nowrap ${
                     dashboardTab === "dc-station"
                       ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -208,7 +200,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
               {allowedDashTabs.includes("commercial") && (
                 <button
                   type="button"
-                  className={`rounded-md px-3 py-1 transition ${
+                  className={`rounded-md px-2.5 py-1 transition whitespace-nowrap ${
                     dashboardTab === "commercial"
                       ? "bg-white text-blue-700 shadow-sm font-bold dark:bg-slate-700 dark:text-blue-300"
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-400"
@@ -222,6 +214,8 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
             {dashboardTab === "commercial" && allowedDashTabs.includes("commercial") && (
               <FreightFilterBar year={year} month={month} onYear={setYear} onMonth={setMonth} onRefresh={() => setRefreshKey(k => k + 1)} />
             )}
+            <FreightNotificationDrawer />
+
           </div>
         )}
       </div>
@@ -240,9 +234,7 @@ export function FreightWorkspacePage({ target }: { target?: FreightWorkspaceTarg
       ) : (
         <FreightControlCenter target={target} />
       )}
-      {canManageSettings && (
-        <FreightTrackerSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      )}
+
     </section>
   );
 }
@@ -502,7 +494,7 @@ function FreightControlCenter({ target: _target }: { target?: FreightWorkspaceTa
           </table>
         </div>
       </div>
-    
+
     </section>
   );
 

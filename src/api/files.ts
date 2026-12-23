@@ -83,11 +83,12 @@ export async function getFreightAccountFiles(requestNumber: string) {
   return (response.data.data || []).map(normalizeFile);
 }
 
-export async function uploadAccountFile(file: File, requestNumber: string, type: string) {
+export async function uploadAccountFile(file: File, requestNumber: string, type: string, shipment?: {job_no:string;prin_code:string;doc_nr:string}) {
   const formData = new FormData();
   formData.append("file", file);
   formData.append("request_number", requestNumber);
   formData.append("type", type);
+  if(shipment)for(const [key,value] of Object.entries(shipment))formData.append(key,value);
 
   const response = await api.post<ApiResponse<string>>("/api/files/uploadFileAf", formData, {
     headers: { "Content-Type": "multipart/form-data" },
