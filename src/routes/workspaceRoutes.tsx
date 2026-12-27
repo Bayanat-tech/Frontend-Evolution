@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from "react";
+import { PageLoader } from "../components/ui/PageLoader";
 import { PlatformAdminPage } from "../pages/security/PlatformAdminPage";
 import type { MenuNode } from "../types/auth";
 import { AccountWiseBudgetPage } from "../pages/finance/AccountWiseBudgetPage";
@@ -299,7 +300,12 @@ export function resolveWorkspaceRoute(context: WorkspaceRouteContext) {
   if (context.pathname.endsWith("/platform-admin")) return <PlatformAdminPage />;
   const route = workspaceRoutes.find((item) => item.match(context));
   const element = route?.element(context);
-  return element ? <Fragment key={getWorkspaceRouteKey(context)}>{element}</Fragment> : null;
+  return element ? (
+    <Fragment key={getWorkspaceRouteKey(context)}>
+      <PageLoader />
+      {element}
+    </Fragment>
+  ) : null;
 }
 
 /* ============================================================================
