@@ -66,7 +66,7 @@ export function TripActivityPage({ docNo, docType, vehicleNo, readOnly, transpor
     setStatus("loading");
     try {
       const res = await getDynamicLookup({
-        loginid: user?.loginid, parameter: "TMS_OP_TRIP_ACTIVITY_DET",
+        loginid: user?.loginid, parameter: "TMS_OP_TRIP_ACTIVITY",
         code1: company, code2: String(docNo), code3: docType,
       });
       setLines(((res as object[]) || []).map((r) => ({ ...upper(r), _key: newKey() })));

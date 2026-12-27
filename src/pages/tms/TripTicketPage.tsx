@@ -1710,14 +1710,7 @@ const [activeTab, setActiveTab] = useState<"details" | "activity">("details");
             {/* =========================================================================
               CONTAINER / CARGO LINES (TP_DOCUMENT_DET)
              ========================================================================= */}
-{/* 
-                       {activeTab === "cargo" && (
-            <div className="border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs mt-1">
-       
-            </div>
-          )}
-            <div className="border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs mt-1">
-              {/* Table Header Strip */}
+           {activeTab === "details" && (<>
               <div className="bg-slate-100 px-3 py-2 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <span className="p-1 rounded bg-blue-100 text-[#00378C]">
@@ -2150,7 +2143,7 @@ const [activeTab, setActiveTab] = useState<"details" | "activity">("details");
                 </div>
               </div>
             
-            {/*</div> */}
+           </>)}
 
 
 

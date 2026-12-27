@@ -272,6 +272,8 @@ import SalesReturnListing from "../pages/purchase_sales/Reports/SalesReturnListi
 import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
 import TransporterContractPage from "../pages/tms/TransporterContractPage";
 import { PeriodMasterPage } from "../pages/pams/PeriodMasterPage";
+import { TransportInvoicePage } from "../pages/tms/TransportInvoicePage";
+import { FuelUsageReport } from "../pages/tms/Fuel_Usage_report";
 
 /* ============================================================================
  * TYPES
@@ -727,6 +729,12 @@ const tmsRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => pathname.toLowerCase().includes("/tms/operations/trip-tickets") || pathname.toLowerCase().includes("/tms/operations/trip-confirmation"),
     element: () => <TripTicketPage />,
   },
+
+   {
+    name: "TMS Transport Invoice",
+    match: ({ pathname }) => pathname.toLowerCase().includes("/tms/transport_invoice"),
+    element: () => <TransportInvoicePage />,
+  },
   {
     name: "TMS Fuel Filling",
     match: ({ pathname }) => pathname.toLowerCase().includes("/tms/operations/fuel-filling"),
@@ -742,6 +750,13 @@ const tmsRoutes: WorkspaceRoute[] = [
     match: ({ pathname }) => pathname.toLowerCase().includes("/tms/operations/accidents-fines"),
     element: () => <AccidentsFinesPage />,
   },
+  
+  {
+    name: "TMS Reports",
+    match: ({ pathname }) => pathname.toLowerCase().includes("/tms/reports/fuel_usage_report") || pathname.toLowerCase().includes("/tms/reports/fuel-usage-report"),
+    element: () => <FuelUsageReport />,
+  },
+
   {
     name: "TMS Reports",
     match: ({ pathname }) => pathname.toLowerCase().includes("/tms/reports"),
