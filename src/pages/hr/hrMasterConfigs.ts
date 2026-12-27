@@ -935,27 +935,40 @@ formaldesignation: {
     source: "dynamic",
     mutationMode: "column90",
     listQuery: dynamicList("MST_HR__LEAVE_TYPES_SELECT", true),
-    buildSave: (form, context) => ({
-      parameter: "hr_mse_leave_types",
-      loginid: context.loginid,
-      val1s1: context.companyCode,
-      val1s2: text(form, "leave_type"),
-      val1s3: text(form, "leave_type_desc"),
-      val1s4: text(form, "leave_type_short_desc"),
-      val1s5: text(form, "attend_type"),
-      val1s6: text(form, "maximum_days_allow"),
-      val1s7: text(form, "min_service_days_required"),
-      val1s8: text(form, "carry_forward", "N"),
-      val1s9: text(form, "half_day", "N"),
-      val1s10: text(form, "all_employees"),
-      val1s11: text(form, "back_dated_allow"),
-      val1s12: text(form, "post_dated_allow"),
-      val1s13: text(form, "encashable"),
-      val1s14: text(form, "pay_comp_id"),
-      val1s15: text(form, "with_pay"),
-      val1s16: text(form, "remarks"),
-      val1s17: text(form, "status", "A"),
-    }),
+    buildSave: (form, context) => {
+      const oldCode = form._edit_key ? String(form._edit_key) : "";
+      const code = oldCode || text(form, "leave_type").trim().toUpperCase();
+
+      if (!code) throw new Error("Leave code is required");
+      if (!oldCode) {
+        const duplicate = context.rows.some(
+          (row) => text(row, "leave_type").trim().toUpperCase() === code,
+        );
+        if (duplicate) throw new Error(`Leave code ${code} already exists`);
+      }
+
+      return {
+        parameter: "hr_mse_leave_types",
+        loginid: context.loginid,
+        val1s1: context.companyCode,
+        val1s2: code,
+        val1s3: text(form, "leave_type_desc"),
+        val1s4: text(form, "leave_type_short_desc"),
+        val1s5: text(form, "attend_type"),
+        val1s6: text(form, "maximum_days_allow"),
+        val1s7: text(form, "min_service_days_required"),
+        val1s8: text(form, "carry_forward", "N"),
+        val1s9: text(form, "half_day", "N"),
+        val1s10: text(form, "all_employees"),
+        val1s11: text(form, "back_dated_allow"),
+        val1s12: text(form, "post_dated_allow"),
+        val1s13: text(form, "encashable"),
+        val1s14: text(form, "pay_comp_id"),
+        val1s15: text(form, "with_pay"),
+        val1s16: text(form, "remarks"),
+        val1s17: text(form, "status", "A"),
+      };
+    },
     // NOTE: confirm the delete procedure name against your DB.
     buildDelete: (row, context) => ({
       parameter: "MST_HR_DEL_LEAVE_TYPES",
@@ -963,16 +976,16 @@ formaldesignation: {
       code1: context.companyCode,
       code2: text(row, "leave_type"),
     }),
-    fields: [
-      { name: "leave_type", label: "Leave Type", required: true, disabledOnEdit: true, width: 150, maxLength: 5, section: "General" },
-      { name: "leave_type_desc", label: "Leave Description", required: true, width: 280, colSpan: 2, section: "General" },
-      { name: "leave_type_short_desc", label: "Short Description", width: 170, section: "General" },
+    fields: [ 
+     { name: "leave_type", label: "Leave Code", required: true, disabledOnEdit: true, width: 150, maxLength: 5, section: "General" },
+      { name: "leave_type_desc", label: "Leave Description", required: true, width: 280, maxLength:10,colSpan: 2, section: "General" },
+     { name: "leave_type_short_desc", label: "Short Description", width: 170, maxLength: 10, section: "General" },
       { name: "status", label: "Status", type: "select", options: activeInactive, required: true, width: 120, section: "General" },
 
       { name: "carry_forward", label: "Carry Forward", type: "select", options: yesNo, width: 150, section: "Leave Rules" },
       { name: "half_day", label: "Half Day", type: "select", options: yesNo, width: 130, section: "Leave Rules" },
 
-      { name: "remarks", label: "Remarks", table: false, type: "textarea", colSpan: 3, section: "Remarks" },
+{ name: "remarks", label: "Remarks", table: false, maxLength: 100, type: "textarea", colSpan: 3, section: "Remarks" },
     ],
     defaults: { carry_forward: "N", half_day: "N", status: "A" },
     deleteMode: "master",
