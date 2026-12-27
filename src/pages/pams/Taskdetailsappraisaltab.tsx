@@ -33,17 +33,27 @@ function num(val: unknown): number {
 }
 
 function splitItems(value: unknown): string[] {
-  const seen = new Set<string>();
-  return text(value)
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => {
-      if (!s || seen.has(s)) return false;
-      seen.add(s);
-      return true;
-    });
-}
+  if (!value) return [];
 
+  const items = text(value)
+    .split("~")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (items.length === 0) return [];
+  const finalItems: string[] = [];
+
+  items.forEach((item) => {
+    const subItems = item
+      .split(/(?<=[.,])\s*(?=[A-Z])/) 
+      .map((s) => s.trim().replace(/,$/, "")) 
+      .filter(Boolean);
+    
+    finalItems.push(...subItems);
+  });
+
+  return finalItems;
+}
 function getClosestAllowedRating(value: number): number {
   let closest = ALLOWED_RATINGS[0];
   let minDiff = Math.abs(value - closest);
@@ -100,7 +110,14 @@ const S = {
   totalGreen: { color: "#2e7d32", fontWeight: 600 },
   totalBlue: { color: "#1976d2", fontSize: "12px", fontWeight: 700 },
   emptyMsg: { padding: "40px", textAlign: "center" as const, color: "#9ca3af", fontSize: "13px" },
-  activityLine: { display: "flex", gap: "6px", padding: "2px 0", lineHeight: 1.4, alignItems: "flex-start" as const },
+  activityLine: {
+    display: "flex",
+    gap: "6px",
+    padding: "2px 0",
+    lineHeight: 1.4,
+    alignItems: "flex-start" as const,
+    whiteSpace: "pre-wrap" as const,
+  },
 
   activityBullet: {
     color: "#3b82f6",
@@ -304,7 +321,9 @@ const TaskDetailsAppraisalTab: React.FC<Props> = ({
                       {items.map((item, i) => (
                         <div key={`${key}_item_${i}`} style={S.activityLine}>
                           <span style={S.activityBullet}> ▪️ </span>
-                          <span>{item}</span>
+                          <span style={{ whiteSpace: "pre-wrap" }}>
+                            {item}
+                          </span>
                         </div>
                       ))}
                     </td>

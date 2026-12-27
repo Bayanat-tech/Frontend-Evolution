@@ -8,6 +8,10 @@ import NewReportDialog from "../../components/new_report_format/NewReportDialog"
 
 const COMPANY_CODE = "BSG";
 
+// Final rating weightage (same as AppraisalViewTabsPage -> calcFinalRating)
+const TASK_PCT = 70;
+const CHAR_PCT = 30;
+
 const FALLBACK_LOGOS: Record<string, string> = {
   BSG: "https://objectstorage.me-dubai-1.oraclecloud.com/n/axpnrpp1t5qs/b/app-dev-bucket-test/o/COMPANY_LOGO%2Falmadinalogo.jpeg",
 };
@@ -182,30 +186,25 @@ function get(r: Record<string, unknown>, upper: string, lower: string): string {
   return String(r[upper] ?? r[lower] ?? "");
 }
 
-function commentForLevel(
-  log: AppraisalCommentLogRow[],
-  level: number,
-  type: "APPRAISER" | "APPRAISEE"
-): string {
-  const row = log.find(
-    (r) => String(r.FLOW_LEVEL) === String(level) && r.COMMENT_TYPE === type
-  );
-  return row?.COMMENT_TEXT ?? "";
-}
-
+/**
+ * Sirf usi person ka comment jisne woh comment dala (COMMENT_BY == actionBy).
+ * Koi fallback nahi — warna dusre ka comment galat row mein dikhta hai.
+ * SQL (get_appraisal_comments_log) ORDER BY COMMENT_DATE DESC hai,
+ * isliye pehli matching row latest comment hai.
+ */
 function commentForPerson(
   log: AppraisalCommentLogRow[],
   actionBy: string,
-  level: number,
   type: "APPRAISER" | "APPRAISEE"
 ): string {
   const n = (v: unknown) => String(v ?? "").trim().toUpperCase();
-  const t = (r: AppraisalCommentLogRow) => new Date(r.COMMENT_DATE || 0).getTime() || 0;
-  const mine = log
-    .filter((r) => n(r.COMMENT_TYPE) === type && n(r.COMMENT_BY) === n(actionBy))
-    .sort((a, b) => t(b) - t(a));
-  if (mine.length > 0) return mine[0].COMMENT_TEXT ?? "";
-  return commentForLevel(log, level, type); // fallback
+  const mine = log.find(
+    (r) =>
+      n(r.COMMENT_TYPE) === type &&
+      n(r.COMMENT_BY) === n(actionBy) &&
+      String(r.COMMENT_TEXT ?? "").trim() !== ""
+  );
+  return mine?.COMMENT_TEXT ?? "";
 }
 
 /* ─────────────── ReportContent ─────────────── */
@@ -598,6 +597,7 @@ const ReportContent = React.forwardRef<HTMLDivElement, ReportContentProps>(
           </table>
 
 
+          {/* Section 4 : Overall Rating (Task 70% + Character 30%) */}
           <table className="prf-tbl prf-sec4">
             <tbody>
               <tr>
@@ -610,23 +610,13 @@ const ReportContent = React.forwardRef<HTMLDivElement, ReportContentProps>(
               </tr>
               <tr>
                 <td>Task Score</td>
-                <td className="c-center">70%</td>
+                <td className="c-center">{TASK_PCT}%</td>
                 <td className="c-center">{totalScoreDisplay || "0.00"}</td>
               </tr>
               <tr>
                 <td>Character Score</td>
-                <td className="c-center">10%</td>
+                <td className="c-center">{CHAR_PCT}%</td>
                 <td className="c-center">{charTotal || "0.00"}</td>
-              </tr>
-              <tr>
-                <td>Goal Score</td>
-                <td className="c-center">10%</td>
-                <td className="c-center">{goalTotal || "0.00"}</td>
-              </tr>
-              <tr>
-                <td>Skill Score</td>
-                <td className="c-center">10%</td>
-                <td className="c-center">{skillTotal || "0.00"}</td>
               </tr>
               <tr>
                 <td className="c-bold c-total-top">Final Rating</td>
@@ -637,6 +627,7 @@ const ReportContent = React.forwardRef<HTMLDivElement, ReportContentProps>(
           </table>
 
 
+          {/* Section 5 : Comments & Signatures */}
           <table className="prf-tbl prf-sec5">
             <tbody>
               <tr>
@@ -675,11 +666,9 @@ const ReportContent = React.forwardRef<HTMLDivElement, ReportContentProps>(
                 </tr>
               ) : (
                 flowHistory.map((f: AppraisalFlowHistory, idx: number) => {
-                  const level = Number(f.FLOW_LEVEL);
-                  const comment = commentForPerson(commentLog, f.ACTION_BY, level, "APPRAISER");
-                  const appraiseeComment = commentForLevel(commentLog, 0, "APPRAISEE");
-                  const isEmployeeSelfRow =
-                    level === 0 && f.ACTION_BY === appraisal.EMPLOYEE_CODE;
+                  // Har row mein sirf usi person ka apna comment (COMMENT_BY == ACTION_BY)
+                  const comment = commentForPerson(commentLog, f.ACTION_BY, "APPRAISER");
+                  const appraiseeComment = commentForPerson(commentLog, f.ACTION_BY, "APPRAISEE");
 
                   return (
                     <tr key={f.HISTORY_ID ?? idx}>
@@ -709,7 +698,7 @@ const ReportContent = React.forwardRef<HTMLDivElement, ReportContentProps>(
                         {comment ? <span className="c-comment-text">{comment}</span> : <span>&nbsp;</span>}
                       </td>
                       <td style={{ verticalAlign: "top", padding: "5px 6px", height: "40px" }}>
-                        {(isEmployeeSelfRow || f.ACTION_BY === appraisal.EMPLOYEE_CODE) && appraiseeComment
+                        {appraiseeComment
                           ? <span className="c-comment-text">{appraiseeComment}</span>
                           : <span>&nbsp;</span>}
                       </td>
@@ -1068,12 +1057,18 @@ const PerformanceReportDesign: React.FC<Props> = ({
   const skillTotal = skillTotalNum > 0 ? skillTotalNum.toFixed(2) : "";
   const goalTotal = goalTotalNum > 0 ? goalTotalNum.toFixed(2) : "";
 
-  // Final Rating = Task 70% + Character 10% + Goal 10% + Skill 10%
-  const finalRatingNum =
-    totalScore * 0.7 +
-    charTotalNum * 0.1 +
-    goalTotalNum * 0.1 +
-    skillTotalNum * 0.1;
+  // Final Rating = Task 70% + Character 30%  (Skill / Goal final rating mein shamil nahi)
+  // Logic AppraisalViewTabsPage ke calcFinalRating jaisa hi hai (rounded),
+  // taaki header chip aur report ki value same aaye.
+  const finalRatingNum = (() => {
+    const parts = [
+      { score: totalScore, pct: TASK_PCT },
+      { score: charTotalNum, pct: CHAR_PCT },
+    ].filter((p) => p.score > 0);
+    if (parts.length === 0) return 0;
+    const wt = parts.reduce((a, p) => a + p.pct, 0);
+    return Math.round(parts.reduce((a, p) => a + p.score * p.pct, 0) / wt);
+  })();
   const finalRating = finalRatingNum > 0 ? finalRatingNum.toFixed(2) : "";
 
   /* Build report HTML string for NewReportDialog */

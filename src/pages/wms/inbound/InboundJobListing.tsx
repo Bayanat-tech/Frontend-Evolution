@@ -56,7 +56,7 @@ export function InboundJobListing() {
     setLoading(true);
     try {
       const data = await executeWmsInboundSql(
-        `SELECT * FROM VW_TI_JOB WHERE JOB_TYPE = 'IMP' AND COMPANY_CODE = '${sqlEscape(companyCode)}' ORDER BY JOB_NO DESC`,
+        `SELECT * FROM VW_TI_JOB WHERE IND_FREIGHT = 'N' AND JOB_TYPE = 'IMP' AND COMPANY_CODE = '${sqlEscape(companyCode)}' ORDER BY JOB_NO DESC`,
       );
       setRows(data.map(normalizeRow));
     } catch (error) {
@@ -203,7 +203,7 @@ export function InboundJobListing() {
         destination_port:    String(form.destination_port || ""),
         vessel_name: "", voyage_no: "", payableat: "",
         place_receipt: "", place_delivery: "", no_of_original_bl: null,
-        broker_code: "", quotation_ref: "", be_deposits: "", ind_freight: "",
+        broker_code: "", quotation_ref: "", be_deposits: "", ind_freight: "N",
         country_origin:      String(form.country_origin || ""),
         country_destination: String(form.country_destination || ""),
         custom_recno: "", doc_ref2: "", hawb: "", reexport: "",

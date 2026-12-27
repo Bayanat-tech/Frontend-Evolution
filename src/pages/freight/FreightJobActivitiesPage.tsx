@@ -226,13 +226,10 @@ export function FreightJobActivitiesPage({
   const isClosed = readOnly || Boolean(
     isTruthy(lookupText(header, "canceled")) ||
     isTruthy(lookupText(header, "invoiced")) ||
-    isTruthy(lookupText(header, "completed")) ||
-    lookupText(header, "invoice_date") ||
-    lookupText(header, "complete_date")
+    lookupText(header, "invoice_date")
   );
-  // Match PowerBuilder uo_ff_service_activities_new:
-  // Confirmation (confirm_date) is an operational milestone and does NOT freeze line editing.
-  // Lines can be edited until invoiced or completed/canceled.
+  // Confirmation (confirm_date) and operational completion (completed/complete_date) do NOT freeze billing.
+  // Lines remain editable for Finance until the job is actually invoiced or canceled.
   const isLineLocked = isClosed;
   const embeddedInWorkspace = Boolean(onEmbeddedActionsChange);
 

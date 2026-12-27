@@ -69,8 +69,13 @@ const MAX_EARNINGS = 7;
 const DEFAULT_DOC_TYPE = "APPT"; // TODO: confirm the real DOC_TYPE value
 const DEFAULT_REMARKS =
   "WITH REFERENCE TO THE OFFER LETTER AND THE JOINING REPORT THE BELOW EMPLOYEE HAS BEEN APPOINTED BY AMLS WITH FOLLOWING DETAILS.";
-const DEFAULT_SIGNATORY_NAME = "Abdullah Khalfan Al Fulaiti";
-const DEFAULT_SIGNATORY_POSITION = "HR Manager";
+
+/* Login user se naam / designation (sirf naye document ke liye).
+   Keys alag hon to yahin badlein. Check: console.log("auth user:", user) */
+const getUserName = (user?: any): string =>
+  String(user?.name ?? user?.full_name ?? user?.username ?? "");
+const getUserDesignation = (user?: any): string =>
+  String(user?.designation ?? user?.desg_name ?? "");
 
 const normalizeKey = (k: string) => k.toLowerCase().replace(/[_\s]/g, "");
 
@@ -112,12 +117,17 @@ const EMPTY: THrApptLetter = {
   appoint_date: "",
   ppt_no: "",
   remarks: DEFAULT_REMARKS,
-  signatory_name: DEFAULT_SIGNATORY_NAME,
-  signatory_position: DEFAULT_SIGNATORY_POSITION,
+  signatory_name: "",
+  signatory_position: "",
   payComponents: [],
 };
 
-const buildInitial = (mode: FormMode, existing?: Partial<THrApptLetter> | null): THrApptLetter =>
+// `user` sirf add mode mein use hota hai
+const buildInitial = (
+  mode: FormMode,
+  existing?: Partial<THrApptLetter> | null,
+  user?: any,
+): THrApptLetter =>
   mode !== "add" && existing
     ? {
         ...EMPTY,
@@ -126,7 +136,12 @@ const buildInitial = (mode: FormMode, existing?: Partial<THrApptLetter> | null):
         doc_date: toDate(existing.doc_date),
         appoint_date: toDate(existing.appoint_date),
       }
-    : { ...EMPTY, doc_date: today() };
+    : {
+        ...EMPTY,
+        doc_date: today(),
+        signatory_name: getUserName(user),
+        signatory_position: getUserDesignation(user),
+      };
 
 const fmtAmount = (n: number) =>
   n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -160,7 +175,9 @@ export const AddHrAppointmentLetterForm = forwardRef<ApptLetterFormHandle, Props
     const readonly = mode === "view";
     const isEdit = mode === "edit";
 
-    const [form, setForm] = useState<THrApptLetter>(() => buildInitial(mode, existingData));
+    const [form, setForm] = useState<THrApptLetter>(() =>
+      buildInitial(mode, existingData, user),
+    );
     const [payUnits, setPayUnits] = useState<PayUnitRow[]>(() => {
       if (mode === "add") return [];
       if (existingData?.payComponents?.length) {
@@ -176,6 +193,16 @@ export const AddHrAppointmentLetterForm = forwardRef<ApptLetterFormHandle, Props
     const [errors, setErrors] = useState<{ doc_date?: string; emp_code?: string }>({});
 
     const payUnitReq = useRef(0); // guards against out-of-order responses
+
+    // Add mode: agar user object form banne ke baad load ho, to khali signatory fields bhar do
+    useEffect(() => {
+      if (mode !== "add" || !user) return;
+      setForm((prev) => ({
+        ...prev,
+        signatory_name: prev.signatory_name || getUserName(user),
+        signatory_position: prev.signatory_position || getUserDesignation(user),
+      }));
+    }, [mode, user]);
 
     const baseParams = useCallback(
       (parameter: string, code2 = "") => ({

@@ -85,31 +85,35 @@ export function FreightDashboardPanel({ year, month, refreshKey = 0 }: { year: n
   }, [loadDashboard, refreshKey]);
 
   const summary = data.summary || {};
-  const commercialCards: MetricProps[] = [
-    metric("Enquiries", summary.ENQUIRIES, summary.PREV_ENQUIRIES, ClipboardList, "blue"),
-    metric("Requests for quotation", summary.RFQS, summary.PREV_RFQS, FileText, "violet"),
-    metric("Quotations", summary.QUOTATIONS, summary.PREV_QUOTATIONS, FileCheck2, "teal"),
-    metric("New jobs", summary.NEW_JOBS, summary.PREV_NEW_JOBS, BriefcaseBusiness, "amber"),
-  ];
-  const operationCards: MetricProps[] = [
-    { title: "Open jobs", value: number(summary.OPEN_JOBS), icon: BriefcaseBusiness, tone: "blue", caption: "Current workload" },
+  const heroCards: MetricProps[] = [
+    metric("New jobs", summary.NEW_JOBS, summary.PREV_NEW_JOBS, BriefcaseBusiness, "indigo"),
+    { title: "Open jobs", value: number(summary.OPEN_JOBS), icon: BriefcaseBusiness, tone: "teal", caption: "Current workload" },
     { title: "Completed", value: number(summary.COMPLETED_JOBS), icon: CheckCircle2, tone: "green", caption: months[month - 1] },
-    { title: "Invoiced", value: number(summary.INVOICED_JOBS), icon: FileCheck2, tone: "teal", caption: months[month - 1] },
-    { title: "Overdue operations", value: number(summary.OVERDUE_JOBS), icon: AlertTriangle, tone: "red", caption: "Needs attention" },
+    { title: "Overdue", value: number(summary.OVERDUE_JOBS), icon: AlertTriangle, tone: "red", caption: "Needs attention" },
   ];
-  const modeCards: MetricProps[] = [
-    { title: "Air freight", value: number(summary.AIR_JOBS), icon: Plane, tone: "blue", caption: "Jobs this month" },
-    { title: "Sea freight", value: number(summary.SEA_JOBS), icon: Ship, tone: "teal", caption: "Jobs this month" },
-    { title: "Road freight", value: number(summary.ROAD_JOBS), icon: Truck, tone: "amber", caption: "Jobs this month" },
+  const compactCards: MetricProps[] = [
+    metric("Enquiries", summary.ENQUIRIES, summary.PREV_ENQUIRIES, ClipboardList, "blue"),
+    metric("RFQs", summary.RFQS, summary.PREV_RFQS, FileText, "violet"),
+    metric("Quotations", summary.QUOTATIONS, summary.PREV_QUOTATIONS, FileCheck2, "teal"),
+    { title: "Invoiced", value: number(summary.INVOICED_JOBS), icon: FileCheck2, tone: "green", caption: months[month - 1] },
+    { title: "Air freight", value: number(summary.AIR_JOBS), icon: Plane, tone: "blue", caption: "This month" },
+    { title: "Sea freight", value: number(summary.SEA_JOBS), icon: Ship, tone: "teal", caption: "This month" },
+    { title: "Road freight", value: number(summary.ROAD_JOBS), icon: Truck, tone: "amber", caption: "This month" },
   ];
 
   return (
     <div className="freight-dashboard">
       {error && <div className="freight-dashboard-error"><AlertTriangle size={15} />{error}<button type="button" onClick={() => void loadDashboard()}>Try again</button></div>}
 
-      <DashboardSection title="Freight Performance Snapshot">
-        <div className="freight-dashboard-kpis freight-dashboard-kpis-summary">
-          {[...commercialCards, ...operationCards, ...modeCards].map((item) => (
+      <div className="freight-dashboard-kpis freight-dashboard-hero-kpis">
+        {heroCards.map((item) => (
+          <MetricCard key={item.title} {...item} loading={loading} isHero />
+        ))}
+      </div>
+
+      <DashboardSection title="Commercial Pipeline & Mode Mix">
+        <div className="freight-dashboard-kpis freight-dashboard-kpis-compact">
+          {compactCards.map((item) => (
             <MetricCard key={item.title} {...item} loading={loading} />
           ))}
         </div>
@@ -138,8 +142,8 @@ function metric(title: string, current: unknown, previous: unknown, icon: Lucide
   const prior = number(previous);
   return { title, value, previous: prior, change: prior === 0 ? (value > 0 ? null : 0) : ((value - prior) / prior) * 100, icon, tone };
 }
-function MetricCard({ title, value, previous, change, caption, icon: Icon, tone, loading }: MetricProps & { loading: boolean }) {
-  return <article className={`freight-dashboard-kpi tone-${tone}`}>
+function MetricCard({ title, value, previous, change, caption, icon: Icon, tone, loading, isHero }: MetricProps & { loading: boolean; isHero?: boolean }) {
+  return <article className={`freight-dashboard-kpi tone-${tone}${isHero ? " is-hero" : ""}`}>
     <div className="freight-dashboard-kpi-top"><span>{title}</span><i><Icon size={16} /></i></div>
     <strong>{loading ? <em className="freight-dashboard-skeleton" /> : value.toLocaleString()}</strong>
     <div className="freight-dashboard-kpi-foot">
@@ -193,15 +197,11 @@ function yearOptions(current: number) { return Array.from({ length: 5 }, (_, ind
 export function FreightFilterBar({ year, month, onYear, onMonth, onRefresh }: {
   year: number; month: number; onYear: (v: number) => void; onMonth: (v: number) => void; onRefresh: () => void;
 }) {
-  const { user } = useAuth();
-  const rec = (user || {}) as Record<string, unknown>;
-  const companyName = String(rec.company_name || rec.COMPANY_NAME || rec.company_code || rec.COMPANY_CODE || "BSG");
   return (
     <div className="freight-dashboard-filters">
-      <label><span>Company</span><strong><BriefcaseBusiness size={14} />{companyName}</strong></label>
       <label><span>Year</span><select value={year} onChange={(e) => onYear(Number(e.target.value))}>{yearOptions(new Date().getFullYear()).map((item) => <option key={item}>{item}</option>)}</select></label>
       <label><span>Month</span><select value={month} onChange={(e) => onMonth(Number(e.target.value))}>{months.map((item, index) => <option key={item} value={index + 1}>{item}</option>)}</select></label>
-      <button type="button" onClick={onRefresh} title="Refresh"><RefreshCw size={16} /></button>
+      <button type="button" onClick={onRefresh} title="Refresh"><RefreshCw size={15} /></button>
     </div>
   );
 }

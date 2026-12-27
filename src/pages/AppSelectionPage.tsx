@@ -251,8 +251,8 @@ export function AppSelectionPage({ dark, onToggleTheme }: { dark: boolean; onTog
   const findApp = (code: string) => workspaceApps.find((app) => getModuleMeta(app, 0).code === code);
   const openApp = (app: MenuNode) => {
     const code = cleanAppCode(app.title);
-    if (code === "finance") {
-      navigate("/workspace/finance");
+    if (["finance","fms","freight"].includes(code)) {
+      navigate(`/workspace/${code}`);
       return;
     }
     const firstPath = firstLeafPath(app);

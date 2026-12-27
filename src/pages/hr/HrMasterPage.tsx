@@ -111,12 +111,16 @@ type Notice = { type: "success" | "error"; message: string } | null;
 const FORM_ID = "hr-master-form";
 
 /** DB "value too large" error -> friendly message. */
-function friendlyDbError(message: string): string {
-  const m = message.match(/\(actual:\s*(\d+),\s*maximum:\s*(\d+)\)/i);
-  if (m) return `A field is too long (entered ${m[1]}, maximum ${m[2]} characters). Please shorten it.`;
+/** DB "value too large" error -> friendly message that names the field. */
+function friendlyDbError(message: string, fields: HrMasterField[] = []): string {
+  const size = message.match(/\(actual:\s*(\d+),\s*maximum:\s*(\d+)\)/i);
+  if (size) {
+    const column = message.match(/"([^"]+)"\s*\(actual:/i)?.[1]?.toLowerCase();
+    const label = fields.find((field) => field.name === column)?.label ?? column ?? "A field";
+    return `${label} is too long (entered ${size[1]}, maximum ${size[2]} characters). Please shorten it.`;
+  }
   return message || "Unable to save. Please check the entered values.";
 }
-
 /* ------------------------------------------------------------------ */
 /*  Page                                                               */
 /* ------------------------------------------------------------------ */
@@ -380,13 +384,13 @@ export function HrMasterPage({ config }: { config: HrMasterConfig }) {
     setForm({});
   };
 
-  const handleReset = () => {
-    if (editMode && original) {
-      openEdit(original);
-    } else {
-      setForm(makeEmpty());
-    }
-  };
+const handleReset = () => {
+  if (editMode && original) {
+    openEdit(original);
+  } else {
+    openAdd();
+  }
+};
 
   const columns = useMemo<ColumnDef<Record<string, unknown>>[]>(
     () => [
@@ -510,7 +514,10 @@ export function HrMasterPage({ config }: { config: HrMasterConfig }) {
       setNotice({ type: "success", message: editMode ? "Successfully updated" : "Successfully created" });
       await loadRows(pageIndex, pageSize, false);
     } catch (error) {
-      setNotice({ type: "error", message: friendlyDbError(getErrorMessage(error, `Unable to save ${config.title}`)) });
+setNotice({
+  type: "error",
+  message: friendlyDbError(getErrorMessage(error, `Unable to save ${config.title}`), config.fields),
+});
     } finally {
       setSaving(false);
     }
@@ -637,6 +644,7 @@ export function HrMasterPage({ config }: { config: HrMasterConfig }) {
           }
           onSave={saveRecord}
           onCancel={handleCloseForm}
+          
         />
       )}
 
@@ -699,8 +707,8 @@ export function HrMasterPage({ config }: { config: HrMasterConfig }) {
               <Button
                 type="button"
                 onClick={openAdd}
-                disabled={saving}
-                className="h-8 gap-1.5 bg-[#00378C] text-white hover:bg-[#002d72] shadow-xs text-xs font-semibold px-3.5 rounded-lg"
+                  disabled={saving || loading}
+                  className="h-8 gap-1.5 bg-[#00378C] text-white hover:bg-[#002d72] shadow-xs text-xs font-semibold px-3.5 rounded-lg"
               >
                 <Plus size={14} strokeWidth={2.5} /> Add
               </Button>

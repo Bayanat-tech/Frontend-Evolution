@@ -1,0 +1,152 @@
+/* Workflow Masters: scoped controls and layouts, preserving the Freight visual system. */
+.freight-workflow-master{--fw-blue:#00378c;--fw-ink:#182b49;--fw-muted:#52647b;--fw-border:#dce4ef;--fw-surface:#fff;--fw-soft:#f5f8fc;color:var(--fw-ink);container:workflow/inline-size;}
+.freight-workflow-master *{box-sizing:border-box;}
+.freight-workflow-master :is(button,input,select,textarea):focus-visible{outline:2px solid #2563eb;outline-offset:3px;}
+.freight-workflow-master button:disabled{cursor:not-allowed;}
+.freight-workflow-master :is(input,select,textarea){min-width:0;max-width:100%;font-family:inherit;}
+.freight-workflow-master :is(input:not([type=checkbox]),select,textarea){border:1px solid #aebcd0;border-radius:8px;background:var(--fw-surface);color:var(--fw-ink);padding:9px 11px;font-size:13px;line-height:1.5;}
+.freight-workflow-master :is(input:not([type=checkbox]),select){min-height:40px;}
+.freight-workflow-master input[type=checkbox]{width:16px;height:16px;flex:0 0 16px;accent-color:var(--fw-blue);}
+.freight-workflow-master :is(input,textarea)::placeholder{color:#61738b;opacity:1;}
+.freight-workflow-master :is(input,select,textarea):disabled{background:var(--fw-soft);color:var(--fw-muted);}
+.freight-workflow-master :is(h2,h3,p){overflow-wrap:anywhere;}
+.freight-workflow-master form h3{text-transform:none;letter-spacing:0;}
+.freight-workflow-master .fw-master-tabs{gap:4px;padding:5px;background:#f0f4fa;}
+.freight-workflow-master .fw-master-tabs [role=tab]{min-height:42px;flex:0 0 auto;gap:7px;padding:9px 12px;white-space:nowrap;font-size:12px;}
+.freight-workflow-master .fw-master-tabs [aria-selected=true]{background:var(--fw-surface);box-shadow:none;color:var(--fw-blue);}
+.freight-workflow-master .fw-tab-panel{min-width:0;outline-offset:5px;}
+.freight-workflow-master .fw-master-grid{grid-template-columns:minmax(0,1fr);align-items:start;}
+.freight-workflow-master .fw-master-grid>*{min-width:0;}
+.freight-workflow-master .fw-master-grid form{padding:20px;}
+.freight-workflow-master .fw-master-grid label{font-size:12px;text-transform:none;letter-spacing:0;}
+.freight-workflow-master .fw-master-grid table{font-size:13px;}
+.freight-workflow-master .fw-table-wrap{min-width:0;overflow:auto;}
+.freight-workflow-master .fw-master-grid .fw-table-wrap table{min-width:620px;}
+.freight-workflow-master .fw-table-wrap th{background:var(--fw-soft);color:var(--fw-muted);font-size:11px;font-weight:650;letter-spacing:.025em;}
+.freight-workflow-master .fw-table-wrap :is(th,td){padding:12px 14px;vertical-align:middle;}
+.freight-workflow-master .fw-table-wrap tbody tr+tr{border-top:1px solid var(--fw-border);}
+.freight-workflow-master .fw-table-wrap td{overflow-wrap:anywhere;}
+.freight-workflow-master .fw-table-wrap td>button{min-height:34px;min-width:34px;}
+.freight-workflow-master .fw-section-intro{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;}
+.freight-workflow-master .fw-section-intro p{font-size:13px;line-height:1.6;color:var(--fw-muted);max-width:70ch;margin:0;}
+.freight-workflow-master .fw-button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;gap:7px;min-height:40px;padding:9px 14px;border-radius:8px;border:1px solid transparent;font-family:inherit;font-weight:600;font-size:13px;line-height:1.3;cursor:pointer;text-decoration:none;transition:background-color .15s,border-color .15s;white-space:nowrap;}
+.freight-workflow-master .fw-button svg{flex-shrink:0;}
+.freight-workflow-master .fw-button-primary{background:var(--fw-blue);color:#fff;border-color:var(--fw-blue);}
+.freight-workflow-master .fw-button-primary:hover:not(:disabled){background:#002c70;}
+.freight-workflow-master .fw-button-secondary{background:var(--fw-surface);color:var(--fw-ink);border-color:#c7d3e3;}
+.freight-workflow-master .fw-button-secondary:hover:not(:disabled){background:var(--fw-soft);border-color:#8fa9ce;}
+.freight-workflow-master .fw-button:disabled{opacity:.55;}
+.freight-workflow-master .fw-button-remove{background:transparent;color:#b42318;padding:7px 10px;}
+.freight-workflow-master .fw-button-remove:hover:not(:disabled){background:#fff1f0;}
+.freight-workflow-master .fw-button-danger{background:#b42318;color:#fff;}
+.freight-workflow-master .fw-mail-panel{border:1px solid var(--fw-border);border-radius:14px;background:var(--fw-surface);overflow:hidden;}
+.freight-workflow-master .fw-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 24px;border-bottom:1px solid var(--fw-border);}
+.freight-workflow-master .fw-heading-copy{display:flex;align-items:flex-start;gap:12px;min-width:0;}
+.freight-workflow-master .fw-heading-icon{display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:10px;background:#edf3fd;color:var(--fw-blue);}
+.freight-workflow-master .fw-panel-heading h2{margin:0 0 5px;font-size:16px;line-height:1.4;font-weight:700;color:var(--fw-ink);}
+.freight-workflow-master .fw-panel-heading p{margin:0;max-width:72ch;font-size:13px;line-height:1.6;color:var(--fw-muted);}
+.freight-workflow-master .fw-feedback{display:flex;align-items:flex-start;gap:9px;margin:18px 24px 0;padding:12px 14px;border:1px solid;border-radius:8px;font-size:13px;line-height:1.5;}
+.freight-workflow-master .fw-feedback svg{flex:0 0 17px;margin-top:1px;}
+.freight-workflow-master .fw-feedback-error{background:#fff3f2;border-color:#f5c3bd;color:#9d251c;}
+.freight-workflow-master .fw-feedback-success{background:#edf9f3;border-color:#b7ddca;color:#12613f;}
+.freight-workflow-master .fw-loading{display:flex;align-items:center;justify-content:center;gap:10px;padding:60px 24px;color:var(--fw-muted);font-size:13px;}
+.freight-workflow-master .fw-schedule-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;padding:24px;}
+.freight-workflow-master .fw-schedule-fields{display:flex;flex-direction:column;gap:22px;min-width:0;max-width:740px;}
+.freight-workflow-master .fw-field{display:flex;flex-direction:column;gap:7px;min-width:0;}
+.freight-workflow-master .fw-field>label{font-size:13px;font-weight:600;line-height:1.4;color:var(--fw-ink);}
+.freight-workflow-master .fw-field :is(input,select,textarea){width:100%;}
+.freight-workflow-master .fw-field textarea{min-height:112px;resize:vertical;}
+.freight-workflow-master .fw-time-row{display:flex;align-items:center;flex-wrap:wrap;gap:12px;}
+.freight-workflow-master .fw-time-row input{width:170px;}
+.freight-workflow-master .fw-timezone{font-size:12px;font-weight:500;color:var(--fw-muted);}
+.freight-workflow-master .fw-help{margin:0;font-size:12px;line-height:1.65;color:var(--fw-muted);}
+.freight-workflow-master .fw-form-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding-top:2px;}
+.freight-workflow-master .fw-schedule-preview{padding:20px;border-radius:10px;background:var(--fw-soft);align-self:start;}
+.freight-workflow-master .fw-schedule-preview h3{margin:0 0 16px;font-size:13px;font-weight:650;}
+.freight-workflow-master .fw-schedule-preview dl{margin:0 0 20px;display:grid;gap:16px;}
+.freight-workflow-master .fw-schedule-preview dt{margin-bottom:4px;font-size:12px;color:var(--fw-muted);}
+.freight-workflow-master .fw-schedule-preview dd{margin:0;font-size:14px;font-weight:600;}
+.freight-workflow-master .fw-schedule-preview dd span{display:block;font-size:11px;font-weight:400;color:var(--fw-muted);margin-top:3px;}
+.freight-workflow-master .fw-cc-form{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:end;padding:24px;}
+.freight-workflow-master .fw-cc-form>.fw-button{justify-self:start;}
+.freight-workflow-master .fw-recipient-list-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:20px 24px 16px;border-top:1px solid var(--fw-border);}
+.freight-workflow-master .fw-recipient-list-heading h3{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;font-weight:650;}
+.freight-workflow-master .fw-count{padding:3px 7px;border-radius:5px;background:#eaf0fa;color:var(--fw-blue);font-size:11px;}
+.freight-workflow-master .fw-search{display:flex;align-items:center;gap:8px;min-width:0;max-width:320px;width:100%;padding:0 10px;border:1px solid #aebcd0;border-radius:8px;}
+.freight-workflow-master .fw-search input{width:100%;border:0;background:transparent;padding:8px 0;outline-offset:0;}
+.freight-workflow-master .fw-mail-panel .fw-table-wrap{border:0;border-radius:0;}
+.freight-workflow-master .fw-cc-table{width:100%;border-collapse:collapse;text-align:left;min-width:560px;font-size:13px;}
+.freight-workflow-master .fw-cc-table th:last-child{text-align:right;}
+.freight-workflow-master .fw-cc-table td:last-child{width:1%;white-space:nowrap;}
+.freight-workflow-master .fw-scope-label{display:block;font-weight:600;color:var(--fw-ink);}
+.freight-workflow-master .fw-scope-type{display:block;margin-top:4px;font-size:11px;color:var(--fw-muted);}
+.freight-workflow-master .fw-email-cell{word-break:break-word;}
+.freight-workflow-master .fw-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;}
+.freight-workflow-master .fw-empty{text-align:center;padding:32px 20px 44px;color:var(--fw-muted);}
+.freight-workflow-master .fw-empty>svg{margin:0 auto 12px;color:#5c769d;}
+.freight-workflow-master .fw-empty h3{margin:0 0 8px;font-size:14px;color:var(--fw-ink);font-weight:600;}
+.freight-workflow-master .fw-empty p{max-width:55ch;margin:0 auto;font-size:13px;line-height:1.6;}
+.freight-workflow-master .fw-no-results{text-align:center;color:var(--fw-muted);padding:28px;font-size:13px;}
+.freight-workflow-master .fw-flow-step{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:18px;}
+.freight-workflow-master .fw-step-identity{min-width:0;}
+.freight-workflow-master .fw-step-title{white-space:normal;overflow-wrap:anywhere;}
+.freight-workflow-master .fw-step-documents{max-height:190px;align-content:start;}
+.freight-workflow-master .fw-step-documents button{min-height:30px;padding:5px 9px;white-space:normal;text-align:left;line-height:1.4;}
+.freight-workflow-master .fw-step-documents button[aria-pressed=false]{color:#52647b;}
+.freight-workflow-master .fw-step-fields{align-items:start;gap:10px 14px;}
+.freight-workflow-master .fw-step-fields label{display:inline-flex;align-items:center;gap:7px;font-size:12px;line-height:1.5;}
+.freight-workflow-master .fw-step-controls{display:grid;grid-template-columns:minmax(70px,1fr) repeat(3,34px);gap:8px;align-items:end;}
+.freight-workflow-master .fw-step-controls select{max-width:none;min-width:0;grid-column:1/-1;width:100%;}
+.freight-workflow-master .fw-step-controls input{width:100%;}
+.freight-workflow-master .fw-sla-field{display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--fw-muted);}
+.freight-workflow-master .fw-step-controls button{min-width:34px;min-height:34px;display:grid;place-items:center;}
+@container workflow (min-width:760px){.freight-workflow-master .fw-schedule-layout{grid-template-columns:minmax(0,1fr) 240px;}.freight-workflow-master .fw-cc-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;}.freight-workflow-master .fw-flow-step{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}.freight-workflow-master .fw-step-identity{grid-column:1/-1;}.freight-workflow-master .fw-step-documents{grid-row:2/4;}.freight-workflow-master .fw-step-controls{grid-column:2;}}
+@container workflow (min-width:1100px){.freight-workflow-master .fw-master-grid{grid-template-columns:minmax(260px,320px) minmax(0,1fr);}.freight-workflow-master .fw-flow-step{grid-template-columns:210px minmax(0,1fr) minmax(260px,320px);}.freight-workflow-master .fw-step-identity{grid-column:1;grid-row:1/3;}.freight-workflow-master .fw-step-documents{grid-column:2;grid-row:1/3;}.freight-workflow-master .fw-step-fields{grid-column:3;}.freight-workflow-master .fw-step-controls{grid-column:3;}}
+@media(max-width:640px){.freight-workflow-master{padding:10px;}.freight-workflow-master .fw-master-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;}.freight-workflow-master .fw-master-tabs [role=tab]{min-height:44px;}.freight-workflow-master .fw-panel-heading{padding:18px 16px;flex-wrap:wrap;}.freight-workflow-master .fw-heading-icon{display:none;}.freight-workflow-master .fw-panel-heading>.fw-button{margin-left:auto;}.freight-workflow-master .fw-schedule-layout,.freight-workflow-master .fw-cc-form{padding:18px 16px;gap:20px;}.freight-workflow-master .fw-feedback{margin:16px 16px 0;}.freight-workflow-master .fw-form-actions{display:grid;grid-template-columns:1fr 1fr;}.freight-workflow-master .fw-recipient-list-heading{padding:18px 16px 14px;}.freight-workflow-master .fw-cc-form>.fw-button{justify-self:stretch;}.freight-workflow-master .fw-flow-step{padding:14px;}.freight-workflow-master .fw-step-controls :is(button,input,select){min-height:44px;}.freight-workflow-master .fw-step-documents button{min-height:36px;}}
+.app.dark .freight-workflow-master{--fw-ink:#e2e8f0;--fw-muted:#b0c0d6;--fw-border:#34435b;--fw-surface:#152033;--fw-soft:#1c2a40;--fw-blue:#81aff5;}
+.app.dark .freight-workflow-master .fw-master-tabs{background:#1c2a40;}
+.app.dark .freight-workflow-master .fw-button-primary{background:#245eab;border-color:#245eab;color:#fff;}
+.app.dark .freight-workflow-master .fw-button-primary:hover:not(:disabled){background:#2869bf;}
+.app.dark .freight-workflow-master .fw-heading-icon,.app.dark .freight-workflow-master .fw-count{background:#263c5f;color:#b8d4ff;}
+.app.dark .freight-workflow-master .fw-button-remove{color:#ffb4ab;}
+
+.app.dark .freight-workflow-master :is(.text-slate-800,.text-slate-700,.text-slate-600,.text-slate-500){color:var(--fw-ink);}
+.app.dark .freight-workflow-master tbody tr:hover{background:#23334b;}
+
+.freight-workflow-master form button[type=submit]{min-height:40px;}
+.freight-workflow-master input[readonly]{background:var(--fw-soft);color:var(--fw-muted);}
+.app.dark .freight-workflow-master .fw-step-documents button[aria-pressed=false]{background:#1b2a40;border-color:#425773;color:#b0c0d6;}
+.app.dark .freight-workflow-master .fw-step-documents button[aria-pressed=true]{background:#245eab;border-color:#245eab;color:#fff;}
+
+.freight-workflow-master .fw-page-mark{flex-shrink:0;}
+@media(max-width:640px){
+ .freight-workflow-master .fw-page-header>button{margin-left:auto;}
+ .freight-workflow-master .fw-cc-table,.freight-workflow-master .fw-cc-table tbody,.freight-workflow-master .fw-cc-table tr,.freight-workflow-master .fw-cc-table td{display:block;min-width:0;width:100%;}
+ .freight-workflow-master .fw-cc-table thead{display:none;}
+ .freight-workflow-master .fw-cc-table tr{padding:16px;}
+ .freight-workflow-master .fw-cc-table td{padding:0 0 12px;}
+ .freight-workflow-master .fw-cc-table td:last-child{padding-bottom:0;width:100%;white-space:normal;}
+ .freight-workflow-master .fw-cc-table .fw-row-actions{justify-content:flex-start;flex-wrap:wrap;}
+ .freight-workflow-master .fw-cc-table .fw-email-cell{overflow-wrap:anywhere;}
+}
+
+.freight-workflow-master .fw-stage-options>div:last-child{max-width:140px;}
+@media(max-width:640px){.freight-workflow-master button{min-height:44px;}}
+
+.app.dark .freight-workflow-master{color-scheme:dark;}
+.app.dark .freight-workflow-master .fw-master-tabs [role=tab]{background:transparent;color:var(--fw-muted);}
+.app.dark .freight-workflow-master .fw-master-tabs [role=tab]:hover{background:#263c5f;color:var(--fw-ink);}
+.app.dark .freight-workflow-master .fw-master-tabs [role=tab][aria-selected=true]{background:#263c5f!important;color:#dbeafe!important;}
+.freight-workflow-master .fw-document-table table{min-width:620px;}
+.freight-workflow-master .fw-document-form>label:first-child input{width:100%;}
+@media(max-width:640px){.freight-workflow-master .fw-document-form{display:grid;grid-template-columns:minmax(0,1fr);}.freight-workflow-master .fw-document-form>label:first-child{max-width:none;}.freight-workflow-master .fw-document-form button{width:100%;}}
+
+.app.dark .freight-workflow-master .fw-page-mark{background:#263c5f;color:#b8d4ff;}
+/* The shared Freight sheet styles every ARIA tab; keep this settings navigation scoped. */
+.freight-workflow-master .fw-master-tabs [role=tab]{border:0!important;border-radius:8px!important;background:transparent!important;color:var(--fw-muted)!important;font-size:12px!important;min-height:42px!important;padding:9px 12px!important;transition:background-color .15s,color .15s!important;}
+.freight-workflow-master .fw-master-tabs [role=tab]:hover{background:var(--fw-surface)!important;color:var(--fw-ink)!important;}
+.freight-workflow-master .fw-master-tabs [role=tab][aria-selected=true]{background:var(--fw-surface)!important;color:var(--fw-blue)!important;font-weight:700!important;}
+.app.dark .freight-workflow-master .fw-master-tabs [role=tab]:hover{background:#263c5f!important;color:#e2e8f0!important;}
+.app.dark .freight-workflow-master .fw-master-tabs [role=tab][aria-selected=true]{background:#263c5f!important;color:#dbeafe!important;box-shadow:inset 0 0 0 1px #5c86c0!important;}
+.app.dark .freight-workflow-master .text-amber-700{color:#fbd38d;}
+@media(max-width:640px){.freight-workflow-master .fw-master-tabs [role=tab]{min-height:44px!important;}}

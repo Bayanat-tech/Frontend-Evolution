@@ -58,7 +58,7 @@ export function OutboundJobListing() {
     if (clearNotice) setNotice(null);
     try {
       const data = await executeWmsInboundSql(
-        `SELECT * FROM VW_TI_JOB WHERE COMPANY_CODE = '${sqlEscape(user?.company_code || "")}' AND JOB_TYPE = 'EXP' ORDER BY JOB_DATE DESC, JOB_NO DESC`
+        `SELECT * FROM VW_TI_JOB WHERE IND_FREIGHT = 'N' AND COMPANY_CODE = '${sqlEscape(user?.company_code || "")}' AND JOB_TYPE = 'EXP' ORDER BY JOB_DATE DESC, JOB_NO DESC`
       );
       setRows(data.map(normalizeRow));
     } catch (error) {

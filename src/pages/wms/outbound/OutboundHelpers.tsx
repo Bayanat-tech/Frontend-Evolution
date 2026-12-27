@@ -163,6 +163,7 @@ export function makeEmptyJob(companyCode?: string): WmsRow {
   return {
     company_code: companyCode || "",
     job_type: "EXP",
+    ind_freight: "N",
     job_class: "N",
     transport_mode: "S",
     curr_code: "OMR",

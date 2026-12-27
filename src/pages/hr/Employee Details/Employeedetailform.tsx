@@ -3,6 +3,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { clearEmployeeParams, readEmployeeParams } from "./employeeNameParams";
 import { useAuth } from "../../../state/AuthContext";
 import { useToast } from "../../../components/ui/AlertToast";
 import { Input } from "../../../components/ui/Input";
@@ -191,6 +193,61 @@ export const EditEmployeeDetailsForm = forwardRef<EmployeeFormHandle, EditEmploy
       return () => { cancelled = true; };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    /* ── Values handed over from the Employee Master tab (URL params) ──
+       Name split → First / Middle / Last (Third + Fourth cleared, they're no longer on screen).
+       Applied whenever the params change (this form can stay mounted in a hidden tab), but only
+       when the value is new, so switching tabs doesn't overwrite what HR typed here.
+       The params are removed from the URL only after this tab saves successfully. */
+    const [searchParams, setSearchParams] = useSearchParams();
+    const appliedNameRef = useRef("");
+    const appliedGenderRef = useRef("");
+    const [pendingGender, setPendingGender] = useState<string | undefined>(undefined);
+
+    useEffect(() => {
+      const incoming = readEmployeeParams(searchParams);
+      if (!incoming) return;
+
+      if (incoming.name) {
+        const sig = JSON.stringify(incoming.name);
+        if (sig !== appliedNameRef.current) {
+          appliedNameRef.current = sig;
+          const { first, middle, last } = incoming.name;
+          setForm((prev) => ({
+            ...prev,
+            first_name: first,
+            second_name: middle,
+            last_name: last,
+            third_name: "",
+            fourth_name: "",
+          }));
+          setErrors((prev) => {
+            if (!prev.first_name) return prev;
+            const next = { ...prev };
+            delete next.first_name;
+            return next;
+          });
+        }
+      }
+
+      if (incoming.gender && incoming.gender !== appliedGenderRef.current) {
+        appliedGenderRef.current = incoming.gender;
+        setPendingGender(incoming.gender);
+      }
+    }, [searchParams]);
+
+    // Gender from the scan ("M"/"F") is matched to the gender lookup once it has loaded.
+    useEffect(() => {
+      const rows = lookupOptions.gender;
+      if (!pendingGender || !rows.length) return;
+      setPendingGender(undefined);
+      const desc = pendingGender === "M" ? "MALE" : "FEMALE";
+      const match =
+        rows.find((r) => String(r.value_code ?? "").trim().toUpperCase() === pendingGender) ??
+        rows.find((r) => String(r.value_desc ?? "").trim().toUpperCase() === desc);
+      if (match) set("gender", String(match.value_code) as TEmployeeDetails["gender"]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [pendingGender, lookupOptions.gender]);
 
     // Notify parent once — sections are always visually open now.
     useEffect(() => {
@@ -406,6 +463,8 @@ export const EditEmployeeDetailsForm = forwardRef<EmployeeFormHandle, EditEmploy
         };
 
         await UpdHrEmployee(finalPayload);
+        // Hand-off is done: drop first_name / middle_name / last_name / gender from the URL.
+        setSearchParams(clearEmployeeParams(new URLSearchParams(window.location.search)), { replace: true });
         toast.success("Employee details updated successfully");
         onClose(true);
         return true;
@@ -436,29 +495,23 @@ export const EditEmployeeDetailsForm = forwardRef<EmployeeFormHandle, EditEmploy
               icon={<User size={11} />}
               bodyClass="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-x-3 gap-y-2 p-2"
             >
-              {/* Row 1 */}
+              {/* Row 1 — second_name is shown as Middle Name (backend column unchanged) */}
               {lookupField("title", "Title", "title", "value_code", "value_desc", true)}
               {textField("first_name", "First Name", { required: true })}
-              {textField("second_name", "Second Name")}
-              {textField("third_name", "Third Name")}
-
-              {/* Row 2 */}
-              {textField("fourth_name", "Fourth Name")}
+              {textField("second_name", "Middle Name")}
               {textField("last_name", "Last Name")}
               {textField("family_name", "Family Name")}
 
-              {/* Row 3 */}
+              {/* Row 2 */}
               {lookupField("gender", "Gender", "gender", "value_code", "value_desc", true)}
               {lookupField("religion_code", "Religion", "religion", "religion_code", "religion_name")}
               {textField("birth_place", "Place of Birth")}
               {lookupField("blood_group", "Blood Group", "blood", "value_code", "value_desc")}
               {lookupField("caste_code", "Caste", "caste", "caste_code", "caste_name")}
 
-              {/* Row 4 */}
+              {/* Row 3 */}
               {textField("father_name", "Father's Name")}
               {textField("mother_name", "Mother's Name")}
-
-              {/* Row 5 */}
               {lookupField("marrital_status", "Marital Status", "marital", "value_code", "value_desc")}
               {textField("spouse_name", "Spouse Name")}
               <CField label="Children">

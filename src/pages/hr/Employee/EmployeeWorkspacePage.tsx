@@ -5,20 +5,21 @@
 //  • New employee: after the Master tab saves, the list is refreshed, the new employee is found
 //    (by the code/id the save returned, else as the only new row in the list) and its URL is
 //    opened on the "details" tab, so every later tab gets the generated code from the URL
-//  • Save on the last tab (Employee Pay Units) → back to the Employee Master list
+//  • Save on the last tab (Employee Documents) → back to the Employee Master list
+//  • Employee Documents saves each document by itself (Upload button); its Save only moves on
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, FileText, IdCard, Languages, Loader2, Save, Users, Wallet } from "lucide-react";
+import { ArrowLeft, FileText, FolderOpen, IdCard, Languages, Loader2, Save, Users, Wallet } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "../../../components/ui/Button";
 import HrEmpDependantsTab from "./HrEmpDependantsTab";
 import HrEmpLanguageTab from "./HrEmpLanguageTab";
 import HrEmployeePayUnitsTab from "./HrEmployeePayUnitsTab";
+import HrEmpDocumentsTab from "./EmployeeDocumentsTab";
 import AddEmployeeHrForm, { type SavedEmployee } from "../../../pages/hr/Employee Master/AddEmployeeHrForm";
 import EditEmployeeDetailsForm, { type EmployeeFormHandle } from "../../../pages/hr/Employee Details/Employeedetailform";
 import {
   EMPLOYEE_MASTER_PATH,
-  TAB_KEYS,
   employeeWorkspacePath,
   type TabHandle,
 } from "./Employee.workspace.shared";
@@ -29,6 +30,16 @@ import { getDynamicLookup } from "../../../api/lookups";
 import { useToast } from "../../../components/ui/AlertToast";
 import type { TEmployeeDetails } from "../../../pages/hr/Employee Details/EmployeeDetails.types";
 import { mapEmployeeDetails } from "../../../pages/hr/Employee Details/Employeedetailspage";
+import { EMP_PARAMS } from "../Employee Details/employeeNameParams";
+
+/** Current query string with only the tab changed, so the Master → Details hand-off
+ *  params (first_name, middle_name, last_name, gender) survive tab switches.
+ *  Reads window.location so it never works from a stale copy of the URL. */
+const searchWithTab = (tab: string) => {
+  const next = new URLSearchParams(window.location.search);
+  next.set("tab", tab);
+  return next;
+};
 
 const TABS = [
   { key: "master", label: "Employee Master", icon: FileText },
@@ -36,7 +47,11 @@ const TABS = [
   { key: "dependants", label: "Employee Dependants", icon: Users },
   { key: "language", label: "Language Skills", icon: Languages },
   { key: "payunits", label: "Employee Pay Units", icon: Wallet },
+  { key: "documents", label: "Employee Documents", icon: FolderOpen },
 ] as const;
+
+// URL keys come straight from TABS, so adding a tab here is all that is needed
+const TAB_KEYS = TABS.map((t) => t.key);
 
 const LAST_TAB_INDEX = TABS.length - 1;
 
@@ -107,7 +122,7 @@ export function EmployeeWorkspacePage() {
 
   const selectTab = (index: number) => {
     setVisited((prev) => new Set(prev).add(index));
-    setSearchParams({ tab: TAB_KEYS[index] }, { replace: true });
+    setSearchParams(searchWithTab(TAB_KEYS[index]), { replace: true });
   };
 
   /* ── One ref per tab ── */
@@ -116,8 +131,9 @@ export function EmployeeWorkspacePage() {
   const dependantsRef = useRef<TabHandle>(null);
   const languageRef = useRef<TabHandle>(null);
   const payUnitsRef = useRef<TabHandle>(null);
+  const documentsRef = useRef<TabHandle>(null);
 
-  const tabRefs = [masterRef, detailsRef, dependantsRef, languageRef, payUnitsRef];
+  const tabRefs = [masterRef, detailsRef, dependantsRef, languageRef, payUnitsRef, documentsRef];
 
   const backToList = () => navigate(EMPLOYEE_MASTER_PATH);
 
@@ -149,7 +165,15 @@ export function EmployeeWorkspacePage() {
 
     setPendingNew(null);
     if (created) {
-      navigate(employeeWorkspacePath(created.employee_code, "details"), { replace: true });
+      // New URL (…/new → …/<code>): carry the name / gender hand-off params across.
+      const [path, query = ""] = employeeWorkspacePath(created.employee_code, "details").split("?");
+      const next = new URLSearchParams(query);
+      const current = new URLSearchParams(window.location.search);
+      Object.values(EMP_PARAMS).forEach((k:any) => {
+        const v = current.get(k);
+        if (v !== null) next.set(k, v);
+      });
+      navigate(`${path}?${next.toString()}`, { replace: true });
     } else {
       toast.warning("Employee saved. Open it from the list to continue.");
       backToList();
@@ -329,6 +353,18 @@ export function EmployeeWorkspacePage() {
       {mounted(4) && (
         <div hidden={activeIndex !== 4}>
           <HrEmployeePayUnitsTab ref={payUnitsRef} employeeId={employeeId} employeeName={row?.rpt_name} />
+        </div>
+      )}
+
+      {/* 5: Employee Documents */}
+      {mounted(5) && (
+        <div hidden={activeIndex !== 5}>
+          <HrEmpDocumentsTab
+            ref={documentsRef}
+            employeeId={employeeId}
+            employeeName={row?.rpt_name}
+            companyCode={companyCode}
+          />
         </div>
       )}
     </section>

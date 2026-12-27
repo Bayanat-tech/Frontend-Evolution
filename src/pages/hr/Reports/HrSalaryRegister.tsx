@@ -694,7 +694,8 @@ export const HrSalaryRegister = forwardRef<HrSalaryRegisterHandle, Props>(
               className="field-row"
               style={{
                 display: "grid",
-                gridTemplateColumns: "120px 100px 130px 180px 180px",
+                // Last column sizes to its content so the History Report label is never cut off (PAY-02)
+                gridTemplateColumns: "120px 100px 130px 180px max-content",
                 justifyContent: "start",
                 gap: 14,
                 marginTop: 10,
@@ -752,33 +753,41 @@ export const HrSalaryRegister = forwardRef<HrSalaryRegisterHandle, Props>(
                 </Select>
               </FloatLabel>
 
-              <FloatLabel label="History Report" bgColor={BG}>
+              {/* History Report: plain checkbox + text, no bordered box (PAY-02).
+                  A div (not <label>) holds the layout so global label styles can't stack them. */}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  height: 36, // same height as the fields in this row
+                  marginTop: 6, // same top offset as FloatLabel
+                  alignSelf: "end",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                <input
+                  id="hr-salary-register-history"
+                  type="checkbox"
+                  checked={historyReport}
+                  onChange={(e) => setHistoryReport(e.target.checked)}
+                  style={{ width: 16, height: 16, margin: 0, flexShrink: 0, cursor: "pointer" }}
+                />
                 <label
+                  htmlFor="hr-salary-register-history"
                   style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    height: 40,
-                    padding: "0 12px",
-                    boxSizing: "border-box",
-                    border: "1px solid #d1d5db",
-                    borderRadius: 6,
-                    background: "#fff",
+                    display: "inline-block",
+                    margin: 0,
                     fontSize: 12,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
+                    fontWeight: 500,
+                    color: "#1f2937",
+                    lineHeight: "16px",
                     cursor: "pointer",
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={historyReport}
-                    onChange={(e) => setHistoryReport(e.target.checked)}
-                    style={{ width: 16, height: 16, flexShrink: 0 }}
-                  />
-                  <span>Include history</span>
+                  History Report
                 </label>
-              </FloatLabel>
+              </div>
             </div>
 
           </div>

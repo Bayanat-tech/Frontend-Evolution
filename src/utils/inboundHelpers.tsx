@@ -64,6 +64,7 @@ export function makeEmptyJob(companyCode = "") {
     job_type:       "IMP",
     job_class:      "N",
     transport_mode: "S",
+    ind_freight: "N",
     schedule_date:  new Date().toISOString().slice(0, 10),
   };
 }

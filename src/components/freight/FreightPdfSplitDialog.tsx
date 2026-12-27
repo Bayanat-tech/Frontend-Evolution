@@ -23,18 +23,7 @@ type Props = {
   onSplitSuccess: () => void;
 };
 
-const DEFAULT_DOC_TYPES = [
-  { doc_nr: "DOC-01", doc_type: "Commercial Invoice", aliases: ["COMMERCIAL_INVOICE", "INVOICE"] },
-  { doc_nr: "DOC-02", doc_type: "Packing List", aliases: ["PACKING_LIST", "PACKLIST"] },
-  { doc_nr: "DOC-03", doc_type: "Bill of Lading / Airway Bill", aliases: ["BILL_OF_LADING", "BL", "AWB"] },
-  { doc_nr: "DOC-04", doc_type: "Certificate of Origin", aliases: ["CERTIFICATE_OF_ORIGIN", "COO"] },
-  { doc_nr: "DOC-05", doc_type: "Ministry Import Permit", aliases: ["PERMIT", "PRO_PERMITS"] },
-  { doc_nr: "DOC-06", doc_type: "Customs Bayan Declaration", aliases: ["BAYAN", "CUSTOMS_BAYAN"] },
-  { doc_nr: "DOC-07", doc_type: "Delivery Order (DO)", aliases: ["DO", "SHIPPING_LINE_DO"] },
-  { doc_nr: "DOC-08", doc_type: "Port Police / CCRO Pass", aliases: ["CCRO"] },
-  { doc_nr: "DOC-09", doc_type: "DC Receiving Inspection", aliases: ["DC_OFFLOAD", "DC"] },
-  { doc_nr: "MISC", doc_type: "Miscellaneous / Other", aliases: ["MISC", "MISCELLANEOUS"] },
-];
+
 
 function parseRangePreview(input: string): number[] | null {
   const trimmed = String(input || "").trim();
@@ -87,17 +76,9 @@ export function FreightPdfSplitDialog({
         doc_type: String(d.DOCUMENT_TYPE || d.DOC_NR || `Document ${idx + 1}`),
         collected: d.COLLECTED === "Y" || Boolean(d.DOC_PATH),
       }));
-      if (!mapped.some((m) => m.doc_type.toUpperCase().includes("MISC"))) {
-        mapped.push({ key: "MISC", doc_nr: "MISC", doc_type: "Miscellaneous / Other", collected: false });
-      }
       return mapped;
     }
-    return DEFAULT_DOC_TYPES.map((d) => ({
-      key: d.doc_nr,
-      doc_nr: d.doc_nr,
-      doc_type: d.doc_type,
-      collected: false,
-    }));
+    return [];
   }, [jobDocs]);
 
   const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {

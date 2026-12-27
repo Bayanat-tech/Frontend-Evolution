@@ -1,6 +1,8 @@
 import {
-  forwardRef, useImperativeHandle, useState, type ChangeEvent,
+  forwardRef, useImperativeHandle, useRef, useState, type ChangeEvent,
 } from "react";
+import { useSearchParams } from "react-router-dom";
+import { EMP_PARAMS, normalizeGender, writeEmployeeParams } from "../Employee Details/employeeNameParams";
 import { BookOpen, Building2, FileText, IdCard, Plane, ShieldCheck, User, Wallet } from "lucide-react";
 import type {
   TAirfareHr, TContractHr, TEmployeeHr, TILPHr, TIsuranceHr,
@@ -13,8 +15,11 @@ import { useAuth } from "../../../state/AuthContext";
 import { insUpdHrEmployee } from "../../../api/hr";
 import { fromInputDate, toInputDatenull } from "../../../hooks/apiDate";
 import ImageCrop from "./ImageCrop";
+import { PassportScanButton } from "../../../components/PassportScanButton";
+import type { PassportData } from "../../../lib/ocr/passportMrz";
 import type { ReactNode } from "react";
-
+import { DocumentScanButton } from "./DocumentScanButton";
+import { DOC_LABEL, type ParsedDocument } from "../../../lib/ocr/indianIdParser";
 /* ================= TYPES ================= */
 
 export type EmployeeFormHandle = {
@@ -37,7 +42,25 @@ type K = keyof TEmployeeForm;
 /* ================= HELPERS ================= */
 
 const CTL = "h-7 text-xs";
-const nil = null as never; 
+const nil = null as never;
+
+/**
+ * MRZ gives ISO3 (IND, OMN...). Map it to the value your country lookup stores
+ * (the country_code in your master). Fill the right-hand side from your country master,
+ * e.g. { IND: "IN" } or { IND: "356" }. Unmapped codes are skipped (field left alone).
+ */
+const ISO3_TO_COUNTRY_CODE: Record<string, string> = {
+  IND: "???",
+  OMN: "???",
+  SAU: "???",
+  ARE: "???",
+};
+
+/** Country master value for an ISO3 code, or undefined while the mapping above is still a "???" placeholder. */
+const countryFor = (iso3?: string): string | undefined => {
+  const v = iso3 ? ISO3_TO_COUNTRY_CODE[iso3] : undefined;
+  return v && v !== "???" ? v : undefined;
+};
 
 const buildInitial = (companyCode: string): TEmployeeForm => ({
   company_code: companyCode, employer_code: companyCode, div_code: "", dept_code: "", section_code: "",
@@ -125,6 +148,7 @@ function HeaderBlock({
   gridCols = "grid-cols-2",
   bodyClass,
   className = "",
+  action,
 }: {
   label: string;
   icon: ReactNode;
@@ -132,6 +156,8 @@ function HeaderBlock({
   gridCols?: string;
   bodyClass?: string;
   className?: string;
+  /** Optional right-aligned content in the card header (e.g. a scan button) */
+  action?: ReactNode;
 }) {
   return (
     <div className={`overflow-hidden rounded-md border border-[#cbd5e1] bg-card ${className}`}>
@@ -140,6 +166,7 @@ function HeaderBlock({
           {icon}
         </span>
         <span className="text-xs font-bold text-[#00378C]">{label}</span>
+        {action && <div className="ml-auto flex items-center">{action}</div>}
       </div>
       <div
         className={
@@ -190,6 +217,31 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
     const [errors, setErrors] = useState<Partial<Record<K, string>>>({});
     const [photoDialog, setPhotoDialog] = useState(false);
 
+    /* ── Hand-off to the Employee Details tab via URL params ──
+       first_name / middle_name / last_name come from splitting Name; gender comes from a scan.
+       The name only goes when it differs from the loaded one, so just opening the master tab
+       never overwrites names already saved on the Details tab. */
+    const [, setSearchParams] = useSearchParams();
+    const initialNameRef = useRef(String(form.rpt_name ?? "").trim());
+    const scannedGenderRef = useRef<string | undefined>(undefined);
+
+    const syncDetailsParams = (name: string | null | undefined, gender?: string) => {
+      if (gender) scannedGenderRef.current = gender;
+      // Built from the live URL (not the hook's copy) so the tab param is never rolled back.
+      const current = new URLSearchParams(window.location.search);
+      const nameChanged = String(name ?? "").trim() !== initialNameRef.current;
+      // Also re-send when name params are already there, so reverting the name updates them too.
+      const sendName = nameChanged || current.has(EMP_PARAMS.first);
+      if (!sendName && !scannedGenderRef.current) return;
+      setSearchParams(
+        writeEmployeeParams(current, {
+          name: sendName ? String(name ?? "") : undefined,
+          gender: scannedGenderRef.current,
+        }),
+        { replace: true },
+      );
+    };
+
     const patch = (p: Partial<TEmployeeForm>) => {
       setForm((prev) => ({ ...prev, ...p }));
       setErrors((prev) => {
@@ -218,6 +270,82 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
         set(name, e.target.value === "" ? null : Math.max(0, Number(e.target.value))),
     });
 
+    /* ── Passport OCR autofill (suggestion only, HR still reviews + clicks Save) ── */
+    const applyPassport = (p: PassportData) => {
+      const next: Partial<TEmployeeForm> = {};
+
+      // passport card
+      if (p.passportNo) next.ppt_no = p.passportNo;
+      if (p.passportName) next.ppt_name = p.passportName;
+      if (p.validTo) next.ppt_valid_to = fromInputDate(p.validTo) ?? nil;
+
+      const issuedCode = countryFor(p.issuingCountry);
+      if (issuedCode) next.ppt_country = issuedCode;
+
+      // personal card: only fill what HR hasn't typed yet
+      if (p.passportName && !form.rpt_name) next.rpt_name = p.passportName;
+      if (p.dob && !form.birth_date) next.birth_date = fromInputDate(p.dob) ?? nil;
+
+      const natCode = countryFor(p.nationality);
+      if (natCode && !form.country_code) next.country_code = natCode;
+
+      patch(next);
+      syncDetailsParams(next.rpt_name ?? form.rpt_name, normalizeGender(p));
+
+      const missingCountry = (p.issuingCountry && !issuedCode) || (p.nationality && !natCode);
+      if (!p.valid) {
+        toast.warning("Passport read with checksum errors. Please verify every field.");
+      } else if (missingCountry) {
+        toast.success(`Filled. Select Country / Issued Country manually (${p.nationality || p.issuingCountry}).`);
+      } else {
+        toast.success("Passport details filled. Please review before saving.");
+      }
+    };
+
+    /* ── ID card OCR autofill (Aadhaar / PAN / Driving Licence / Voter ID) ──
+       Same rule as the passport scan: only fills fields HR hasn't entered yet; HR reviews + clicks Save. */
+    const applyDocument = (doc: ParsedDocument) => {
+      if (doc.docType === "unknown") {
+        toast.warning("Couldn't recognise this document. Try a sharper, well-lit photo of the front side.");
+        return;
+      }
+      const label = DOC_LABEL[doc.docType];
+      const next: Partial<TEmployeeForm> = {};
+      const filled: string[] = [];
+      const kept: string[] = [];
+      const fill = (key: K, value: unknown, fieldLabel: string) => {
+        if (value === undefined || value === null || value === "") return;
+        if (form[key]) {
+          if (String(form[key]) !== String(value)) kept.push(fieldLabel);
+          return;
+        }
+        (next as Record<string, unknown>)[key] = value;
+        filled.push(fieldLabel);
+      };
+
+      fill("rpt_name", doc.name, "Name");
+      fill("birth_date", doc.dob ? fromInputDate(doc.dob) : null, "Date Of Birth");
+      // Alternate Id is locked in edit mode; a masked Aadhaar (XXXXXXXX1234) is not a usable ID.
+      if (!isEditMode && doc.idNumber && !doc.idNumber.startsWith("X")) fill("alternate_id", doc.idNumber, "Alternate Id");
+      const country = countryFor(doc.nationalityIso3);
+      fill("country_code", country, "Country");
+
+      patch(next);
+      syncDetailsParams(next.rpt_name ?? form.rpt_name, normalizeGender(doc));
+
+      const notes: string[] = [];
+      if (doc.idVerified === false) notes.push(`${label} number failed validation, check it against the card.`);
+      if (doc.dobYearOnly && next.birth_date) notes.push("Card shows only the year of birth; date set to 1 Jan.");
+      if (doc.nationalityIso3 && !country && !form.country_code) notes.push("Select Country manually.");
+      if (kept.length) notes.push(`Kept your existing ${kept.join(", ")}.`);
+
+      const summary = filled.length
+        ? `${label}: filled ${filled.join(", ")}.`
+        : `${label} read, but there was nothing new to fill.`;
+      if (notes.length || !filled.length) toast.warning([summary, ...notes].join(" "));
+      else toast.success(`${summary} Please review before saving.`);
+    };
+
     const handleSave = async () => {
       const found = validate(form);
       setErrors(found);
@@ -225,7 +353,7 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
         toast.warning("Please fill all required fields");
         return;
       }
-      try { 
+      try {
         console.log('employee payload',form);
         const response = await insUpdHrEmployee(form);
         if (response) {
@@ -238,10 +366,10 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
     };
 
     useImperativeHandle(ref, () => ({ save: handleSave }));
-
+console.log("country codes", form.country_code, form.ppt_country);
     return (
       <div style={{ zoom: 0.8 }} className="freight-workspace-ui freight-dense-form freight-ui-standard grid items-start gap-1.5">
-        
+
         {/* ══════════ TOP HALF ══════════ */}
         <div className="grid items-start gap-1.5 xl:grid-cols-3">
           {/* Personal Information (Spans 2 cols) */}
@@ -269,7 +397,7 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
 
               {/* Row 1 (beside photo): Name, Division, Department, Designation */}
               <CField label="Name" required error={errors.rpt_name}>
-                <Input className={CTL} {...text("rpt_name")} />
+                <Input className={CTL} {...text("rpt_name")} onBlur={(e) => syncDetailsParams(e.target.value)} />
               </CField>
               <CField label="Division" required error={errors.div_code}>
                 <ParamLookup parameter="HR_DROPDOWN_MS_DIVISION" valueField="div_code" descField="div_name" descHeader="Division" value={form.div_code} onChange={(v) => patch({ div_code: v, dept_code: "", section_code: "" })} />
@@ -327,13 +455,25 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
 
           {/* Passport Information (Spans 1 col) */}
           <div>
-            <HeaderBlock label="Passport Information" icon={<BookOpen size={11} />} gridCols="grid-cols-2">
+            <HeaderBlock
+              label="Passport Information"
+              icon={<BookOpen size={11} />}
+              gridCols="grid-cols-2"
+                action={
+                <div className="flex items-center gap-2">
+                  {/* NEW GENERIC DOCUMENT BUTTON */}
+                  <DocumentScanButton onResult={applyDocument} onPassport={applyPassport} />
+                  <PassportScanButton onResult={applyPassport} />
+                </div>
+              }
+              // action={<PassportScanButton onResult={applyPassport} />}
+            >
               <CField label="Passport No."><Input className={CTL} {...text("ppt_no")} /></CField>
               <CField label="Passport Name"><Input className={CTL} {...text("ppt_name")} /></CField>
               <CField label="Issued Country"><MasterLookup master="country" value={form.ppt_country} onChange={pick("ppt_country")} /></CField>
               <CField label="Passport In Hand"><ParamLookup parameter="MS_EMP_HR_PASSPORT_WITH" valueField="value_code" descField="value_desc" value={form.passport_with} onChange={pick("passport_with")} /></CField>
               <CField label="Valid From"><Input className={CTL} {...date("ppt_valid_from")} /></CField>
-              <CField label="Valid To" error={errors.ppt_valid_to}><Input className={CTL} {...date("ppt_valid_to")} min={toInputDatenull(form.ppt_valid_from)} disabled={!form.ppt_valid_from} /></CField>
+              <CField label="Valid To" error={errors.ppt_valid_to}><Input className={CTL} {...date("ppt_valid_to")} min={toInputDatenull(form.ppt_valid_from)} disabled={!form.ppt_valid_from && !form.ppt_valid_to} /></CField>
               <CField label="Status" className="col-span-2"><ParamLookup parameter="MS_EMP_HR_PASSPORT_STATUS" valueField="value_code" descField="value_desc" value={form.ppt_status} onChange={pick("ppt_status")} /></CField>
             </HeaderBlock>
           </div>
@@ -341,7 +481,7 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
 
         {/* ══════════ BOTTOM HALF (4 Columns) ══════════ */}
         <div className="grid gap-1.5 xl:grid-cols-4">
-          
+
           {/* Column 1: Payroll */}
           <div className="flex h-full flex-col gap-1.5">
             <HeaderBlock className="flex-1" label="Payroll Information" icon={<Wallet size={11} />} gridCols="grid-cols-1 sm:grid-cols-2">
@@ -361,7 +501,6 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
 
           {/* Column 2: Contract + Insurance */}
           <div className="flex h-full flex-col gap-1.5">
-            {/* Changed grid to 4 cols to fit Type and Renewable on row 1, Dates on row 2 */}
             <HeaderBlock label="Contract Information" icon={<FileText size={11} />} gridCols="grid-cols-1 sm:grid-cols-4">
               <CField label="Contract Type" required error={errors.contract_type} className="sm:col-span-3"><ParamLookup parameter="MS_EMP_HR_EMPLOYEE_CONTRACT" valueField="contract_type" descField="contract_type_desc" value={form.contract_type} onChange={pick("contract_type")} /></CField>
               <CField label="Renewable" required error={errors.contract_renewable} className="sm:col-span-1"><ParamLookup parameter="MS_EMP_HR_CONTRACT_RENEWABLE" valueField="value_code" descField="value_desc" value={form.contract_renewable} onChange={pick("contract_renewable")} /></CField>
@@ -369,7 +508,6 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
               <CField label="End Date" required error={errors.contract_end_date} className="sm:col-span-2"><Input className={CTL} {...date("contract_end_date")} min={toInputDatenull(form.contract_start_date)} disabled={!form.contract_start_date} /></CField>
             </HeaderBlock>
 
-            {/* Changed grid to 4 cols for wider dates */}
             <HeaderBlock className="flex-1" label="Insurance Information" icon={<ShieldCheck size={11} />} gridCols="grid-cols-1 sm:grid-cols-4">
               <CField label="Card No." className="sm:col-span-3"><Input className={CTL} value={form.ins_card_no ?? ""} onChange={(e) => e.target.value.charAt(0) !== "-" && set("ins_card_no", e.target.value)} /></CField>
               <CField label="Type" className="sm:col-span-1"><Input className={CTL} {...text("ins_card_type")} /></CField>
@@ -380,7 +518,6 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
 
           {/* Column 3: Sponsor + ID / Labour */}
           <div className="flex h-full flex-col gap-1.5">
-            {/* Changed grid to 4 cols for wider dates */}
             <HeaderBlock label="Sponsor Information" icon={<Building2 size={11} />} gridCols="grid-cols-1 sm:grid-cols-4">
               <CField label="Sponsor Name" required error={errors.sponsor_id} className="sm:col-span-3"><ParamLookup parameter="MS_EMP_HR_EMPLOYEE_SPONSOR" valueField="sponsor_code" descField="sponsor_name" descHeader="Sponsor" value={form.sponsor_id} onChange={pick("sponsor_id")} /></CField>
               <CField label="Visa Type" required error={errors.visa_type} className="sm:col-span-1"><ParamLookup parameter="MS_EMP_HR_VISA_TYPE" valueField="value_code" descField="value_desc" value={form.visa_type} onChange={pick("visa_type")} /></CField>
@@ -388,7 +525,6 @@ export const AddEmployeeHrForm = forwardRef<EmployeeFormHandle, Props>(
               <CField label="Valid To" required error={errors.visa_valid_to} className="sm:col-span-2"><Input className={CTL} {...date("visa_valid_to")} min={toInputDatenull(form.visa_valid_from)} disabled={!form.visa_valid_from} /></CField>
             </HeaderBlock>
 
-            {/* Changed grid to 4 cols, expanded ID field, shrank PASI, expanded dates, shrank Status */}
             <HeaderBlock className="flex-1" label="Id / Labour Card / PASI No." icon={<IdCard size={11} />} gridCols="grid-cols-1 sm:grid-cols-4">
               <CField label="ID/Labourcard No." required error={errors.labourcard_no} className="sm:col-span-3"><Input className={CTL} {...text("labourcard_no")} /></CField>
               <CField label="PASI No." className="sm:col-span-1"><Input className={CTL} {...text("pasi_no")} /></CField>

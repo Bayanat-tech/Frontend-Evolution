@@ -224,7 +224,7 @@ export function InboundJobDetail({ jobNo, tab }: Props) {
       try {
         
         const fallback = await executeWmsInboundSql(
-          `SELECT * FROM VW_TI_JOB WHERE JOB_NO = '${sqlEscape(jobNo)}' AND COMPANY_CODE = '${sqlEscape(user?.company_code || "")}'`,
+          `SELECT * FROM VW_TI_JOB WHERE  IND_FREIGHT = 'N' AND JOB_NO = '${sqlEscape(jobNo)}' AND COMPANY_CODE = '${sqlEscape(user?.company_code || "")}'`,
         );
         setJob(normalizeRow(fallback[0] || { job_no: jobNo }));
       } catch {

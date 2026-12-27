@@ -165,12 +165,18 @@ function reasonInfo(r: Row): { reason: string; by: string; byLabel: string; kind
   const action = text(r.LAST_ACTION).toUpperCase().replace(/[\s_]/g, "");
   const isRejected = action === "REJECTED";
 
+  // Send back ke baad employee ne Submit / Approve kar diya -> purana send back reason nahi dikhana
+  const sentBackDone =
+    action === "SUBMITTED" ||
+    action === "APPROVED" ||
+    text(r.FINAL_APPROVED).toUpperCase() === "YES";
+
   const sbBy = sbByCode && sbByName ? `${sbByCode} - ${sbByName}` : sbByCode || sbByName;
   const rjBy = rjByCode && rjByName ? `${rjByCode} - ${rjByName}` : rjByCode || rjByName;
 
   if (isRejected && rjReason) return { reason: rjReason, by: rjBy, byLabel: "Rejected by", kind: "REJECTED" };
-  if (sbReason) return { reason: sbReason, by: sbBy, byLabel: "Sent back by", kind: "SENTBACK" };
-  if (rjReason) return { reason: rjReason, by: rjBy, byLabel: "Rejected by", kind: "REJECTED" };
+  if (sbReason && !sentBackDone) return { reason: sbReason, by: sbBy, byLabel: "Sent back by", kind: "SENTBACK" };
+  if (rjReason && !sentBackDone) return { reason: rjReason, by: rjBy, byLabel: "Rejected by", kind: "REJECTED" };
   return { reason: "", by: "", byLabel: "", kind: "" };
 }
 
@@ -267,7 +273,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
   const [notifying, setNotifying] = useState(false);
 
-  const showSelection = isHRApprover && activeTab !== IN_PROGRESS_TAB;
+  const showSelection = isHRApprover && activeTab === 0;
   const [approving, setApproving] = useState(false);
   const [approveProgress, setApproveProgress] = useState({ done: 0, total: 0 });
   const APPROVE_CHUNK_SIZE = 50;
@@ -286,6 +292,10 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
   const [divMaster, setDivMaster] = useState<Row[]>([]);
   const [empDivMap, setEmpDivMap] = useState<Record<string, string>>({});
+
+  const [checkingComments, setCheckingComments] = useState(false);
+  const [commentBlocked, setCommentBlocked] = useState<Row[]>([]);
+  const [commentBlockOpen, setCommentBlockOpen] = useState(false);
 
   const empNameByCode = useMemo(() => {
     const m: Record<string, string> = {};
@@ -329,7 +339,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
                 if (ec) map[ec] = code;
               });
             } catch {
-              /* ignore */
+
             }
           })
         );
@@ -365,7 +375,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [rows, divFilter, empDivMap, divNameMap]);
 
-  // ── Period options: latest first (FROM date ke hisaab se) ──
+
   const sortedPeriods = useMemo(
     () => [...periods].sort((a, b) => periodTime(b.PERIOD_FROM_DATE) - periodTime(a.PERIOD_FROM_DATE)),
     [periods]
@@ -375,8 +385,96 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     ? text(sortedPeriods[0].PERIOD_NUMBER).trim()
     : "";
 
-  // Jab user ne kuch select nahi kiya, latest period default hai
-  const effectivePeriod = periodFilter || latestPeriodNumber || "ALL";
+
+  const effectivePeriod = periodFilter || "ALL";
+  const [completeState, setCompleteState] = useState<{
+    status: "HIDE" | "DISABLED" | "READY" | "SENT";
+    count: number;
+  }>({ status: "HIDE", count: 0 });
+
+
+  const outText = (res: unknown): string => {
+    if (typeof res === "string") return res;
+    const r = (res ?? {}) as Record<string, unknown>;
+    for (const c of [r.P_SQL_OUT, r.p_sql_out, r.result, r.data, r.message, r.output]) {
+      if (typeof c === "string" && c) return c;
+    }
+    return JSON.stringify(res ?? "");
+  };
+
+  const parseOut = (res: unknown) => {
+    const m = outText(res).match(
+      /(HIDE|DISABLED|READY|SENT|NOTHING_TO_NOTIFY|PENDING_DOCS|NO_EMAIL|SUCCESS|ERROR[^"]*)(?:\|(\d+))?/
+    );
+    return { token: m?.[1] ?? "", count: Number(m?.[2] ?? 0) };
+  };
+
+  const notifyPeriod = effectivePeriod === "ALL" ? latestPeriodNumber : effectivePeriod;
+
+  const refreshCompleteState = useCallback(async () => {
+    if (isHRApprover || !notifyPeriod || !companyCode) {
+      setCompleteState({ status: "HIDE", count: 0 });
+      return;
+    }
+    try {
+      const res = await pamsCommonProcedure({
+        parameter: "PROC_PAMS_COMPLETE_APPRAISAL",
+        loginid,
+        val1s1: companyCode,
+        val1s2: notifyPeriod,
+        val1s3: "CHECK",
+      });
+      const { token, count } = parseOut(res);
+      if (token === "READY" || token === "DISABLED" || token === "SENT") {
+        setCompleteState({ status: token, count });
+      } else {
+        setCompleteState({ status: "HIDE", count: 0 });
+      }
+    } catch {
+      setCompleteState({ status: "HIDE", count: 0 });
+    }
+  }, [isHRApprover, notifyPeriod, companyCode, loginid]);
+
+  useEffect(() => { void refreshCompleteState(); }, [refreshCompleteState, rows]);
+
+  const handleNotifyNextLevel = async () => {
+    if (!notifyPeriod) {
+      toast.warning("Select a period first.");
+      return;
+    }
+    setNotifying(true);
+    let sent = false;
+    try {
+      const res = await pamsCommonProcedure({
+        parameter: "PROC_PAMS_COMPLETE_APPRAISAL",
+        loginid,
+        val1s1: companyCode,
+        val1s2: notifyPeriod,
+        val1s3: "SEND",
+      });
+      const { token, count } = parseOut(res);
+      if (token === "SUCCESS") {
+        sent = true;
+        setCompleteState({ status: "SENT", count: 0 }); // turant hide
+        toast.success("Appraisal sent to the next level.");
+      } else if (token === "PENDING_DOCS") {
+        toast.warning(`${count} document(s) are still pending with you or the team.`);
+      } else if (token === "NOTHING_TO_NOTIFY") {
+        sent = true;
+        setCompleteState({ status: "SENT", count: 0 });
+        toast.warning("Already sent, nothing new to notify.");
+      } else if (token === "NO_EMAIL") {
+        toast.error("Next approver's email was not found.");
+      } else {
+        toast.error(token || "Something went wrong while notifying the next level.");
+      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to notify the next level.");
+    } finally {
+      setNotifying(false);
+      if (!sent) void refreshCompleteState();
+    }
+  };
 
   const periodLookupRows = useMemo(
     () => [
@@ -414,23 +512,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     empDivMap, divNameMap, effectivePeriod,
   ]);
 
-  const isEligibleToNotify = useMemo(() => {
-    return visibleRows.some((r) => {
-      if (text(r.FINAL_APPROVED).toUpperCase() === "YES") return false;
 
-      const nextAction = text(r.NEXT_ACTION_BY).trim();
-      const sup = text(r.IMMEDIATE_SUPERVISOR).trim();
-      const creator = text(r.CREATED_BY).trim();
-      const hod = text(r.HOD).trim();
-
-      return (
-        (nextAction && nextAction === loginid) ||
-        (sup && sup === loginid) ||
-        (creator && creator === loginid) ||
-        (hod && hod === loginid)
-      );
-    });
-  }, [visibleRows, loginid]);
 
   useEffect(() => {
     if (!companyCode) return;
@@ -720,18 +802,48 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     });
   };
 
-  const handleBulkApprove = () => {
-    if (approving) return;
+  const handleBulkApprove = async () => {
+    if (approving || checkingComments) return;
+    if (!user?.user_secret) {
+      toast.error("Session secret missing, please login again.");
+      return;
+    }
     const ids = selectedVisibleIds;
     if (!ids.length) {
       setNotice({ type: "warning", message: "Please select at least one appraisal!" });
       return;
     }
-    setApproveConfirmOpen(true);
+
+    setCheckingComments(true);
+    try {
+      const res = await pamsSelect({
+        parameter: "check_dept_head_comment",
+        loginid,
+        code1: companyCode,
+        code2: ids.join(","),
+      });
+      const blocked = (res as Row[]).map(normalizeRow)
+        .filter((r) => text(r.HAS_COMMENT).toUpperCase() === "N");
+      if (blocked.length > 0) {
+        setCommentBlocked(blocked);
+        setCommentBlockOpen(true);
+        return;
+      }
+      setApproveConfirmOpen(true);
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Unable to verify comments. Please try again.");
+    } finally {
+      setCheckingComments(false);
+    }
   };
 
   const runBulkApprove = async () => {
     if (approving) return;
+    if (!user?.user_secret) {
+      setApproveConfirmOpen(false);
+      toast.error("Session secret missing, please login again.");
+      return;
+    }
     const ids = selectedVisibleIds;
     if (!ids.length) {
       setApproveConfirmOpen(false);
@@ -745,20 +857,44 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
     const failedIds: string[] = [];
     let approvedCount = 0;
+    let firstError = "";
+
+    const friendlyError = (m: string): string => {
+      const u = m.toUpperCase();
+      if (u.includes("INVALID_SECRET")) return "Password verification failed. Please login again.";
+      if (u.includes("COMMENT_REQUIRED")) return "Some documents need your comment before approval.";
+      if (u.includes("NO_DOCS_UPDATED")) return "No matching documents were found.";
+      return m;
+    };
 
     for (let i = 0; i < ids.length; i += APPROVE_CHUNK_SIZE) {
       const chunk = ids.slice(i, i + APPROVE_CHUNK_SIZE);
       try {
-        await pamsCommonProcedure({
+        const res = await pamsCommonProcedure({
           parameter: "PROC_UPDATE_PAMS_DOC_STATUS_BULK",
           loginid: loginid,
           val1s1: companyCode,
           val1s2: chunk.join(","),
-          val1s3: loginid,
+          val1s3: user?.user_secret || "",
         });
+
+        const out = outText(res).trim().toUpperCase();
+        if (out.startsWith("ERROR") || out.includes("ORA-") || out.startsWith("INVALID PARAMETER")) {
+          throw new Error(outText(res));
+        }
+
         approvedCount += chunk.length;
-      } catch {
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Approval failed";
         failedIds.push(...chunk);
+        if (!firstError) firstError = msg;
+
+        // Secret galat hai to baaki chunks bhejna bekaar hai
+        if (msg.toUpperCase().includes("INVALID_SECRET")) {
+          failedIds.push(...ids.slice(i + chunk.length));
+          setApproveProgress({ done: ids.length, total: ids.length });
+          break;
+        }
       }
       setApproveProgress({ done: Math.min(i + chunk.length, ids.length), total: ids.length });
     }
@@ -767,7 +903,9 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
       toast.success(`${approvedCount} appraisal(s) approved successfully.`);
       setSelectedRows({});
     } else {
-      toast.warning(`${approvedCount} approved, ${failedIds.length} failed. Failed records selected`);
+      toast.warning(
+        `${approvedCount} approved, ${failedIds.length} failed. ${friendlyError(firstError)}`
+      );
       const next: Record<string, boolean> = {};
       failedIds.forEach((id) => { next[id] = true; });
       setSelectedRows(next);
@@ -778,52 +916,6 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
     void loadTabCounts();
   };
 
-  // Notify Next Level: sirf selected period ki eligible row se period lo
-  const handleNotifyNextLevel = async () => {
-    const eligibleRow = visibleRows.find((r) => {
-      if (text(r.FINAL_APPROVED).toUpperCase() === "YES") return false;
-      const nextAction = text(r.NEXT_ACTION_BY).trim();
-      const sup = text(r.IMMEDIATE_SUPERVISOR).trim();
-      const creator = text(r.CREATED_BY).trim();
-      const hod = text(r.HOD).trim();
-      return (
-        (nextAction && nextAction === loginid) ||
-        (sup && sup === loginid) ||
-        (creator && creator === loginid) ||
-        (hod && hod === loginid)
-      );
-    });
-
-    const periodToNotify = eligibleRow ? text(eligibleRow.PERIOD_NUMBER) : "";
-
-    if (!periodToNotify) {
-      toast.warning("No active period found to notify.");
-      return;
-    }
-
-    setNotifying(true);
-    try {
-      const res = await pamsSelect({
-        parameter: "notify_next_level_hod_bulk",
-        loginid,
-        code1: companyCode,
-        code2: periodToNotify,
-      });
-      const result = text((res as unknown as Row[])?.[0]?.P_RESULT);
-
-      if (result === "SUCCESS") {
-        toast.success(`Period ${periodToNotify} has been sent to the next level.`);
-      } else if (result === "NOTHING_TO_NOTIFY") {
-        toast.warning("There are no completed appraisals ready to notify at this time.");
-      } else {
-        toast.error(result || "Something went wrong while notifying the next level.");
-      }
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to notify the next level. Please try again.");
-    } finally {
-      setNotifying(false);
-    }
-  };
 
   const resolveByLabel = (code: string, name: string): string => {
     const c = code.trim();
@@ -1135,11 +1227,12 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
   const labelOf = (list: LookupRow[], code: string) =>
     text(list.find((r) => text(r.CODE) === code)?.LABEL);
 
-  // Period filter sabhi users ko, HR filters sirf HR ko
+
   const filterToolbar = (
     <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
       <div style={{ width: "200px" }}>
         <LookupField
+          key={`period-${periodLookupRows.length}`}
           compact
           label="Period"
           value={effectivePeriod}
@@ -1153,7 +1246,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
           onChange={(v) => {
             setPeriodFilter(v || "ALL");
             setCurrentPageIds([]);
-            setSelectedRows({}); // hidden rows ki selection approve na ho
+            setSelectedRows({});
           }}
         />
       </div>
@@ -1162,6 +1255,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
         <>
           <div style={{ width: "190px" }}>
             <LookupField
+              key={`emp-type-${empTypeLookupRows.length}`}
               compact
               label="Employee Type"
               value={empType}
@@ -1178,6 +1272,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
           <div style={{ width: "230px" }}>
             <LookupField
+              key={`div-${divLookupRows.length}`}
               compact
               label="Division"
               value={divFilter}
@@ -1194,6 +1289,7 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
 
           <div style={{ width: "230px" }}>
             <LookupField
+              key={`dept-${deptLookupRows.length}`}
               compact
               label="Department"
               value={deptFilter}
@@ -1263,16 +1359,21 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
             </button>
           );
         })}
-        {isEligibleToNotify && (
+        {(completeState.status === "READY" || notifying) && (
           <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", paddingBottom: "4px", paddingLeft: "12px" }}>
             <Button
               size="sm"
               onClick={handleNotifyNextLevel}
               disabled={notifying}
-              style={{ background: "#082a89", opacity: notifying ? 0.85 : 1, whiteSpace: "nowrap" }}
+              title={`Send all forwarded documents of ${formatPeriodDisplay(notifyPeriod)} to the next level`}
+              style={{
+                background: "#082a89",
+                opacity: notifying ? 0.55 : 1,
+                whiteSpace: "nowrap",
+              }}
             >
               <CheckCircle size={14} />
-              {notifying ? "Sending..." : "Complete Appraisal"}
+              {notifying ? "Sending..." : `Complete Appraisal (${formatPeriodDisplay(notifyPeriod)})`}
             </Button>
           </div>
         )}
@@ -1352,8 +1453,8 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
           )}
           <Button
             onClick={handleBulkApprove}
-            disabled={approving}
-            style={{ background: "#082a89", opacity: approving ? 0.85 : 1, cursor: approving ? "wait" : "pointer" }}
+            disabled={approving || checkingComments}
+            style={{ background: "#082a89", opacity: (approving || checkingComments) ? 0.85 : 1, cursor: (approving || checkingComments) ? "wait" : "pointer" }}
           >
             {approving ? (
               <>
@@ -1398,6 +1499,49 @@ const MyTaskPage = ({ initialTab = 0 }: MyTaskPageProps) => {
           You have selected <strong style={{ color: "#082A89" }}>{selectedVisibleIds.length}</strong> appraisal(s).
           <br />
           Are you sure you want to approve the selected appraisal(s)?
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={commentBlockOpen}
+        title="Comments required"
+        description="You are the Department Head of the employees below. Please add your comment before approving."
+        onClose={() => setCommentBlockOpen(false)}
+        footer={
+          <>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => {
+                // blocked docs ko selection se hata do, baaki approve kar sako
+                setSelectedRows((prev) => {
+                  const next = { ...prev };
+                  commentBlocked.forEach((r) => { next[text(r.APPRAISAL_DOC_NO)] = false; });
+                  return next;
+                });
+                setCommentBlockOpen(false);
+              }}
+            >
+              Unselect these
+            </Button>
+            <Button type="button" onClick={() => setCommentBlockOpen(false)} style={{ background: "#082a89" }}>
+              OK
+            </Button>
+          </>
+        }
+      >
+        <div style={{ fontSize: "13px", color: "#334155" }}>
+          <div style={{ marginBottom: "8px" }}>
+            <strong>{commentBlocked.length}</strong> selected appraisal(s) have no comment from you.
+            Open each one individually, add your comment, then approve.
+          </div>
+          <div style={{ maxHeight: "260px", overflowY: "auto", border: "1px solid #e5e7eb", borderRadius: "8px" }}>
+            {commentBlocked.map((r) => (
+              <div key={text(r.APPRAISAL_DOC_NO)} style={{ padding: "6px 10px", borderBottom: "1px solid #f1f5f9" }}>
+                <strong>{text(r.APPRAISAL_DOC_NO)}</strong> — {text(r.EMPLOYEE_CODE)} - {text(r.EMPLOYEE_NAME)}
+              </div>
+            ))}
+          </div>
         </div>
       </Dialog>
 
