@@ -1,12 +1,64 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
-/** How long the loader stays on screen after a page change (milliseconds). */
-const SHOW_MS = 800;
+/* The loader stays until the page's API calls have finished (all in milliseconds). */
+const MIN_MS = 400; // shortest time on screen, so it does not flicker on fast pages
+const SETTLE_MS = 200; // wait this long after the last response, in case the page starts another call
+const MAX_MS = 15000; // safety limit, so a stuck request can never hold the loader forever
+const FADE_MS = 160;
+
+/* ── Counts the API calls of the current page ──
+   Works for every page because it listens to the browser's own request functions. */
+type RequestTracker = { page: number; pending: number };
+
+function getTracker(): RequestTracker {
+  const w = window as Window & { __pageRequests?: RequestTracker };
+  if (w.__pageRequests) return w.__pageRequests; // already installed (hot reload)
+
+  const tracker: RequestTracker = { page: 0, pending: 0 };
+  w.__pageRequests = tracker;
+
+  /** Counts one request and returns the function to call when it ends. */
+  const begin = () => {
+    const page = tracker.page;
+    let open = true;
+    tracker.pending += 1;
+    return () => {
+      // Late answers for a page the user has already left are ignored
+      if (open && page === tracker.page) tracker.pending -= 1;
+      open = false;
+    };
+  };
+
+  const originalSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, ...args: Parameters<typeof originalSend>) {
+    const end = begin();
+    this.addEventListener("loadend", end, { once: true }); // success, error, abort and timeout
+    try {
+      return originalSend.apply(this, args);
+    } catch (error) {
+      end();
+      throw error;
+    }
+  };
+
+  const originalFetch = window.fetch;
+  window.fetch = (...args: Parameters<typeof originalFetch>) => {
+    const end = begin();
+    const request = originalFetch.apply(window, args);
+    request.then(end, end);
+    return request;
+  };
+
+  return tracker;
+}
+
+const tracker = getTracker();
 
 /* See-through blurred layer over the page area, with neutral grey rings: #64748B outer ring, #CBD5E1 inner ring. */
 const CSS = `
-.pl-veil { animation: pl-veil ${SHOW_MS}ms ease both; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+.pl-veil { animation: pl-in ${FADE_MS}ms ease both; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+.pl-veil.pl-leaving { animation: pl-out ${FADE_MS}ms ease both; }
 .pl-orbit { position: relative; width: 32px; height: 32px; }
 .pl-ring { position: absolute; border-radius: 9999px; }
 .pl-outer {
@@ -23,14 +75,15 @@ const CSS = `
   mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   animation: pl-spin .8s linear infinite reverse;
 }
-@keyframes pl-veil { 0% { opacity: 0; } 15%, 75% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes pl-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pl-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes pl-spin { to { transform: rotate(360deg); } }
 `;
 
-/** Dual orbit loader. Shows over the page area on each page change; the page loads underneath. */
+/** Dual orbit loader. Shows on each page change and stays until that page's data has loaded. */
 export function PageLoader() {
   const marker = useRef<HTMLSpanElement | null>(null);
-  const [visible, setVisible] = useState(true);
+  const [phase, setPhase] = useState<"loading" | "leaving" | "done">("loading");
   const [area, setArea] = useState<CSSProperties>({ inset: 0 });
 
   // Cover only the page area, so the sidebar and top bar stay clear
@@ -42,12 +95,34 @@ export function PageLoader() {
     setArea({ top, left, width: Math.min(rect.right, window.innerWidth) - left, bottom: 0 });
   }, []);
 
-  useEffect(() => {
-    const timer = setTimeout(() => setVisible(false), SHOW_MS);
-    return () => clearTimeout(timer);
+  // Runs before the page's own effects, so all of its first API calls are counted
+  useLayoutEffect(() => {
+    tracker.page += 1;
+    tracker.pending = 0;
   }, []);
 
-  if (!visible) return null;
+  useEffect(() => {
+    const started = Date.now();
+    let lastBusy = started;
+    let fade: ReturnType<typeof setTimeout> | undefined;
+
+    const check = setInterval(() => {
+      const now = Date.now();
+      if (tracker.pending > 0) lastBusy = now;
+      const loaded = now - started >= MIN_MS && now - lastBusy >= SETTLE_MS;
+      if (!loaded && now - started < MAX_MS) return;
+      clearInterval(check);
+      setPhase("leaving");
+      fade = setTimeout(() => setPhase("done"), FADE_MS);
+    }, 50);
+
+    return () => {
+      clearInterval(check);
+      clearTimeout(fade);
+    };
+  }, []);
+
+  if (phase === "done") return null;
 
   return (
     <>
@@ -57,7 +132,7 @@ export function PageLoader() {
           role="status"
           aria-label="Loading page"
           style={area}
-          className="pl-veil pointer-events-none fixed z-[9999] grid place-items-center bg-white/40 dark:bg-slate-900/40"
+          className={`pl-veil ${phase === "leaving" ? "pl-leaving " : ""} fixed z-[9999] grid place-items-center bg-white/40 dark:bg-slate-900/40`}
         >
           <style>{CSS}</style>
           <div className="pl-orbit">
