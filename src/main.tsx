@@ -13,6 +13,8 @@ import "@fontsource/inter/latin-700.css";
 import "@fontsource/inter/latin-800.css";
 import { App } from "./App";
 import { AuthProvider } from "./state/AuthContext";
+import {LanguageProvider} from './state/LanguageContext';
+import './localization.css';
 import "./styles.css";
 import "./freight-bisc.css";
 import "./finance-document-bisc.css";
@@ -35,7 +37,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <BrowserRouter>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <App />
+          <LanguageProvider><App /></LanguageProvider>
         </AuthProvider>
       </QueryClientProvider>
     </BrowserRouter>

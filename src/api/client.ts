@@ -17,6 +17,10 @@ export function setAuthToken(token: string | null) {
   }
 }
 
+export function setApiLanguage(language:'en'|'ar') {
+  api.defaults.headers.common['Accept-Language']=language;
+}
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {

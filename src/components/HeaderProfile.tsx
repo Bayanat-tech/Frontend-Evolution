@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronUp, KeyRound, LogOut, Moon, Sun } from "lucide-react";
 import type { UserProfile } from "../types/auth";
 import { ResetPasswordModal } from "./ResetPasswordModal";
+import {LanguageSwitch} from './LanguageSwitch';
+import {useLanguage} from '../state/LanguageContext';
 
 export function HeaderProfile({
   user,
@@ -16,6 +18,7 @@ export function HeaderProfile({
   onToggleTheme: () => void;
   onLogout: () => void;
 }) {
+  const {label}=useLanguage();
   const [open, setOpen] = useState(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const shellRef = useRef<HTMLDivElement>(null);
@@ -44,11 +47,12 @@ export function HeaderProfile({
   return (
     <>
       <div ref={shellRef} className={`header-user-shell ${variant === "sidebar" ? "sidebar-account" : ""}`}>
+        <LanguageSwitch/>
         <button
           type="button"
           className="icon-button account-theme"
           onClick={onToggleTheme}
-          aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+          aria-label={label(dark ? "Switch to light mode" : "Switch to dark mode")}
           title={dark ? "Light mode" : "Dark mode"}
         >
           {dark ? <Sun size={18} /> : <Moon size={18} />}
@@ -59,8 +63,8 @@ export function HeaderProfile({
           type="button"
           className="header-user compact"
           onClick={() => setOpen((value) => !value)}
-          title="View profile"
-          aria-label="View profile"
+          title={label('View profile')}
+          aria-label={label('View profile')}
           aria-expanded={open}
         >
           <div className="avatar">{displayName.slice(0, 2).toUpperCase()}</div>
@@ -87,11 +91,11 @@ export function HeaderProfile({
           type="button"
           className="icon-button account-logout"
           onClick={onLogout}
-          title="Logout"
-          aria-label="Logout"
+          title={label('Logout')}
+          aria-label={label('Logout')}
         >
           <LogOut size={18} />
-          {variant === "sidebar" && <span>Logout</span>}
+          {variant === "sidebar" && <span>{label('Logout')}</span>}
         </button>
 
         {open && (
