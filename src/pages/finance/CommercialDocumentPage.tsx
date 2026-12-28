@@ -1748,7 +1748,7 @@ const limitProps = (f: keyof FormState) => ({
                     {!isPO && (
                       <CField label="INV Date" required error={fieldErrors.inv_date} className="col-span-1">
                         <div className="relative">
-                          <BiscDatePicker compact max={dateInput(form.doc_date)} disabled={isCancelled} value={dateInput(form.inv_date)} error={Boolean(fieldErrors.inv_date)} onChange={(val) => update("inv_date", val)} />
+                          <BiscDatePicker compact {...fyDateProps(fyRange)} disabled={isCancelled} value={dateInput(form.inv_date)} error={Boolean(fieldErrors.inv_date)} onChange={(val) => update("inv_date", val)} />
                           <input
                             tabIndex={-1}
                             aria-hidden="true"
