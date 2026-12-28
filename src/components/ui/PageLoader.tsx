@@ -55,22 +55,28 @@ function getTracker(): RequestTracker {
 
 const tracker = getTracker();
 
-/* See-through blurred layer over the page area, with neutral grey rings: #64748B outer ring, #CBD5E1 inner ring. */
+/* See-through blurred layer over the page area, with neutral grey rings. Light and dark mode colors are at the top. */
 const CSS = `
+.pl-veil {
+  --pl-bg: rgba(255, 255, 255, .4); --pl-outer: #64748B; --pl-inner: #CBD5E1;
+  background: var(--pl-bg);
+}
+/* The loader sits outside the app container, so it checks for dark mode here */
+:root:has(.app.dark) .pl-veil { --pl-bg: rgba(10, 14, 22, .5); --pl-outer: #94A3B8; --pl-inner: #475569; }
 .pl-veil { animation: pl-in ${FADE_MS}ms ease both; backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
 .pl-veil.pl-leaving { animation: pl-out ${FADE_MS}ms ease both; }
 .pl-orbit { position: relative; width: 32px; height: 32px; }
 .pl-ring { position: absolute; border-radius: 9999px; }
 .pl-outer {
   inset: 0;
-  background: conic-gradient(#64748B 0 38%, transparent 38% 50%, #64748B 50% 88%, transparent 88%);
+  background: conic-gradient(var(--pl-outer) 0 38%, transparent 38% 50%, var(--pl-outer) 50% 88%, transparent 88%);
   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   animation: pl-spin 1.1s linear infinite;
 }
 .pl-inner {
   inset: 6px;
-  background: conic-gradient(#CBD5E1 0 38%, transparent 38% 50%, #CBD5E1 50% 88%, transparent 88%);
+  background: conic-gradient(var(--pl-inner) 0 38%, transparent 38% 50%, var(--pl-inner) 50% 88%, transparent 88%);
   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
   animation: pl-spin .8s linear infinite reverse;
@@ -132,7 +138,7 @@ export function PageLoader() {
           role="status"
           aria-label="Loading page"
           style={area}
-          className={`pl-veil ${phase === "leaving" ? "pl-leaving " : ""} fixed z-[9999] grid place-items-center bg-white/40 dark:bg-slate-900/40`}
+          className={`pl-veil ${phase === "leaving" ? "pl-leaving " : ""}pointer-events-none fixed z-[9999] grid place-items-center`}
         >
           <style>{CSS}</style>
           <div className="pl-orbit">

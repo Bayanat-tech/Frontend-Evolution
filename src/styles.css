@@ -12228,3 +12228,41 @@ body.mobile-menu-lock .sidebar.mobile-sidebar {
 .freight-job-ops-screen .finance-lines-table .finance-sticky-col {
   box-shadow: none !important;
 }
+
+/* ── HR dashboard: dark mode ── */
+/* The wrapper around the dashboard is white, which showed in the gaps between the cards */
+.app.dark .workspace-content *:has(.hr-dashboard) {
+  background: transparent !important;
+}
+.app.dark .workspace-content .hr-dashboard-hero .border,
+.app.dark .workspace-content .hr-dashboard-hero select {
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+.app.dark .workspace-content .hr-dashboard-hero select {
+  background-color: rgba(255, 255, 255, 0.15) !important;
+  color: #ffffff !important;
+}
+.app.dark .workspace-content .hr-dashboard-hero select option {
+  background-color: #151927;
+  color: #e2e8f0;
+}
+.app.dark .workspace-content .hr-dashboard-error {
+  border-color: rgba(248, 113, 113, 0.35) !important;
+  background-color: rgba(127, 29, 29, 0.35) !important;
+  color: #fca5a5 !important;
+}
+
+/* Sidebar company card and page scrollbar: dark mode */
+.app.dark .workspace .sidebar-company-card {
+  border-color: #2f3a52 !important;
+  background: #252836 !important;
+}
+.app.dark .workspace .sidebar-company-card :is(span, small) {
+  color: #94a3b8 !important;
+}
+.app.dark .workspace .sidebar-company-card strong {
+  color: #e2e8f0 !important;
+}
+.app.dark .workspace-content {
+  scrollbar-color: #3a4662 transparent;
+}

@@ -128,7 +128,7 @@ function CardHead({ title, subtitle, right }: { title: string; subtitle?: string
 
 function ErrorLine({ text }: { text: string }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-medium text-red-700">
+    <div className="hr-dashboard-error flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-medium text-red-700">
       <AlertCircle size={14} /> {text}
     </div>
   );
@@ -251,7 +251,7 @@ function TrendChart({
           return (
             <button
               key={s.key} type="button" onClick={() => toggle(s.key)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium transition ${off ? "bg-transparent text-muted-foreground opacity-60" : "bg-muted/60 text-foreground"}`}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium transition ${off ? "bg-transparent text-muted-foreground opacity-60" : "bg-muted text-foreground"}`}
             >
               <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />
               {s.label}
@@ -327,7 +327,7 @@ function TrendChart({
 
         {hover !== null && (
           <div
-            className="pointer-events-none absolute top-1 z-10 min-w-[128px] rounded-xl border bg-popover px-3 py-2 text-[12px] shadow-lg"
+            className="pointer-events-none absolute top-1 z-10 min-w-[128px] rounded-xl border bg-card px-3 py-2 text-[12px] shadow-lg"
             style={{ left: `${Math.min(88, Math.max(12, (x(hover) / W) * 100))}%`, transform: "translateX(-50%)" }}
           >
             <p className="m-0 mb-1 font-bold text-foreground">{MONTHS[hover]} {year}</p>
@@ -611,7 +611,7 @@ function OnLeaveCard({ slice, loading }: { slice: Slice<any[]>; loading: boolean
               const code = str(r, "employee_code") || str(r, "employee_id");
               const meta = [str(r, "div_code"), str(r, "dept_code"), str(r, "grade_code")].filter(Boolean).join(" / ");
               return (
-                <li key={`${code}-${i}`} className="flex items-center gap-2.5 rounded-xl bg-muted/60 px-3 py-1.5">
+                <li key={`${code}-${i}`} className="flex items-center gap-2.5 rounded-xl bg-muted px-3 py-1.5">
                   <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-white" style={{ background: C.leave }}>
                     <Palmtree size={14} />
                   </span>
@@ -752,10 +752,10 @@ const call = async (parameter: string, m: number): Promise<any[]> => {
   const busyFirst = loading && !updatedAt;
 
   return (
-    <div className="grid gap-3" style={{ fontFamily: "'Plus Jakarta Sans', Inter, system-ui, sans-serif" }}>
+    <div className="hr-dashboard grid gap-3" style={{ fontFamily: "'Plus Jakarta Sans', Inter, system-ui, sans-serif" }}>
       {/* Hero */}
       <section
-        className="relative overflow-hidden rounded-2xl px-4 py-3 text-white shadow-md"
+        className="hr-dashboard-hero relative overflow-hidden rounded-2xl px-4 py-3 text-white shadow-md"
         style={{ background: "linear-gradient(118deg, #00246B 0%, #00378C 48%, #1467D6 100%)" }}
       >
         <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
