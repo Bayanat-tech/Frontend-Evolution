@@ -1,3 +1,4 @@
+import {useLanguage} from "../../state/LanguageContext";
 import {
   ColumnDef,
   ColumnFiltersState,
@@ -230,6 +231,7 @@ export function DataTable<TData, TValue>({
   truncateCellText = true,
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
+  const {label,language}=useLanguage();
   const [internalColumnFilters, setInternalColumnFilters] = useState<ColumnFiltersState>(initialColumnFilters);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
@@ -387,8 +389,9 @@ export function DataTable<TData, TValue>({
     if (!enableScrollShadow) return;
     const el = tableScrollRef.current;
     if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 1);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    const offset=Math.abs(el.scrollLeft),remaining=offset+el.clientWidth<el.scrollWidth-1;
+    setCanScrollLeft(language==="ar"?remaining:offset>1);
+    setCanScrollRight(language==="ar"?offset>1:remaining);
   };
 
   useEffect(() => {
@@ -493,7 +496,7 @@ export function DataTable<TData, TValue>({
                   .filter((f) => hasFilterValue(f.value) && !isStatusColumn(f.id))
                   .map((f) => {
                     const col = table.getColumn(f.id);
-                    const headerTitle = typeof col?.columnDef.header === "string" ? formatHeaderText(col.columnDef.header) : f.id;
+                    const headerTitle = typeof col?.columnDef.header === "string" ? label(formatHeaderText(col.columnDef.header)) : f.id;
                     const val = f.value as any;
                     const displayVal = typeof val === "object" && val
                       ? `${val.from || "Any"} → ${val.to || "Any"}`
@@ -598,7 +601,7 @@ export function DataTable<TData, TValue>({
                           width: header.column.columnDef.size ? `${header.column.columnDef.size}px` : undefined,
                           minWidth: header.column.columnDef.minSize ? `${header.column.columnDef.minSize}px` : undefined,
                           maxWidth: header.column.columnDef.maxSize ? `${header.column.columnDef.maxSize}px` : undefined,
-                          boxShadow: stickLeft ? STICKY_LEFT_SHADOW : stickRight ? STICKY_RIGHT_SHADOW : undefined,
+                          boxShadow: stickLeft ? (language==="ar"?STICKY_RIGHT_SHADOW:STICKY_LEFT_SHADOW) : stickRight ? (language==="ar"?STICKY_LEFT_SHADOW:STICKY_RIGHT_SHADOW) : undefined,
                         }}
                         data-column-id={header.column.id}
                         className={cn(
@@ -606,8 +609,8 @@ export function DataTable<TData, TValue>({
                           isFilterActive && "bg-[#00378C]/[0.06] border-b-2 border-b-[#00378C]",
                           header.column.getCanSort() ? "cursor-pointer select-none" : undefined,
                           (stickLeft || stickRight) && `sticky z-10 ${STICKY_CELL_BG}`,
-                          stickLeft && "left-0",
-                          stickRight && "right-0",
+                          stickLeft && (language==="ar" ? "right-0" : "left-0"),
+                          stickRight && (language==="ar" ? "left-0" : "right-0"),
                         )}
                         onClick={header.column.getToggleSortingHandler()}
                       >
@@ -620,7 +623,7 @@ export function DataTable<TData, TValue>({
                             {header.isPlaceholder
                               ? null
                               : typeof header.column.columnDef.header === "string"
-                                ? formatHeaderText(header.column.columnDef.header)
+                                ? label(formatHeaderText(header.column.columnDef.header))
                                 : flexRender(header.column.columnDef.header, header.getContext())}
                             {header.column.getCanSort() && (
                               <SortIcon sorted={header.column.getIsSorted()} />
@@ -689,14 +692,14 @@ export function DataTable<TData, TValue>({
                             "overflow-hidden",
                             CELL_DIVIDER,
                             (stickLeft || stickRight) && `sticky z-10 ${STICKY_CELL_BG}`,
-                            stickLeft && "left-0",
-                            stickRight && "right-0",
+                            stickLeft && (language==="ar" ? "right-0" : "left-0"),
+                            stickRight && (language==="ar" ? "left-0" : "right-0"),
                           )}
                           style={{
                             width: cell.column.columnDef.size ? `${cell.column.columnDef.size}px` : undefined,
                             minWidth: cell.column.columnDef.minSize ? `${cell.column.columnDef.minSize}px` : undefined,
                             maxWidth: cell.column.columnDef.maxSize ? `${cell.column.columnDef.maxSize}px` : undefined,
-                            boxShadow: stickLeft ? STICKY_LEFT_SHADOW : stickRight ? STICKY_RIGHT_SHADOW : undefined,
+                            boxShadow: stickLeft ? (language==="ar"?STICKY_RIGHT_SHADOW:STICKY_LEFT_SHADOW) : stickRight ? (language==="ar"?STICKY_LEFT_SHADOW:STICKY_RIGHT_SHADOW) : undefined,
                           }}
                           key={cell.id}
                           data-column-id={cell.column.id}

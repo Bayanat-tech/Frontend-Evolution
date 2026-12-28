@@ -1,3 +1,5 @@
+import {LanguageSwitch} from "../components/LanguageSwitch";
+import {useLanguage} from "../state/LanguageContext";
 import { FreightReportPreview } from "../components/freight/FreightReportPreview";
 import { FinanceReportPreview } from "../components/finance/reports/FinanceReportPreview";
 import { WmsReportPreview } from "../components/wms/reports/WmsReportPreview";
@@ -77,6 +79,7 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
   const location = useLocation();
   const navigate = useNavigate();
   const { user, menuTree, logout } = useAuth();
+  const {label}=useLanguage();
   const [isMobile, setIsMobile] = useState(() => (typeof window !== "undefined" ? window.innerWidth <= 768 : false));
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -144,11 +147,11 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
     const q = menuSearchQuery.trim().toLowerCase();
     if (!q) return [];
     return allScreens.filter((item) => {
-      const titleMatch = item.title.toLowerCase().includes(q);
-      const trailMatch = item.pathTrail.some((t) => t.toLowerCase().includes(q));
+      const titleMatch = item.title.toLowerCase().includes(q) || label(item.title).toLowerCase().includes(q);
+      const trailMatch = item.pathTrail.some((t) => t.toLowerCase().includes(q) || label(t).toLowerCase().includes(q));
       return titleMatch || trailMatch;
     });
-  }, [allScreens, menuSearchQuery]);
+  }, [allScreens, menuSearchQuery,label]);
 
   useEffect(() => {
     setSelectedSearchIndex(0);
@@ -355,7 +358,7 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
                   setSearchFocused(false);
                 }
               }}
-              placeholder="Search menu screens, reports, vouchers... (Ctrl + K)"
+              placeholder={label("Search menu screens, reports, vouchers... (Ctrl + K)")}
               className="flex-1 bg-transparent border-none outline-none text-xs text-foreground placeholder:text-slate-400 dark:placeholder:text-slate-500 font-normal min-w-0"
             />
             {menuSearchQuery ? (
@@ -423,7 +426,7 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
                           <MenuIcon item={item.node} level={1} className={isSelected ? "text-white" : "text-[#00378C] dark:text-sky-400"} />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs leading-tight">{item.title}</p>
+                          <p className="truncate text-xs leading-tight">{label(item.title)}</p>
                           {item.pathTrail.length > 0 && (
                             <p className={cn(
                               "truncate text-[10px] mt-0.5 leading-tight",
@@ -444,6 +447,7 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
 
         {/* Right: Dark mode + User profile */}
         <div className="flex items-center gap-2 min-w-[200px] justify-end">
+          <LanguageSwitch/>
           <button
             type="button"
             onClick={onToggleTheme}
@@ -491,7 +495,7 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
                   className="cursor-pointer w-full flex items-center gap-2.5 px-4 py-2.5 text-destructive hover:bg-destructive/10 transition-colors text-xs font-medium"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>Logout</span>
+                  <span>{label("Logout")}</span>
                 </button>
               </div>
             )}
@@ -510,9 +514,9 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
                   "--module-accent": moduleMeta?.accent.icon || "#00378c",
                   "--module-accent-light": moduleMeta?.accent.light || "#eff6ff",
                 } as CSSProperties}
-                title={moduleMeta?.fullForm || "Workspace"}
+                title={label(moduleMeta?.fullForm || "Workspace")}
               >
-                <span className="sidebar-module-name">{moduleMeta?.fullForm || "Workspace"}</span>
+                <span className="sidebar-module-name">{label(moduleMeta?.fullForm || "Workspace")}</span>
               </div>
             )}
             <button
@@ -628,7 +632,7 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
                           </span>
                           <div className="bisc-search-result-text">
                             <p className="bisc-search-result-title">
-                              {item.title}
+                              {label(item.title)}
                             </p>
                             {item.pathTrail.length > 0 && (
                               <p className="bisc-search-result-trail">
@@ -659,14 +663,14 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
                   >
                     <span className="nav-link-copy">
                       <LayoutDashboard size={17} className="nav-leading-icon" />
-                      {!displayCollapsed && <span>Dashboard</span>}
+                      {!displayCollapsed && <span>{label("Dashboard")}</span>}
                     </span>
                   </Link>
                 )}
                 {isFreightModule && (
                   <Link className={cn("nav-item nav-level-1 mb-1", /^\/workspace\/(fms|freight)\/?$/.test(location.pathname) && "active", displayCollapsed && "icon-only")}
                     to={`/workspace/${appCode}`} title="Freight Dashboard" aria-label="Freight Dashboard" onClick={handleMenuNavigate}>
-                    <span className="nav-link-copy"><LayoutDashboard size={17} className="nav-leading-icon" />{!displayCollapsed && <span>Dashboard</span>}</span>
+                    <span className="nav-link-copy"><LayoutDashboard size={17} className="nav-leading-icon" />{!displayCollapsed && <span>{label("Dashboard")}</span>}</span>
                   </Link>
                 )}
                 {(activeApp?.children || []).map((item, index) => (
@@ -694,7 +698,7 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
                 <>
                   <div className="flex items-center gap-1.5 text-muted-foreground text-[10px] font-bold tracking-wider uppercase mb-1">
                     <Building2 size={12} className="shrink-0" />
-                    <span>Company</span>
+                    <span>{label("Company")}</span>
                   </div>
                   <p className="text-foreground text-xs font-semibold truncate leading-tight">{companyName}</p>
                 </>
@@ -704,7 +708,7 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
             </div>
             <Link className={cn("sidebar-switch-module", displayCollapsed && "icon-only")} to="/apps" title="Switch Module" aria-label="Switch Module">
               <ArrowLeft size={16} />
-              {!displayCollapsed && <span>Switch Module</span>}
+              {!displayCollapsed && <span>{label("Switch Module")}</span>}
             </Link>
           </div>
         </aside>
@@ -726,9 +730,9 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
                 <>
                   <ChevronRight size={13} className="text-muted-foreground/60 shrink-0" />
                   {appRouteTarget ? (
-                    <Link to={appRouteTarget} className="hover:text-foreground transition-colors">{titleCase(activeApp.title)}</Link>
+                    <Link to={appRouteTarget} className="hover:text-foreground transition-colors">{label(titleCase(activeApp.title))}</Link>
                   ) : (
-                    <span>{titleCase(activeApp.title)}</span>
+                    <span>{label(titleCase(activeApp.title))}</span>
                   )}
                 </>
               )}
@@ -739,9 +743,9 @@ export function WorkspacePage({ dark, onToggleTheme }: { dark: boolean; onToggle
                   <span className="inline-flex items-center gap-1.5" key={node.id || `${node.title}-${index}`}>
                     <ChevronRight size={13} className="text-muted-foreground/60 shrink-0" />
                     {isLast || !target ? (
-                      <span aria-current={isLast ? "page" : undefined} className={isLast ? "font-semibold text-foreground" : undefined}>{titleCase(node.title)}</span>
+                      <span aria-current={isLast ? "page" : undefined} className={isLast ? "font-semibold text-foreground" : undefined}>{label(titleCase(node.title))}</span>
                     ) : (
-                      <Link to={target} className="hover:text-foreground transition-colors">{titleCase(node.title)}</Link>
+                      <Link to={target} className="hover:text-foreground transition-colors">{label(titleCase(node.title))}</Link>
                     )}
                   </span>
                 );
@@ -801,7 +805,8 @@ function MenuItem({
   const directActive = item === selectedMenu;
   const branchActive = !directActive && Boolean(children.some((child) => isMenuNodeActive(child, pathname)));
   const shouldRenderChildren = !collapsed && expanded[key];
-  const displayTitle = titleCase(item.title);
+  const {label}=useLanguage();
+  const displayTitle = label(titleCase(item.title));
 
   if (hasChildren) {
     return (

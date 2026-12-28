@@ -1,3 +1,4 @@
+import {TranslationMasterPanel} from "./TranslationMasterPanel";
 import {CompanyHistoryPanel} from './CompanyHistoryPanel';
 import {UserHistoryPanel} from './UserHistoryPanel';
 import {CompanyDeletionDialog} from './CompanyDeletionDialog';
@@ -207,7 +208,7 @@ export function PlatformAdminPage() {
   useEffect(() => {
     if (
       !allowed ||
-      (["billing","registration","companyHistory","userHistory"].includes(mode)) ||
+      (["billing","registration","companyHistory","userHistory","translations"].includes(mode)) ||
       (mode === "records" && !table) ||
       ((mode === "screens" || mode === "access") && !company)
     )
@@ -286,7 +287,7 @@ export function PlatformAdminPage() {
       </section>
     );
   const title =
-    mode === "userHistory" ? "User history" : mode === "companyHistory" ? "Company history" : mode === "registration" ? "Public registration" : mode === "billing" ? "Subscription & billing" : mode === "access"
+    mode === "translations" ? "Central translations" : mode === "userHistory" ? "User history" : mode === "companyHistory" ? "Company history" : mode === "registration" ? "Public registration" : mode === "billing" ? "Subscription & billing" : mode === "access"
       ? "User screen access"
       : mode === "screens"
         ? "Company screen availability"
@@ -751,6 +752,7 @@ export function PlatformAdminPage() {
         </div>
       </div>}
       <nav className="platform-tabs" aria-label="Administration views">
+        <button aria-current={mode==="translations"?"page":undefined} disabled={saving} onClick={()=>{setMode("translations");setEditor(null);setError("");setNotice("");}}>Translation Master</button>
         {((user?.loginid?.toLowerCase()==="prodadmin"&&!scoped)||(user?.loginid?.toLowerCase()==="qaadmin"&&scoped)) && <button aria-current={mode === "registration" ? "page" : undefined} disabled={saving || loading} onClick={()=>{setMode("registration");setEditor(null);setNewUser(false);setError("");setNotice("");}}><Building2 size={16}/> Registration</button>}
         <button
           aria-current={mode === "records" ? "page" : undefined}
@@ -794,6 +796,7 @@ export function PlatformAdminPage() {
         {canDeleteCompany && tenant!=="root" && <button aria-current={mode==="companyHistory"?"page":undefined} disabled={saving} onClick={()=>{setMode("companyHistory");setEditor(null);setError("");setNotice("");}}><History size={16}/> Company history</button>}
         {canDeleteCompany && tenant!=="root" && <button aria-current={mode==="userHistory"?"page":undefined} disabled={saving} onClick={()=>{setMode("userHistory");setEditor(null);setError("");setNotice("");}}><Users size={16}/> User history</button>}
       </nav>
+      {mode === "translations" && <TranslationMasterPanel key={`${tenant}:${company}`} tenant={tenant} company={company}/>}
       {error && (
         <p className="platform-error" role="alert">
           {error}
@@ -810,7 +813,7 @@ export function PlatformAdminPage() {
           <Button variant="outline" onClick={() => { setMode("access"); setNewUser(!readiness.userCount); }}>Assign modules</Button>
         </div>
       )}
-      <div className="platform-toolbar" style={["companyHistory","userHistory"].includes(mode)?{display:"none"}:undefined}>
+      <div className="platform-toolbar" style={["companyHistory","userHistory","translations"].includes(mode)?{display:"none"}:undefined}>
         <h2>{title}</h2>
         {mode === "audit" && <label><input type="checkbox" checked={showAttempts} onChange={e => setShowAttempts(e.target.checked)} /> Include technical attempt records</label>}
         {mode === "records" && (
