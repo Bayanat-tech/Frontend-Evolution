@@ -241,19 +241,13 @@ function normalizeMulti(value: unknown): string[] {
   return value.filter((v) => v !== "All" && v !== "" && v != null).map(String);
 }
 
-/** If the multi-select is effectively "All" (or empty), expand to every available code. */
+/** When "All" (or empty) is selected, return [] so the backend treats it as unfiltered without overflowing PL/SQL VARCHAR2 limits. */
 function resolveCodes(
   selected: unknown,
-  availableRows: AnyRow[],
-  valueField: string
+  _availableRows: AnyRow[],
+  _valueField: string
 ): string[] {
-  const normalized = normalizeMulti(selected);
-  if (normalized.length === 0) {
-    return availableRows
-      .map((row) => String(row[valueField] ?? ""))
-      .filter((v) => v !== "");
-  }
-  return normalized;
+  return normalizeMulti(selected);
 }
 
 function getInitialReportType(): ReportType {
