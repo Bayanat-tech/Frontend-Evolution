@@ -173,7 +173,7 @@ function groupByKpi(tasks: AppraisalTaskDtl[]): KpiGroup[] {
       });
     }
     if (t.KPI_ITEM_DESC) {
-      const lines = t.KPI_ITEM_DESC.split(/\r?\n/)
+      const lines = t.KPI_ITEM_DESC.split(/\r?\n|,\s*(?=[A-Z](?:[a-z]|\s))/)
         .map((l: string) => l.trim())
         .filter(Boolean);
       map.get(key)!.subItems.push(...lines);
@@ -453,18 +453,26 @@ const ReportContent = React.forwardRef<HTMLDivElement, ReportContentProps>(
                       <td className="c-center c-bold">{kpi.rating}</td>
                       <td className="c-center c-bold">{kpi.total}</td>
                     </tr>
-                    {kpi.subItems.map((line: string, lineIdx: number) => (
-                      <tr key={`${kpi.kpiCode}-sub-${lineIdx}`}>
+                    {kpi.subItems.length > 0 && (
+                      <tr>
                         <td>&nbsp;</td>
                         <td>&nbsp;</td>
                         <td className="c-subitem">
-                          {String.fromCharCode(97 + lineIdx)})&nbsp;&nbsp;{line}
+                          {kpi.subItems.map((line: string, lineIdx: number) => (
+                            <div
+                              key={`${kpi.kpiCode}-sub-${lineIdx}`}
+                              style={{ display: "flex", alignItems: "flex-start", gap: 5 }}
+                            >
+                              <span style={{ color: "#000", flexShrink: 0 }}>●</span>
+                              <span>{line}</span>
+                            </div>
+                          ))}
                         </td>
-                        <td className="c-center">&nbsp;</td>
-                        <td className="c-center">&nbsp;</td>
-                        <td className="c-center">&nbsp;</td>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
                       </tr>
-                    ))}
+                    )}
                   </React.Fragment>
                 ))}
               <tr>
