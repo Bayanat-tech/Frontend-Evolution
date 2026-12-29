@@ -1,3 +1,6 @@
+import {localizeReportWorkbook} from "../../../localization/workbooks";
+import {localizePdfDefinition,reportFonts,reportFontVfs,localizeReportLabels} from "../../../localization/reports";
+import {translateLabel} from "../../../localization/runtime";
 import type { TDocumentDefinitions, Content, StyleDictionary } from "pdfmake/interfaces";
 import { api } from "../../../api/client";
 import type { PsReportDocument } from "./psReportPreviewStore";
@@ -41,6 +44,7 @@ export function prepareReportHtml(html: string, browserWindow: Window = window) 
     }));
     table.querySelectorAll("th").forEach((cell) => { cell.style.backgroundColor = "#eaf0f8"; cell.style.color = "#00378c"; });
   });
+  localizeReportLabels(doc);
   return { doc, html: doc.body.innerHTML, maxColumns };
 }
 
@@ -68,7 +72,7 @@ export async function buildPsPdfDefinition(report: PsReportDocument, identity: R
     signature: { margin: [0, 14, 0, 0], alignment: "right" },
     empty: { margin: [0, 12, 0, 12], alignment: "center", color: "#64748b" },
   };
-  return {
+  return localizePdfDefinition({
     info: { title: identity.title, author: identity.company, subject: "Purchase Sale report" },
     pageSize: prepared.maxColumns > 14 ? "A3" : "A4",
     pageOrientation: report.orientation || (prepared.maxColumns > 7 ? "landscape" : "portrait"),
@@ -79,40 +83,29 @@ export async function buildPsPdfDefinition(report: PsReportDocument, identity: R
       margin: [28, 14, 28, 0],
       columns: [
         { text: identity.company, color: "#00378c", bold: true, fontSize: 10 },
-        { text: identity.title, alignment: "right", color: "#64748b", fontSize: 8 },
+        { text: translateLabel(identity.title), alignment: "right", color: "#64748b", fontSize: 8 },
       ],
     },
     footer: (page, count) => ({
       margin: [28, 8, 28, 0], fontSize: 6.5, color: "#64748b",
       columns: [
         { text: `${identity.user} | ${identity.generatedAt}` },
-        { text: `Page ${page} of ${count}`, alignment: "right", width: 90 },
+        { text: translateLabel(`Page ${page} of ${count}`), alignment: "right", width: 90 },
       ],
     }),
     content,
-  };
+  }, /[\u0600-\u06ff]/.test(report.html));
 }
 
-let fontPromise: Promise<Record<string, string>> | undefined;
-async function fontVfs() {
-  fontPromise ??= Promise.all(["Regular", "Bold"].map(async (weight) => {
-    const name = `Inter-${weight}.ttf`;
-    const response = await fetch(`${import.meta.env.BASE_URL}fonts/reports/${name}`);
-    if (!response.ok) throw new Error("Unable to load report fonts. Please retry.");
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    let binary = "";
-    for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
-    return [name, btoa(binary)] as const;
-  })).then(Object.fromEntries).catch((error) => { fontPromise = undefined; throw error; });
-  return fontPromise;
-}
+
+const fontVfs=reportFontVfs;
 
 export async function createPsPdf(report: PsReportDocument, identity: ReportIdentity) {
   const [{ default: pdfMake }, definition, vfs] = await Promise.all([
     import("pdfmake/build/pdfmake"), buildPsPdfDefinition(report, identity), fontVfs(),
   ]);
   type ReportFonts = { Inter: { normal: string; bold: string; italics: string; bolditalics: string } };
-  const fonts: ReportFonts = { Inter: { normal: "Inter-Regular.ttf", bold: "Inter-Bold.ttf", italics: "Inter-Regular.ttf", bolditalics: "Inter-Bold.ttf" } };
+  const fonts: ReportFonts = reportFonts;
   return new Promise<Blob>((resolve, reject) => {
     try {
       const createPdf = pdfMake.createPdf as unknown as (
@@ -131,7 +124,7 @@ export async function createPsPdf(report: PsReportDocument, identity: ReportIden
 export async function downloadPsExcel(report: PsReportDocument, identity: ReportIdentity) {
   if (!report.excelEndpoint) throw new Error("Excel export is not available for this report.");
   const response = await api.post(report.excelEndpoint, report.excelPayload ?? {}, { responseType: "blob" });
-  const url = URL.createObjectURL(new Blob([response.data]));
+  const url = URL.createObjectURL(await localizeReportWorkbook(new Blob([response.data]),report.html));
   const a = document.createElement("a");
   a.href = url;
   a.download = `${reportFilename(report.filename || identity.title)}.xlsx`;

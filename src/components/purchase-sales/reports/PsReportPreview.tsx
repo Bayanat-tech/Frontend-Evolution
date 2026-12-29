@@ -1,3 +1,4 @@
+import {useLanguage} from "../../../state/LanguageContext";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../../../state/AuthContext";
@@ -8,6 +9,7 @@ import { createPsPdf, downloadPsExcel, reportFilename, type ReportIdentity } fro
 export function PsReportPreview() {
   const request = useSyncExternalStore(subscribePsReportPreview, getPsReportPreview);
   const { user } = useAuth();
+  const {language,label}=useLanguage();
   const location = useLocation();
   const [pdfUrl, setPdfUrl] = useState("");
   const [error, setError] = useState("");
@@ -21,7 +23,7 @@ export function PsReportPreview() {
     setPdfUrl(""); setError(""); setExporting(false);
     if (request?.document) {
       identity.current = {
-        title: request.title,
+        title: label(request.title),
         company: user?.company_name || user?.COMPANY_NAME || user?.company_code || "Company",
         user: user?.username || user?.USERNAME || user?.loginid || "User",
         generatedAt: new Date().toLocaleString(),

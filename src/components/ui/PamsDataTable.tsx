@@ -1,3 +1,4 @@
+import {useLanguage} from "../../state/LanguageContext";
 import {
   ColumnDef,
   ColumnFiltersState,
@@ -155,6 +156,7 @@ export function DataTable<TData, TValue>({
   onRowSelectionChange,
   initialSorting = [],
 }: DataTableProps<TData, TValue>) {
+  const {label:translateUiLabel,language:uiLanguage}=useLanguage();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [internalColumnFilters, setInternalColumnFilters] = useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
@@ -311,7 +313,7 @@ export function DataTable<TData, TValue>({
                 <summary className="flex h-8 cursor-pointer list-none items-center gap-2 rounded-md border bg-background px-2.5 text-xs font-medium">
                   Columns <ChevronDown size={14} />
                 </summary>
-                <div className="absolute right-0 z-20 mt-2 grid min-w-[190px] gap-1 rounded-md border bg-popover p-2 text-sm shadow-lg">
+                <div className="absolute end-0 z-20 mt-2 grid min-w-[190px] gap-1 rounded-md border bg-popover p-2 text-sm shadow-lg">
                   {table.getAllLeafColumns().filter((column) => column.getCanHide()).map((column) => (
                     <label className="flex items-center gap-2 rounded px-2 py-1 hover:bg-accent" key={column.id}>
                       <input
@@ -370,7 +372,7 @@ export function DataTable<TData, TValue>({
                   >
                     <div className="flex min-h-7 items-center justify-between gap-1">
                       <span className="flex min-w-0 items-center gap-1 truncate">
-                        {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                        {header.isPlaceholder ? null : (typeof header.column.columnDef.header==="string"?translateUiLabel(header.column.columnDef.header):flexRender(header.column.columnDef.header, header.getContext()))}
                         {header.column.getCanSort() && (
                           <SortIcon sorted={header.column.getIsSorted()} />
                         )}

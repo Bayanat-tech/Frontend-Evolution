@@ -1,3 +1,5 @@
+import {localizePdfDefinition,reportFonts,reportFontVfs,localizeReportLabels} from "../../localization/reports";
+import {getCurrentLocale,translateLabel} from "../../localization/runtime";
 import type { TDocumentDefinitions, Content, StyleDictionary } from "pdfmake/interfaces";
 import type { FreightReportDocument } from "./reportPreviewStore";
 
@@ -120,6 +122,7 @@ export function prepareReportHtml(html: string, browserWindow: Window = window) 
     });
   });
 
+  localizeReportLabels(doc);
   return { doc, html: doc.body.innerHTML, maxColumns };
 }
 
@@ -175,7 +178,7 @@ export async function buildFreightPdfDefinition(report: FreightReportDocument, i
     signature: { margin: [0, 14, 0, 0], alignment: "right" },
     empty: { margin: [0, 12, 0, 12], alignment: "center", color: "#64748b" },
   };
-  return {
+  return localizePdfDefinition({
     info: { title: identity.title, author: identity.company, subject: "Freight report" },
     pageSize: prepared.maxColumns > 14 ? "A3" : "A4",
     pageOrientation,
@@ -223,28 +226,17 @@ export async function buildFreightPdfDefinition(report: FreightReportDocument, i
       };
     },
     content,
-  };
+  }, /[\u0600-\u06ff]/.test(report.html));
 }
 
-let fontPromise: Promise<Record<string, string>> | undefined;
-async function fontVfs() {
-  fontPromise ??= Promise.all(["Regular", "Bold"].map(async (weight) => {
-    const name = `Inter-${weight}.ttf`;
-    const response = await fetch(`${import.meta.env.BASE_URL}fonts/reports/${name}`);
-    if (!response.ok) throw new Error("Unable to load report fonts. Please retry.");
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    let binary = "";
-    for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
-    return [name, btoa(binary)] as const;
-  })).then(Object.fromEntries).catch((error) => { fontPromise = undefined; throw error; });
-  return fontPromise;
-}
+
+const fontVfs=reportFontVfs;
 
 export async function createFreightPdf(report: FreightReportDocument, identity: ReportIdentity) {
   const [{ default: pdfMake }, definition, vfs] = await Promise.all([
     import("pdfmake/build/pdfmake"), buildFreightPdfDefinition(report, identity), fontVfs(),
   ]);
-  const fonts = { Inter: { normal: "Inter-Regular.ttf", bold: "Inter-Bold.ttf", italics: "Inter-Regular.ttf", bolditalics: "Inter-Bold.ttf" } };
+  const fonts = reportFonts;
   const tableLayouts = {
     biscReportTable: {
       hLineWidth: (i: number, node: any) => {
@@ -330,7 +322,7 @@ export async function downloadFreightExcel(report: FreightReportDocument, identi
     const rowTypes: string[] = [];
 
     // Title row
-    sheetData.push([identity.title]);
+    sheetData.push([translateLabel(identity.title)]);
     merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } });
     rowTypes.push("title");
 
@@ -452,6 +444,7 @@ export async function downloadFreightExcel(report: FreightReportDocument, identi
 
     sheet["!cols"] = widths.map((w) => ({ wch: w }));
     const sheetName = reportFilename(report.filename || identity.title).slice(0, 31);
+    sheet['!views']=[{RTL:getCurrentLocale()==='ar'}];
     XLSX.utils.book_append_sheet(workbook, sheet, sheetName);
   } else {
     // Fallback if no tables
@@ -476,7 +469,8 @@ export async function downloadFreightExcel(report: FreightReportDocument, identi
         widths[column] = { wch: maxLength };
       }
       sheet["!cols"] = widths;
-      XLSX.utils.book_append_sheet(workbook, sheet, `Report ${index + 1}`);
+      sheet['!views']=[{RTL:getCurrentLocale()==='ar'}];
+    XLSX.utils.book_append_sheet(workbook, sheet, `Report ${index + 1}`);
     });
   }
 
@@ -500,7 +494,8 @@ export async function downloadFreightExcel(report: FreightReportDocument, identi
   }
   summary["A6"].s = styles.label;
   summary["B6"].s = styles.body;
-  XLSX.utils.book_append_sheet(workbook, summary, "Report summary");
+  summary['!views']=[{RTL:getCurrentLocale()==='ar'}];
+    XLSX.utils.book_append_sheet(workbook, summary, "Report summary");
 
   XLSX.writeFile(workbook, `${reportFilename(report.filename || identity.title)}.xlsx`, { bookType: "xlsx" });
 }

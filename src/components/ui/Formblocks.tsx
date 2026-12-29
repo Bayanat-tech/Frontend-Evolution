@@ -1,3 +1,4 @@
+import {UiLabel} from "../../localization/UiTranslation";
 // src/components/ui/FormBlocks.tsx
 //
 // Shared Freight-style form building blocks, extracted from AddGradeMasterForm
@@ -54,7 +55,7 @@ export function Field({
   return (
     <label className={`freight-field-label group flex flex-col gap-0.5 ${className ?? ""}`}>
       <span className="text-[11px] font-medium text-muted-foreground group-focus-within:text-primary transition-colors">
-        {label}
+        {<UiLabel value={label}/>}
         {required && <strong className="text-destructive ml-0.5 font-bold"> *</strong>}
       </span>
       {children}
@@ -94,7 +95,7 @@ export function CheckboxField({
             disabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover:text-slate-900"
           }`}
         >
-          {label}
+          {<UiLabel value={label}/>}
         </span>
       )}
     </div>

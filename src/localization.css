@@ -20,3 +20,11 @@ html[dir="rtl"] input[type="email"],html[dir="rtl"] input[type="url"],html[dir="
 .translation-master-scroll{max-width:100%;overflow:auto}.translation-master table{width:100%;border-collapse:collapse;min-width:760px}.translation-master th,.translation-master td{padding:12px;text-align:start;vertical-align:top;border-bottom:1px solid var(--border,#d8e0eb);font-size:13px;line-height:1.6}.translation-master th{background:var(--panel-soft,#f1f5fa)}.translation-master td small{display:block;opacity:.65;margin-top:4px}.translation-master td:nth-child(1){width:24%;overflow-wrap:anywhere}.translation-master td:nth-child(2){width:30%}.translation-master td:nth-child(3){width:32%}
 @media(max-width:600px){.translation-master{padding:12px}.translation-master-heading{flex-wrap:wrap}.translation-master-filters label{flex:1 1 100%}}
 html[dir="rtl"] .language-error{inset-inline-end:auto;inset-inline-start:0;direction:rtl}
+.public-language-switch{position:fixed;inset-block-start:16px;inset-inline-end:20px;z-index:1000}
+html[dir="rtl"] .workspace-main,html[dir="rtl"] .workspace-content{font-family:Tahoma,"Segoe UI",Arial,sans-serif!important}
+html[dir="rtl"] th{text-align:start}
+.translation-master-import{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-block:12px}
+/* Logical spacing follows the selected language without reversing data or identifiers. */
+html[dir="rtl"] [class*="space-x-"]>:not([hidden])~:not([hidden]){--tw-space-x-reverse:1}
+html[dir="rtl"] input:not([type="email"]):not([type="url"]):not([type="tel"]):not([type="number"]):not([type="password"]){text-align:start}
+html[dir="rtl"] .translation-master input[type="checkbox"]{margin-inline-end:6px}

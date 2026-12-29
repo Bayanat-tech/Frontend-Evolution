@@ -1,3 +1,4 @@
+import {localizeStatusEnvelope} from "../localization/runtime";
 import axios from "axios";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3500";
@@ -22,8 +23,9 @@ export function setApiLanguage(language:'en'|'ar') {
 }
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {response.data=localizeStatusEnvelope(response.data);return response;},
   (error) => {
+    if(error?.response)error.response.data=localizeStatusEnvelope(error.response.data);
     if (error?.response?.status === 401) {
       localStorage.removeItem("bayanat_service_token");
       setAuthToken(null);

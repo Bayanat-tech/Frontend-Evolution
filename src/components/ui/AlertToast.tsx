@@ -1,3 +1,4 @@
+import {UiLabel} from "../../localization/UiTranslation";
 // ─────────────────────────────────────────────────────────────────────────────
 // toast.tsx  —  Drop-in toast system for WMS (Light + Dark mode)
 //
@@ -348,7 +349,7 @@ function ToastItem({
               wordBreak: "break-word",
             }}
           >
-            {toast.message}
+            {<UiLabel value={toast.message}/>}
           </p>
         </div>
 

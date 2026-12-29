@@ -1,3 +1,4 @@
+import {UiLabel} from "../../localization/UiTranslation";
 import { ReactNode } from 'react';
 
 type Props = {
@@ -10,8 +11,8 @@ type Props = {
 export function FloatingField({ label, required, children, className }: Props) {
   return (
     <div className={`relative ${className ?? ''}`}>
-      <span className="absolute -top-2 left-3 z-10 bg-background px-1 text-[11px] text-muted-foreground">
-        {label}
+      <span className="absolute -top-2 start-3 z-10 bg-background px-1 text-[11px] text-muted-foreground">
+        {<UiLabel value={label}/>}
         {required && <span className="text-destructive"> *</span>}
       </span>
       {children}

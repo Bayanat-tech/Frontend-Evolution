@@ -1,3 +1,5 @@
+import {localizePdfDefinition,reportFonts,reportFontVfs} from "../../../localization/reports";
+import {translateLabel} from "../../../localization/runtime";
 import type { TDocumentDefinitions, Content, TableCell } from "pdfmake/interfaces";
 import { FreightReportDocument } from "../../../components/freight/reportPreviewStore";
 import { ReportIdentity } from "../../../components/freight/freightReportDocument";
@@ -82,7 +84,7 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
   };
 
   const title: Content = {
-    table: { widths: ["*"], body: [[{ text: `Payslip ( Division : ${p.divisionCode} )`, bold: true, fontSize: 11, characterSpacing: 3 }]] },
+    table: { widths: ["*"], body: [[{ text: translateLabel(`Payslip ( Division : ${p.divisionCode} )`), bold: true, fontSize: 11, characterSpacing: 3 }]] },
     layout: { ...plain, hLineWidth: (i: number) => (i === 1 ? 0.5 : 0), hLineColor: () => GREY, paddingBottom: () => 5 },
     margin: [0, 0, 0, 10],
   };
@@ -92,8 +94,8 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
     table: {
       widths: [82, "*", 82, "*"],
       body: Array.from({ length: infoCount }, (_, i): TableCell[] => [
-        { text: p.left[i]?.label ?? "", bold: true }, { text: p.left[i] ? `: ${p.left[i].value}` : "" },
-        { text: p.right[i]?.label ?? "", bold: true }, { text: p.right[i] ? `: ${p.right[i].value}` : "" },
+        { text: translateLabel(p.left[i]?.label ?? ""), bold: true }, { text: p.left[i] ? `: ${p.left[i].value}` : "" },
+        { text: translateLabel(p.right[i]?.label ?? ""), bold: true }, { text: p.right[i] ? `: ${p.right[i].value}` : "" },
       ]),
     },
     layout: plain,
@@ -101,7 +103,7 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
   };
 
   const payRows: TableCell[][] = [
-    [{ text: "Earnings", colSpan: 2, alignment: "center", bold: true, fontSize: 9.5 }, {}, { text: "Deductions", colSpan: 2, alignment: "center", bold: true, fontSize: 9.5 }, {}],
+    [{ text: translateLabel("Earnings"), colSpan: 2, alignment: "center", bold: true, fontSize: 9.5 }, {}, { text: translateLabel("Deductions"), colSpan: 2, alignment: "center", bold: true, fontSize: 9.5 }, {}],
     [{ text: p.currency, colSpan: 2, bold: true, color: "#555555", fontSize: 8 }, {}, { text: "", colSpan: 2 }, {}],
     ...p.lines.map((r): TableCell[] => [
       { text: r[0] }, { text: r[1], alignment: "right" }, { text: r[2] }, { text: r[3], alignment: "right" },
@@ -113,8 +115,8 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
         { text: "", margin: [0, 28, 0, 28] },
     ],
     [
-      { text: p.totals[0], bold: true }, { text: p.totals[1], bold: true, alignment: "right" },
-      { text: p.totals[2], bold: true }, { text: p.totals[3], bold: true, alignment: "right" },
+      { text: translateLabel(p.totals[0]), bold: true }, { text: p.totals[1], bold: true, alignment: "right" },
+      { text: translateLabel(p.totals[2]), bold: true }, { text: p.totals[3], bold: true, alignment: "right" },
     ],
   ];
   const payBox: Content = {
@@ -132,7 +134,7 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
       widths: ["*", "auto"],
       body: [[
         { text: "  ", fontSize: 7.5, color: "#555555" },
-        { text: p.total, bold: true, fontSize: 9.5 },
+        { text: translateLabel(p.total), bold: true, fontSize: 9.5 },
       ]],
     },
     layout: {
@@ -151,7 +153,7 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
         },
         layout: plain,
       }
-    : { text: "No attendance data available", fontSize: 7.5, color: "#9ca3af" };
+    : { text: translateLabel("No attendance data available"), fontSize: 7.5, color: "#9ca3af" };
 
   const hasExpiry = p.expiry.some((e) => e.value);
 
@@ -164,7 +166,7 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
               widths: [58, "*"],
               body: [
                 [{ text: "Expiry Details ", bold: true, colSpan: 2, fontSize: 8 }, {}],
-                ...p.expiry.map((e): TableCell[] => [{ text: e.label, bold: true }, { text: `: ${e.value}` }]),
+                ...p.expiry.map((e): TableCell[] => [{ text: translateLabel(e.label), bold: true }, { text: `: ${e.value}` }]),
               ],
             },
             layout: plain,
@@ -200,7 +202,7 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
   const landscape = (report.orientation || "portrait") === "landscape";
   const pageWidth = landscape ? 841.89 : 595.28;
 
-  return {
+  return localizePdfDefinition({
     info: { title: identity.title, author: identity.company, subject: "Payslip" },
     pageSize: "A4",
     pageOrientation: report.orientation || "portrait",
@@ -221,14 +223,14 @@ export async function buildPayslipPdfDefinition(report: FreightReportDocument, i
       logo ? { image: logo, fit: [155, 58] } : { text: "", margin: [0, 0, 0, 50] },
       topRule, title, info, payBox, totalBar, attendanceBox,
     ],
-  };
+  }, /[\u0600-\u06ff]/.test(report.html));
 }
 
 export async function createPayslipPdf(report: FreightReportDocument, identity: ReportIdentity) {
   const [{ default: pdfMake }, definition, vfs] = await Promise.all([
     import("pdfmake/build/pdfmake"), buildPayslipPdfDefinition(report, identity), fontVfs(),
   ]);
-  const fonts = { Inter: { normal: "Inter-Regular.ttf", bold: "Inter-Bold.ttf", italics: "Inter-Regular.ttf", bolditalics: "Inter-Bold.ttf" } };
+  const fonts = reportFonts;
   return new Promise<Blob>((resolve, reject) => {
     try { (pdfMake as any).createPdf(definition, {}, fonts, vfs).getBlob(resolve); }
     catch (error) { reject(error); }

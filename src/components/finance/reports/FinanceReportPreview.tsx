@@ -1,3 +1,4 @@
+import {useLanguage} from "../../../state/LanguageContext";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../../../state/AuthContext";
@@ -8,6 +9,7 @@ import { createFinancePdf, downloadFinanceExcel, reportFilename, type ReportIden
 export function FinanceReportPreview() {
   const request = useSyncExternalStore(subscribeFinanceReportPreview, getFinanceReportPreview);
   const { user } = useAuth();
+  const {language,label}=useLanguage();
   const location = useLocation();
   const [pdfUrl, setPdfUrl] = useState("");
   const [error, setError] = useState("");
@@ -21,7 +23,7 @@ export function FinanceReportPreview() {
     setPdfUrl(""); setError(""); setExporting(false);
     if (request?.document) {
       identity.current = {
-        title: request.title,
+        title: label(request.title),
         company: user?.company_name || user?.COMPANY_NAME || user?.company_code || "Company",
         user: user?.username || user?.USERNAME || user?.loginid || "User",
         generatedAt: new Date().toLocaleString(),
@@ -32,7 +34,7 @@ export function FinanceReportPreview() {
       }).catch((reason) => { if (!cancelled) setError(reason instanceof Error ? reason.message : "Unable to prepare PDF."); });
     }
     return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
-  }, [request]);
+  }, [request,language]);
 
   if (!request) return null;
   const failure = request.error || error;

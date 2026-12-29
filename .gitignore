@@ -14,3 +14,7 @@ playwright.config.ts
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Build-time localization compiler and catalogue inventory tooling.
+!/scripts/localization/
+!/scripts/localization/*.mjs

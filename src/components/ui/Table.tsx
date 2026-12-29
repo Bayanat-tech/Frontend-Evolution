@@ -1,3 +1,4 @@
+import {UiLabel} from "../../localization/UiTranslation";
 import * as React from "react";
 import { cn } from "../../lib/utils";
 
@@ -31,16 +32,16 @@ const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTML
 TableRow.displayName = "TableRow";
 
 const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<HTMLTableCellElement>>(
-  ({ className, ...props }, ref) => (
+  ({ className, children, ...props }, ref) => (
     <th
       ref={ref}
       className={cn(
         // Header = LARGE, BOLD, dark so it reads as the column title
-        "h-7 border-b border-[#d7e1f1] px-2 text-left align-middle text-[13px] font-bold text-slate-700",
+        "h-7 border-b border-[#d7e1f1] px-2 text-start align-middle text-[13px] font-bold text-slate-700",
         className
       )}
       {...props}
-    />
+    >{typeof children === "string" ? <UiLabel value={children}/> : children}</th>
   ),
 );
 TableHead.displayName = "TableHead";

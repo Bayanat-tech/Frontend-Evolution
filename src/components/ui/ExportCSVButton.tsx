@@ -1,3 +1,4 @@
+import {translateLabel} from "../../localization/runtime";
 import { Button } from "./Button";
 import { Download } from "lucide-react";
 
@@ -58,9 +59,9 @@ export function exportToCsv<T>(data: T[], columns: any[], filename = "export.csv
         .join(","),
     );
 
-    const headerLine = cols.map((c) => escapeCsv(c.header)).join(",");
+    const headerLine = cols.map((c) => escapeCsv(typeof c.header==="string"?translateLabel(c.header):c.header)).join(",");
     const csv = [headerLine, ...rows].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\uFEFF",csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

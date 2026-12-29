@@ -1,3 +1,4 @@
+import {LanguageSwitch} from "./components/LanguageSwitch";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { LoginPage } from "./pages/LoginPage";
@@ -12,7 +13,7 @@ import "../src/styles.css";
 import { WmsBootScreen } from "./components/BootScreen";
 
 export function App() {
-  const { isBooting } = useAuth();
+  const { isBooting, isAuthenticated } = useAuth();
   const location = useLocation();
   const [authDark, setAuthDark] = useState(() => sessionStorage.getItem("bayanat_auth_theme") !== "light");
   const [workspaceDark, setWorkspaceDark] = useState(() => localStorage.getItem("bayanat_workspace_theme") === "dark");
@@ -47,6 +48,7 @@ if (isBooting) {
   return (
     <div className={activeDark ? "app dark" : "app"} style={{ fontFamily: "Inter, sans-serif" }}>
       <ToastProvider>
+        {!isAuthenticated&&<div className="public-language-switch"><LanguageSwitch/></div>}
         <Routes>
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginPage dark={authDark} onToggleTheme={toggleAuthTheme} />} />

@@ -1,3 +1,4 @@
+import {useLanguage} from "../../state/LanguageContext";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../../state/AuthContext";
@@ -8,6 +9,7 @@ import { createFreightPdf, downloadFreightExcel, reportFilename, type ReportIden
 export function FreightReportPreview() {
   const request = useSyncExternalStore(subscribeReportPreview, getReportPreview);
   const { user } = useAuth();
+  const {language,label}=useLanguage();
   const location = useLocation();
   const [pdfUrl, setPdfUrl] = useState("");
   const [error, setError] = useState("");
@@ -29,7 +31,7 @@ export function FreightReportPreview() {
     setPdfUrl(""); setError(""); setExporting(false);
     if (request?.document) {
       identity.current = {
-        title: request.title,
+        title: label(request.title),
         company: user?.company_name || user?.COMPANY_NAME || user?.company_code || "Company",
         user: user?.username || user?.USERNAME || user?.loginid || "User",
         generatedAt: new Date().toLocaleString(),

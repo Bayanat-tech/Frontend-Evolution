@@ -1,3 +1,4 @@
+import {UiLabel} from "../../localization/UiTranslation";
 import { useEffect, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, FileText, Loader2, Save } from "lucide-react";
@@ -242,7 +243,7 @@ export function MasterForm({
     const label = (
       <div className="mb-0.5 flex items-center justify-between">
         <label className="block text-[11px] font-medium text-slate-600 text-left">
-          {field.label}
+          {<UiLabel value={field.label}/>}
           {field.required && <span className="ml-0.5 text-red-500">*</span>}
         </label>
         {field.maxLength && typeof value === "string" && (
@@ -267,7 +268,7 @@ export function MasterForm({
             className="h-3.5 w-3.5 rounded border-slate-300 accent-[#00378C] disabled:opacity-50"
           />
           <span className="text-sm text-slate-900">
-            {field.label}
+            {<UiLabel value={field.label}/>}
             {field.required && <span className="ml-0.5 text-red-500">*</span>}
           </span>
         </label>
@@ -289,7 +290,7 @@ export function MasterForm({
             onChange={(e) => handleFieldChange(field.name, e.target.value)}
             className={`${inputClass} ${border}`}
           >
-            <option value="">Select {field.label}</option>
+            <option value="">Select {<UiLabel value={field.label}/>}</option>
             {field.options.map((option) => (
               <option value={option.value} key={option.value}>
                 {option.label}
@@ -455,7 +456,7 @@ export function MasterForm({
                   >
                     {completed ? <CheckCircle2 size={9} /> : index + 1}
                   </span>
-                  <span>{tab.label}</span>
+                  <span>{<UiLabel value={tab.label}/>}</span>
                 </button>
                 {index < tabs!.length - 1 && <ChevronRight size={11} className="mx-0.5 shrink-0 text-slate-300" />}
               </div>
