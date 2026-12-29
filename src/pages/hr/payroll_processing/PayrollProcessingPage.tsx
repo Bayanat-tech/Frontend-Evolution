@@ -561,16 +561,15 @@ function PopulateAddDedModal({
     staleTime: 0,
   });
 
-  const empOptions = useMemo<EmployeeOption[]>(
-    () =>
-      ((empQuery.data ?? []) as unknown as LookupRow[])
-        .map((r) => {
-          const code = pickStr(r, "employee_code");
-          return { value: code, code, label: nameOf(r) };
-        })
-        .filter((o) => o.value),
-    [empQuery.data]
-  );
+  const empOptions = useMemo<EmployeeOption[]>(() => {
+    // the lookup can return the same employee more than once, so keep one per code
+    const byCode = new Map<string, EmployeeOption>();
+    for (const r of (empQuery.data ?? []) as unknown as LookupRow[]) {
+      const code = pickStr(r, "employee_code");
+      if (code && !byCode.has(code)) byCode.set(code, { value: code, code, label: nameOf(r) });
+    }
+    return Array.from(byCode.values());
+  }, [empQuery.data]);
 
   // every employee in the list is ticked
   const allEmp = empOptions.length > 0 && empOptions.every((o) => mEmpCodes.includes(o.value));
