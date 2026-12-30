@@ -3099,3 +3099,35 @@ export async function downloadDocumentReportExcel(docType: TransactionType | str
   link.remove();
   window.URL.revokeObjectURL(url);
 }
+
+
+// -----TMS Reports Routs-------------------------
+
+
+export async function getFuelUsageReportHtml(params: Omit<ReportParams, "parameter">): Promise<string> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/getFuelUsageReport/html`,
+    params,
+    { responseType: "text" }
+  );
+  return response.data as string;
+}
+
+export async function getFuelUsageReportExcel(params: Omit<ReportParams, "parameter">): Promise<void> {
+  const response = await api.post(
+    `/api/finance/transactions/reports/getFuelUsageReport/excel`,
+    params,
+    { responseType: "blob" }
+  );
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Fuel_Usage_Report.xlsx";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}

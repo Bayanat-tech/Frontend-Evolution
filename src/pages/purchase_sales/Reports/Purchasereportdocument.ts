@@ -15,12 +15,39 @@ export type ExtractedCompany = { name: string; address: string[]; logo: string }
 
 export function prepareReportHtml(html: string, browserWindow: Window = window, options: PrepareOptions = {}) {
   const parser = new (browserWindow as Window & typeof globalThis).DOMParser();
-  const doc = parser.parseFromString(html, "text/html");
+ const doc = parser.parseFromString(html, "text/html");
+
+// Fuel Usage Report: center report title
+const fuelUsageTable = doc.querySelector("table.fuel-usage-report");
+
+if (fuelUsageTable) {
+   const fuelUsageTitle = doc.querySelector<HTMLElement>(".fuel h1");
+
+    if (fuelUsageTitle) {
+        fuelUsageTitle.style.textAlign = "center";
+        fuelUsageTitle.setAttribute("align", "center");
+    }
+}
   doc.querySelectorAll("script,style,link,button,iframe,object,.viewerbar,.print-toolbar,.logo,.footer,.doc-title-row .print-meta").forEach((el) => el.remove());
   doc.querySelectorAll(".meta > div").forEach((el) => { if (/^Page:/i.test(el.textContent?.trim() || "")) el.remove(); });
 
   let extractedCompany: ExtractedCompany | null = null;
   const shell = doc.querySelector("table.report-shell");
+
+  console.log("ALL IMAGE ELEMENTS:", 
+  Array.from(doc.querySelectorAll("img")).map((img) => ({
+    className: img.className,
+    src: img.getAttribute("src"),
+    outerHTML: img.outerHTML,
+  }))
+);
+
+  console.log("FUEL LOGO EXTRACTION DEBUG:", {
+  reportShellFound: !!shell,
+  logoElement: doc.querySelector(".company-logo")?.outerHTML,
+  logoSrc: doc.querySelector(".company-logo")?.getAttribute("src"),
+  companyName: doc.querySelector(".company-name")?.textContent,
+});
   if (shell) {
     const logo = doc.querySelector(".company-logo")?.getAttribute("src") || "";
     const name = doc.querySelector(".company-name")?.textContent?.trim() || "";
@@ -92,6 +119,23 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
       if (attribute.name.startsWith("on") || ["style", "width", "height", "data-pdfmake"].includes(attribute.name)) el.removeAttribute(attribute.name);
     }
   });
+
+  
+
+  // Fuel Usage Report: apply centered title after style cleanup
+const fuelUsageTableAfterCleanup = doc.querySelector(
+    "table.fuel-usage-report"
+);
+
+if (fuelUsageTableAfterCleanup) {
+    const title = doc.querySelector<HTMLElement>(".fuel h1");
+
+    if (title) {
+        title.setAttribute("data-pdfmake", JSON.stringify({
+            alignment: "center"
+        }));
+    }
+}
   doc.querySelectorAll(".field .label").forEach((label) => { label.textContent = `${label.textContent?.trim().replace(/:$/, "")}: `; });
   doc.querySelectorAll(".party-block .label").forEach((label) => label.after(doc.createElement("br")));
 
@@ -136,12 +180,12 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
     box.replaceWith(totals);
   });
 
-  
-    doc.querySelectorAll(".totals-box").forEach((box) => {
+
+  doc.querySelectorAll(".totals-box").forEach((box) => {
     const totals = doc.createElement("table");
     totals.className = "grand-total-table";
     box.querySelectorAll(".row").forEach((row) => {
-      const spans = Array.from(row.children); 
+      const spans = Array.from(row.children);
       const isGrand = row.classList.contains("grand");
       const tr = totals.insertRow();
       const label = tr.insertCell();
@@ -173,7 +217,7 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
 
 
 
-    doc.querySelectorAll("table.grn-two-col").forEach((table) => {
+  doc.querySelectorAll("table.grn-two-col").forEach((table) => {
     const isPo = table.classList.contains("po-two-col");
     const isPiExact = table.classList.contains("po-pi-exact");
 
@@ -185,7 +229,7 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
   });
 
 
-    const tightenPoTables = (node: any): void => {
+  const tightenPoTables = (node: any): void => {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) { node.forEach(tightenPoTables); return; }
     const cls = ([] as any[]).concat(node.style || []);
@@ -200,11 +244,11 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
       );
     }
 
-  
-           if (cls.includes("po-pi-exact")) {
-      // 🔥 To आणि Payment Term मधला गॅप
-      node.margin = [0, 0, 0, 15]; 
-      
+
+    if (cls.includes("po-pi-exact")) {
+
+      node.margin = [0, 0, 0, 15];
+
       if (node.table?.body) {
         node.table.body.forEach((row: any[]) =>
           row.forEach((cell: any) => {
@@ -214,11 +258,11 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
                 const clearStack = (arr: any[]) => {
                   arr.forEach((s: any) => {
                     if (s && typeof s === "object") {
-                      s.margin = [0, 0, 0, 0]; 
-                      s.lineHeight = 1; 
+                      s.margin = [0, 0, 0, 0];
+                      s.lineHeight = 1;
                       if (s.table) {
                         s.layout = s.layout || {};
-                        s.layout.paddingTop = () => 0; 
+                        s.layout.paddingTop = () => 0;
                         s.layout.paddingBottom = () => 0;
                       }
                       if (s.stack) clearStack(s.stack);
@@ -232,16 +276,16 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
         );
       }
     }
-    
+
     if (cls.includes("po-terms")) {
-      node.margin = [0, 0, 0, 10]; 
+      node.margin = [0, 0, 0, 10];
     }
 
     if (node.table?.body) {
       node.table.body.forEach((row: any[], rIdx: number) => row.forEach((cell: any) => {
         if (isPoTable && cell && typeof cell === "object") cell.margin = [1, 0, 1, 0];
         if (isExt && rIdx === 0 && cell && typeof cell === "object") {
-          cell.fontSize = 6.5;         
+          cell.fontSize = 6.5;
           cell.margin = [0, 0, 0, 0];
         }
         tightenPoTables(cell);
@@ -309,32 +353,32 @@ export function prepareReportHtml(html: string, browserWindow: Window = window, 
       // Unit Price | Line Value | Disc Amt | Net Amt | Grand Total
       widths = ["5%", "26%", "6%", "7%", "6%", "7%", "8%", "9%", "8%", "8%", "10%"];
 
-    } 
-//     else if (table.classList.contains("si-items-tax")) {
-//       // 13 Columns: Same as Sales Order
-//       // S.No | Product | P.Qty | P.UOM | L.Qty | L.UOM |
-//       // Unit Price | Line Value | Disc Amt | Net Amt |
-//       // VAT % | VAT Amt | Grand Total
-//       widths = ["5%", "20%", "5%", "6%", "5%", "6%", "8%", "9%", "7%", "7%", "6%", "7%", "9%"];
+    }
+    //     else if (table.classList.contains("si-items-tax")) {
+    //       // 13 Columns: Same as Sales Order
+    //       // S.No | Product | P.Qty | P.UOM | L.Qty | L.UOM |
+    //       // Unit Price | Line Value | Disc Amt | Net Amt |
+    //       // VAT % | VAT Amt | Grand Total
+    //       widths = ["5%", "20%", "5%", "6%", "5%", "6%", "8%", "9%", "7%", "7%", "6%", "7%", "9%"];
 
-//     }
-    
-//      else if (table.classList.contains("si-items-tax-9")) {
-//   // 9 cols: S.No | Product | P.Qty | L.Qty | Unit Price | Line Value | Disc | TAX Amt | Grand Total
-//   widths = ["5%", "28%", "9%", "9%", "10%", "11%", "9%", "10%", "9%"];
-// }
+    //     }
 
-
+    //      else if (table.classList.contains("si-items-tax-9")) {
+    //   // 9 cols: S.No | Product | P.Qty | L.Qty | Unit Price | Line Value | Disc | TAX Amt | Grand Total
+    //   widths = ["5%", "28%", "9%", "9%", "10%", "11%", "9%", "10%", "9%"];
+    // }
 
 
-else if (table.classList.contains("si-items-tax-9")) {
-  // 9 cols with TAX
-  widths = ["5%", "28%", "8%", "10%", "11%", "9%", "10%", "10%", "9%"];
-} else if (table.classList.contains("si-items-9")) {
-  // 8 cols without TAX
-  widths = ["5%", "32%", "9%", "11%", "12%", "10%", "11%", "10%"];
-}
-    
+
+
+    else if (table.classList.contains("si-items-tax-9")) {
+      // 9 cols with TAX
+      widths = ["5%", "28%", "8%", "10%", "11%", "9%", "10%", "10%", "9%"];
+    } else if (table.classList.contains("si-items-9")) {
+      // 8 cols without TAX
+      widths = ["5%", "32%", "9%", "11%", "12%", "10%", "11%", "10%"];
+    }
+
     else if (table.classList.contains("pr-reg-summary")) {
       // Request No | Request Date | Create User | Description | Currency | EX Rate | Amount
       // widths = ["15%", "12%", "12%", "35%", "5%", "8%", "14%"];
@@ -373,9 +417,9 @@ else if (table.classList.contains("si-items-tax-9")) {
       widths = ["44%", "8%", "13%", "8%", "13%", "14%"];
     }
     else if (table.classList.contains("grl-summary")) {
-  // GRN Summary: GRN No | Date | Supplier | Ref No | Net Qty
-  widths = ["20%", "12%", "30%", "22%", "16%"];
-}
+      // GRN Summary: GRN No | Date | Supplier | Ref No | Net Qty
+      widths = ["20%", "12%", "30%", "22%", "16%"];
+    }
 
 
     else if (table.classList.contains("sdl-items")) {
@@ -384,16 +428,16 @@ else if (table.classList.contains("si-items-tax-9")) {
     }
 
     else if (table.classList.contains("sdl-summary")) {
-  // SDN Summary: DN No | Date | Customer | Delivery To | Total Qty
-  widths = ["20%", "12%", "30%", "22%", "16%"];
-}
+      // SDN Summary: DN No | Date | Customer | Delivery To | Total Qty
+      widths = ["20%", "12%", "30%", "22%", "16%"];
+    }
     else if (table.classList.contains("so-items")) {
-  // 9 Columns: S.No | Product | QTY | Unit Price | Line Value |
-  // Disc Amt | Net Amt | TAX | Grand Total
-  widths = ["5%", "28%", "8%", "10%", "11%", "9%", "10%", "10%", "9%"];
-}
+      // 9 Columns: S.No | Product | QTY | Unit Price | Line Value |
+      // Disc Amt | Net Amt | TAX | Grand Total
+      widths = ["5%", "28%", "8%", "10%", "11%", "9%", "10%", "10%", "9%"];
+    }
 
-  else if (table.classList.contains("sol-items")) {
+    else if (table.classList.contains("sol-items")) {
       // SO Listing Details: Product | Unit | Qty | Unit Rate | Disc | Amount
       widths = ["40%", "9%", "12%", "13%", "12%", "14%"];
     }
@@ -419,13 +463,13 @@ else if (table.classList.contains("si-items-tax-9")) {
       // GRN: S.No | Product | PUOM | P. Qty | LUOM | L. Qty | Net Qty
       widths = ["7%", "49%", "9%", "8%", "8%", "8%", "11%"];
     }
-   else if (table.classList.contains("po-items-tax")) {
+    else if (table.classList.contains("po-items-tax")) {
 
- 
-  
+
+
       // widths = ["6%", "32%", "9%", "9%", "9%", "9%", "8%", "8%", "10%"];
-        widths = ["5%", "25%", "13%", "9%", "10%", "8%", "10%", "10%", "10%"];
-}
+      widths = ["5%", "25%", "13%", "9%", "10%", "8%", "10%", "10%", "10%"];
+    }
     else if (table.classList.contains("po-items")) {
       // Purchase Order (no tax) – 10 columns
       // S.No | Product | P.Qty | P.UOM | L.Qty | L.UOM | Unit Price | Line Value | Disc Amt | Net Amt
@@ -439,6 +483,22 @@ else if (table.classList.contains("si-items-tax-9")) {
     else if (table.classList.contains("cr-register")) {
       // Request No | Date | Description | Created | Status | Updated By
       widths = ["14%", "10%", "36%", "12%", "14%", "14%"];
+    }
+
+      if (table.classList.contains("fuel-usage-report")) {
+      const isFuelUsageDetail = !!table.closest(".fuel-usage-detail");
+      if (isFuelUsageDetail && columns === 19) {
+        widths = [
+          "5%", "5%", "5%", "5%", "5%",
+          "5%", "4%", "4%", "6%", "5%",
+          "3%", "5%", "5%", "5%", "13%",
+          "6%", "5%", "5%", "4%",
+        ];
+      } else if (columns === 7) {
+        widths = ["14%", "20%", "20%", "11%", "11%", "12%", "12%"];
+      } else if (columns === 6) {
+        widths = ["16%", "28%", "10%", "16%", "16%", "14%"];
+      }
     }
 
 
@@ -540,17 +600,17 @@ else if (table.classList.contains("si-items-tax-9")) {
       cell.style.fontWeight = "bold";
     });
 
-     table.querySelectorAll<HTMLElement>("tr.group-head-row td").forEach((cell) => {
+    table.querySelectorAll<HTMLElement>("tr.group-head-row td").forEach((cell) => {
       cell.style.backgroundColor = "#dce6f4";
       cell.style.color = "#0b3d91";
       cell.style.fontWeight = "bold";
     });
 
     table.querySelectorAll<HTMLElement>("tr.grand-total-row td").forEach((cell) => {
-  cell.style.backgroundColor = "#dbeafe";
-  cell.style.color = "#0b3d91";
-  cell.style.fontWeight = "bold";
-});
+      cell.style.backgroundColor = "#dbeafe";
+      cell.style.color = "#0b3d91";
+      cell.style.fontWeight = "bold";
+    });
 
 
     table.querySelectorAll<HTMLTableRowElement>("tr.grand-total-row").forEach((tr) => {
@@ -577,11 +637,25 @@ else if (table.classList.contains("si-items-tax-9")) {
 export async function buildPurchasePdfDefinition(report: PurchaseReportDocument, identity: ReportIdentity, browserWindow: Window = window): Promise<TDocumentDefinitions> {
   const { default: htmlToPdfmake } = await import("html-to-pdfmake");
   const prepared = prepareReportHtml(report.html, browserWindow, { stripChrome: report.stripChrome });
+ 
 
   const company = prepared.extractedCompany || report.company;
 
+
+
+ console.log("LOGO DEBUG:", {
+  extractedCompany: prepared.extractedCompany,
+  reportCompany: report.company,
+  finalCompany: company,
+  logoUrl: company?.logo,
+});
+
   let logo: string | undefined;
   if (company?.logo) {
+
+   
+
+
     try {
       const response = await fetch(company.logo);
       if (!response.ok) throw new Error("Company logo unavailable");
@@ -592,7 +666,9 @@ export async function buildPurchasePdfDefinition(report: PurchaseReportDocument,
         reader.onerror = reject;
         reader.readAsDataURL(blob);
       });
-    } catch (error) { console.warn("Unable to load company report logo", error); }
+  } catch (error) {
+  console.error("Unable to load company report logo:", error);
+}
   }
   const companyName = company?.name || identity.company;
   const address = company?.address || [];
@@ -600,6 +676,18 @@ export async function buildPurchasePdfDefinition(report: PurchaseReportDocument,
   const forcePortrait = !!prepared.doc.querySelector("table.pq-items, table.pqr-items, table.pqr-summary, table.pil-summary, table.grl-summary");
   const pageOrientation = forcePortrait ? "portrait" : (report.orientation || (prepared.maxColumns > 6 ? "landscape" : "portrait"));
   const landscape = pageOrientation === "landscape";
+
+  // Fuel Usage Report: separate orientation handling
+const isFuelUsageReport = !!prepared.doc.querySelector(
+  "table.fuel-usage-report"
+);
+
+const fuelUsageOrientation = isFuelUsageReport
+  ? (report.orientation || "landscape")
+  : pageOrientation;
+
+  const fuelUsageLandscape = fuelUsageOrientation === "landscape";
+
   // PAMS Employee Listing: very compact rows so ~100 employees fit on one A4 page
   const compact = !!prepared.doc.querySelector("table.el-listing");
   const pageWidth = prepared.maxColumns > 14 ? (landscape ? 1190.55 : 841.89) : (landscape ? 841.89 : 595.28);
@@ -617,6 +705,123 @@ export async function buildPurchasePdfDefinition(report: PurchaseReportDocument,
     },
   }) as Content;
 
+
+    // Fuel Usage Report: align Date left and User right
+  // if (isFuelUsageReport) {
+  //   const getCellText = (cell: any): string => {
+  //     if (typeof cell === "string") return cell;
+
+  //     if (Array.isArray(cell)) {
+  //       return cell.map(getCellText).join(" ");
+  //     }
+
+  //     if (!cell || typeof cell !== "object") return "";
+
+  //     return [
+  //       getCellText(cell.text),
+  //       getCellText(cell.stack),
+  //       getCellText(cell.columns),
+  //     ].filter(Boolean).join(" ");
+  //   };
+
+  //   const alignFuelMeta = (node: any): void => {
+  //     if (!node || typeof node !== "object") return;
+
+  //     if (Array.isArray(node)) {
+  //       node.forEach(alignFuelMeta);
+  //       return;
+  //     }
+
+  //     if (node.table?.body) {
+  //       node.table.body.forEach((row: any[]) => {
+  //         if (!Array.isArray(row) || row.length < 2) return;
+
+  //         const firstText = getCellText(row[0]);
+  //         const secondText = getCellText(row[1]);
+
+  //         if (firstText.includes("Date") && secondText.includes("User")) {
+  //           row[0].alignment = "left";
+  //           row[1].alignment = "right";
+
+  //           node.table.widths = ["70%", "30%"];
+  //         }
+  //       });
+  //     }
+
+  //     if (node.stack) alignFuelMeta(node.stack);
+  //     if (node.columns) alignFuelMeta(node.columns);
+  //   };
+
+  //   alignFuelMeta(content);
+  // }
+
+  // Fuel Usage Report: align Date left and User right
+if (isFuelUsageReport) {
+  const getCellText = (cell: any): string => {
+    if (typeof cell === "string") return cell;
+
+    if (Array.isArray(cell)) {
+      return cell.map(getCellText).join(" ");
+    }
+
+    if (!cell || typeof cell !== "object") return "";
+
+    return [
+      getCellText(cell.text),
+      getCellText(cell.stack),
+      getCellText(cell.columns),
+    ].join(" ");
+  };
+
+  const alignFuelMeta = (node: any): void => {
+    if (!node || typeof node !== "object") return;
+
+    if (Array.isArray(node)) {
+      node.forEach(alignFuelMeta);
+      return;
+    }
+
+    if (node.table?.body) {
+      node.table.body.forEach((row: any[]) => {
+        if (!Array.isArray(row) || row.length < 2) return;
+
+        const firstText = getCellText(row[0]);
+        const secondText = getCellText(row[1]);
+
+        if (firstText.includes("Date") && secondText.includes("User")) {
+          const setAlignment = (cell: any, alignment: "left" | "right") => {
+            if (typeof cell === "string") {
+              return { text: cell, alignment };
+            }
+
+            if (cell && typeof cell === "object") {
+              cell.alignment = alignment;
+            }
+
+            return cell;
+          };
+
+          row[0] = setAlignment(row[0], "left");
+          row[1] = setAlignment(row[1], "right");
+
+          const pageWidth = fuelUsageLandscape ? 841.89 : 595.28;
+          const availableWidth = pageWidth - 56;
+
+          node.table.widths = [
+            availableWidth * 0.7,
+            availableWidth * 0.3,
+          ];
+        }
+      });
+    }
+
+    if (node.stack) alignFuelMeta(node.stack);
+    if (node.columns) alignFuelMeta(node.columns);
+  };
+
+  alignFuelMeta(content);
+}
+
   // PO only: space after the Payment/Delivery/Project strip
   if (Array.isArray(content)) {
     (content as any[]).forEach((node) => {
@@ -624,7 +829,7 @@ export async function buildPurchasePdfDefinition(report: PurchaseReportDocument,
     });
   }
 
-    const tightenPoTables = (node: any): void => {
+  const tightenPoTables = (node: any): void => {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) { node.forEach(tightenPoTables); return; }
     const cls = ([] as any[]).concat(node.style || []);
@@ -644,7 +849,7 @@ export async function buildPurchasePdfDefinition(report: PurchaseReportDocument,
       node.table.body.forEach((row: any[], rIdx: number) => row.forEach((cell: any) => {
         if (isPoTable && cell && typeof cell === "object") cell.margin = [1, 0, 1, 0]; // [left, top, right, bottom]
         if (isExt && rIdx === 0 && cell && typeof cell === "object") {
-          cell.fontSize = 6.5;         
+          cell.fontSize = 6.5;
           cell.margin = [0, 0, 0, 0];
         }
         tightenPoTables(cell);
@@ -745,7 +950,7 @@ export async function buildPurchasePdfDefinition(report: PurchaseReportDocument,
   return {
     info: { title: identity.title, author: identity.company, subject: "Purchase report" },
     pageSize: prepared.maxColumns > 14 ? "A3" : "A4",
-    pageOrientation,
+   pageOrientation: fuelUsageOrientation,
     pageMargins: [28, branded ? 92 : 44, 28, 36 + (signBlock ? SIGN_H + 6 : 0)],
     defaultStyle: { font: "Inter", fontSize: compact ? 6 : (prepared.maxColumns > 12 ? 7 : (prepared.maxColumns > 8 ? 7 : 8.5)), color: "#1e293b", lineHeight: compact ? 0.9 : 1.15 },
     styles,
@@ -862,7 +1067,7 @@ export async function createPurchasePdf(report: PurchaseReportDocument, identity
       paddingBottom: () => 2.5,
     },
 
-          piTwoBoxLayout: {
+    piTwoBoxLayout: {
       hLineWidth: (i: number, node: any) => (i === 0 || i === 1 || i === node.table.body.length ? 0.75 : 0),
       vLineWidth: (i: number, node: any) => (i === 0 || i === 2 ? 0.75 : 0),
       hLineColor: () => "#cbd5e1",

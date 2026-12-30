@@ -273,7 +273,8 @@ import { HrAppointmentLetterPage } from "../pages/hr/HrAppointmentLetterPage";
 import TransporterContractPage from "../pages/tms/TransporterContractPage";
 import { PeriodMasterPage } from "../pages/pams/PeriodMasterPage";
 import { TransportInvoicePage } from "../pages/tms/TransportInvoicePage";
-import { FuelUsageReport } from "../pages/tms/Fuel_Usage_report";
+import FuelUsageListingReport from "../pages/tms/tms_reports/Fuel_UsageListing_report";
+// import { FuelUsageReport } from "../pages/tms/tms_reports/Fuel_UsageListing_report";
 
 /* ============================================================================
  * TYPES
@@ -754,7 +755,7 @@ const tmsRoutes: WorkspaceRoute[] = [
   {
     name: "TMS Reports",
     match: ({ pathname }) => pathname.toLowerCase().includes("/tms/reports/fuel_usage_report") || pathname.toLowerCase().includes("/tms/reports/fuel-usage-report"),
-    element: () => <FuelUsageReport />,
+    element: () => <FuelUsageListingReport />,
   },
 
   {
