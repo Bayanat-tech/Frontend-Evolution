@@ -1,7 +1,7 @@
 ﻿import * as XLSX from 'xlsx';
 const strFromU8=(bytes:Uint8Array)=>new TextDecoder().decode(bytes);
 const strToU8=(text:string)=>new TextEncoder().encode(text);
-type Archive={FullPaths:string[];FileIndex:Array<{type:number;content:Uint8Array}>};
+type Archive={FullPaths:string[];FileIndex:Array<{type:number;content:Uint8Array;size?:number}>};
 const CFB=(XLSX as unknown as {CFB:{read:(bytes:Uint8Array,options:object)=>Archive;write:(archive:Archive,options:object)=>ArrayBuffer;utils:{cfb_add:(archive:Archive,name:string,bytes:Uint8Array)=>void}}}).CFB;
 import {getCurrentLocale,translateLabel} from './runtime';
 const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -39,6 +39,6 @@ export async function localizeReportWorkbook(blob:Blob,reportHtml:string):Promis
   view.setAttribute('rightToLeft','1');archive[name]=strToU8(new XMLSerializer().serializeToString(doc));
  }
  // Unmodified package parts retain their exact contents, including formulas, styles, charts and relationships.
- for(const [name,bytes]of Object.entries(archive))CFB.utils.cfb_add(container,name,bytes);
+ container.FullPaths.forEach((file,index)=>{const name=file.startsWith(prefix)?file.slice(prefix.length):file;if(container.FileIndex[index].type===2&&archive[name]){container.FileIndex[index].content=archive[name];container.FileIndex[index].size=archive[name].byteLength;}});
  const bytes=CFB.write(container,{fileType:'zip',type:'array',compression:true});return new Blob([new Uint8Array(bytes).buffer],{type:blob.type||'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
