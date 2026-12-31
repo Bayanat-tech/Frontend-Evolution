@@ -275,6 +275,7 @@ import TransporterContractPage from "../pages/tms/TransporterContractPage";
 import { PeriodMasterPage } from "../pages/pams/PeriodMasterPage";
 import { TransportInvoicePage } from "../pages/tms/TransportInvoicePage";
 import FuelUsageListingReport from "../pages/tms/tms_reports/Fuel_UsageListing_report";
+import InsuranceListingReport from "../pages/tms/tms_reports/Insurance_listing_Report";
 // import { FuelUsageReport } from "../pages/tms/tms_reports/Fuel_UsageListing_report";
 
 /* ============================================================================
@@ -762,6 +763,12 @@ const tmsRoutes: WorkspaceRoute[] = [
     name: "TMS Reports",
     match: ({ pathname }) => pathname.toLowerCase().includes("/tms/reports/fuel_usage_report") || pathname.toLowerCase().includes("/tms/reports/fuel-usage-report"),
     element: () => <FuelUsageListingReport />,
+  },
+
+  {
+    name: "TMS Reports",
+    match: ({ pathname }) => pathname.toLowerCase().includes("/tms/reports/insurance") || pathname.toLowerCase().includes("/tms/reports/Insurance"),
+    element: () => <InsuranceListingReport />,
   },
 
   {

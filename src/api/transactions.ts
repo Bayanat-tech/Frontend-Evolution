@@ -3131,3 +3131,20 @@ export async function getFuelUsageReportExcel(params: Omit<ReportParams, "parame
   link.remove();
   window.URL.revokeObjectURL(url);
 }
+
+
+
+export async function getInsuranceReportHtml(params: Record<string, string>): Promise<string> {
+  const res = await api.post(`/api/finance/transactions/reports/getInsuranceReport/html`, params, { responseType: "text" });
+  return res.data as string;
+}
+
+export async function getInsuranceReportExcel(params: Record<string, string>): Promise<void> {
+  const res = await api.post(`/api/finance/transactions/reports/getInsuranceReport/excel`, params, { responseType: "blob" });
+  const url = URL.createObjectURL(res.data as Blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Insurance_Report.xlsx";
+  link.click();
+  URL.revokeObjectURL(url);
+}
